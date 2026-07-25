@@ -228,7 +228,7 @@ export const TrainingPage: React.FC = () => {
     : `${weekDays[0].getDate()} ${MONTHS_SHORT[weekDays[0].getMonth()]} – ${weekDays[6].getDate()} ${MONTHS_SHORT[weekDays[6].getMonth()]}`;
 
   return (
-    <div className="min-h-screen text-white">
+    <div className="bg-slate-950 text-white">
       {/* ─── Sticky header: тиждень ─── */}
       <div className="sticky top-0 z-30 bg-slate-950 border-b border-slate-800 pb-2">
         {/* Верхній рядок: < тиждень | 📅 | > */}
@@ -296,7 +296,7 @@ export const TrainingPage: React.FC = () => {
       </div>
 
       {/* ─── Контент ─── */}
-      <div className="p-4 space-y-3 pb-28">
+      <div className="p-4 space-y-3 pb-4">
         {/* Баннер активного тренування на ІНШОМУ дні */}
         {activeSession &&
           toDateStr(new Date(activeSession.planned_date + 'T00:00:00')) !== toDateStr(selectedDate) && (

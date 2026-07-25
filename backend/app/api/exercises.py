@@ -17,6 +17,43 @@ router = APIRouter(prefix="/api/exercises", tags=["Exercises"])
 MEDIA_DIR = "/app/media/exercises"
 os.makedirs(MEDIA_DIR, exist_ok=True)
 
+STANDARD_MUSCLE_GROUPS = [
+    "груди", "спина", "плечі", "біцепс", "трицепс",
+    "передпліччя", "квадрицепс", "ікри", "сідниці",
+    "біцепс стегна", "прес",
+]
+
+# ==========================================
+# ГРУПИ М'ЯЗІВ
+# ==========================================
+
+@router.get("/muscle-groups", response_model=list)
+async def get_muscle_groups(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Повертає всі групи м'язів."""
+    result = await db.execute(select(MuscleGroup).order_by(MuscleGroup.name))
+    groups = result.scalars().all()
+    return [{"id": g.id, "name": g.name, "parent_group_id": g.parent_group_id} for g in groups]
+
+
+@router.post("/muscle-groups/seed", status_code=200)
+async def seed_muscle_groups(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Додає стандартні групи м'язів (idempotent)."""
+    added = []
+    for name in STANDARD_MUSCLE_GROUPS:
+        existing = await db.execute(select(MuscleGroup).where(MuscleGroup.name == name))
+        if not existing.scalar_one_or_none():
+            g = MuscleGroup(name=name, parent_group_id=None)
+            db.add(g)
+            added.append(name)
+    await db.commit()
+    return {"added": added, "message": f"Додано {len(added)} груп м'язів"}
+
 
 def _exercise_query():
     """Базовий запит на вправи з усіма залежностями."""

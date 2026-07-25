@@ -161,7 +161,7 @@ export const GalleryPage: React.FC = () => {
   ] as const;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white pb-28">
+    <div className="bg-slate-950 text-white pb-4">
       {/* Вкладки */}
       <div className="sticky top-0 z-10 bg-slate-950 border-b border-slate-800 px-4 pt-3 pb-0">
         <div className="flex gap-1">
@@ -276,19 +276,6 @@ export const GalleryPage: React.FC = () => {
                             +{ex.tags.length - 4}
                           </span>
                         )}
-                      </div>
-                    )}
-                    {/* М'язи */}
-                    {ex.muscles && ex.muscles.length > 0 && (
-                      <div className="flex gap-1.5 mt-1 flex-wrap">
-                        {ex.muscles.slice(0, 3).map((m: any) => (
-                          <span
-                            key={m.id}
-                            className="text-[10px] px-2 py-0.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-full"
-                          >
-                            {m.muscle_group?.name || '—'}
-                          </span>
-                        ))}
                       </div>
                     )}
                   </div>

@@ -49,10 +49,23 @@ async function uploadFile(endpoint: string, file: File): Promise<any> {
 
 export const api = {
   // ==========================================
+  // ГРУПИ М'ЯЗІВ (Muscle Groups)
+  // ==========================================
+  getMuscleGroups: () => request("/exercises/muscle-groups"),
+  seedMuscleGroups: () => request("/exercises/muscle-groups/seed", "POST"),
+
+  // ==========================================
+  // СТАТИСТИКА (Stats)
+  // ==========================================
+  getMuscleLoad: (days: number = 7) => request(`/stats/muscle-load?days=${days}`),
+  getStatsOverview: () => request("/stats/overview"),
+
+  // ==========================================
   // ТЕГИ (Tags)
   // ==========================================
   getTags: () => request("/tags/"),
   createTag: (name: string) => request("/tags/", "POST", { name }),
+
 
   // ==========================================
   // ВПРАВИ (Exercises)

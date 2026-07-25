@@ -11,6 +11,7 @@ from app.api.workout_days import router as workout_days_router
 from app.api.programs import router as programs_router
 from app.api.tags import router as tags_router
 from app.api.sessions import router as sessions_router
+from app.api.stats import router as stats_router
 
 app = FastAPI(title="GymBot API", version="0.3.0")
 
@@ -71,3 +72,4 @@ app.include_router(workout_days_router)
 app.include_router(programs_router)
 app.include_router(tags_router)
 app.include_router(sessions_router)
+app.include_router(stats_router)

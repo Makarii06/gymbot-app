@@ -24,20 +24,27 @@ export const PopupModal: React.FC<PopupModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="bg-slate-900 border border-slate-700/50 rounded-t-3xl w-full max-w-md p-6 text-white space-y-4 shadow-2xl"
-        style={{ animation: 'slideUp 0.25s ease-out' }}
+        className="bg-slate-900 border border-slate-700/50 rounded-t-3xl w-full max-w-md text-white shadow-2xl flex flex-col"
+        style={{
+          animation: 'slideUp 0.25s ease-out',
+          maxHeight: '92dvh',
+        }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex justify-between items-center">
+        {/* Sticky header */}
+        <div className="flex justify-between items-center px-6 pt-5 pb-3 flex-shrink-0">
           <h3 className="font-bold text-base text-white">{title}</h3>
           <button
             onClick={onClose}
-            className="w-8 h-8 flex items-center justify-center rounded-full bg-slate-800 text-gray-400 hover:text-white hover:bg-slate-700 transition"
+            className="w-8 h-8 flex items-center justify-center rounded-full bg-slate-800 text-gray-400 hover:text-white hover:bg-slate-700 transition flex-shrink-0"
           >
             ✕
           </button>
         </div>
-        {children}
+        {/* Scrollable content */}
+        <div className="overflow-y-auto px-6 pb-8 space-y-4 flex-1">
+          {children}
+        </div>
       </div>
     </div>
   );

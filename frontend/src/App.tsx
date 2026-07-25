@@ -25,8 +25,8 @@ function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 pb-24 text-slate-100 select-none antialiased">
-      <div className="max-w-md mx-auto">
+    <div className="bg-slate-950 text-slate-100 select-none antialiased min-h-screen">
+      <div className="max-w-md mx-auto pb-20">
         {renderTabContent()}
       </div>
 
