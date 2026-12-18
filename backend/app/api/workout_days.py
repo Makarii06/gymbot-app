@@ -1,46 +1,104 @@
-from typing import List, Optional
+from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
 
-from app.database import get_db
 from app.auth import get_current_user
-from app.models import User, WorkoutDay, WorkoutExercise, WorkoutSetTemplate, Exercise, ExerciseTag, ExerciseMuscle, ExerciseMedia
+from app.database import get_db
+from app.models import (
+    Exercise,
+    ExerciseMuscle,
+    ExerciseTag,
+    User,
+    WorkoutDay,
+    WorkoutExercise,
+    WorkoutSetTemplate,
+)
 from app.schemas import (
-    WorkoutDayCreate, WorkoutDayUpdate, WorkoutDayResponse, WorkoutDayDetailResponse,
-    WorkoutExerciseResponse, WorkoutExerciseAddRequest, WorkoutExerciseNoteUpdate,
-    WorkoutSetTemplateCreate, WorkoutSetTemplateUpdate, WorkoutSetTemplateResponse,
+    ExerciseReorderItem,
+    WorkoutDayCreate,
+    WorkoutDayDetailResponse,
+    WorkoutDayResponse,
+    WorkoutDayUpdate,
+    WorkoutExerciseAddRequest,
+    WorkoutExerciseNoteUpdate,
+    WorkoutExerciseResponse,
+    WorkoutSetTemplateCreate,
+    WorkoutSetTemplateResponse,
+    WorkoutSetTemplateUpdate,
+)
+from app.services.exercises import (
+    build_exercise_dict,
+    get_personal_notes_map,
+    get_saved_source_ids,
 )
 
 router = APIRouter(prefix="/api/workout-days", tags=["Workout Days"])
 
 
 def _workout_day_detail_query():
-    """Запит на тренувальний день з усіма вправами, підходами та даними вправи."""
-    return (
-        select(WorkoutDay)
-        .options(
-            selectinload(WorkoutDay.exercises)
-            .selectinload(WorkoutExercise.sets),
-            selectinload(WorkoutDay.exercises)
-            .selectinload(WorkoutExercise.exercise)
-            .selectinload(Exercise.exercise_tags)
-            .selectinload(ExerciseTag.tag),
-            selectinload(WorkoutDay.exercises)
-            .selectinload(WorkoutExercise.exercise)
-            .selectinload(Exercise.muscles)
-            .selectinload(ExerciseMuscle.muscle_group),
-            selectinload(WorkoutDay.exercises)
-            .selectinload(WorkoutExercise.exercise)
-            .selectinload(Exercise.media),
-        )
+    return select(WorkoutDay).options(
+        selectinload(WorkoutDay.exercises).selectinload(WorkoutExercise.sets),
+        selectinload(WorkoutDay.exercises)
+        .selectinload(WorkoutExercise.exercise)
+        .selectinload(Exercise.exercise_tags)
+        .selectinload(ExerciseTag.tag),
+        selectinload(WorkoutDay.exercises)
+        .selectinload(WorkoutExercise.exercise)
+        .selectinload(Exercise.muscles)
+        .selectinload(ExerciseMuscle.muscle_group),
+        selectinload(WorkoutDay.exercises)
+        .selectinload(WorkoutExercise.exercise)
+        .selectinload(Exercise.media),
     )
 
 
-# ==========================================
-# CRUD ДЛЯ ТРЕНУВАЛЬНИХ ДНІВ
-# ==========================================
+async def _serialize_workout_exercise(
+    db: AsyncSession,
+    we: WorkoutExercise,
+    user_id: int,
+    notes_map: dict[int, str] | None = None,
+    saved_ids: set[int] | None = None,
+) -> dict:
+    if notes_map is None:
+        notes_map = await get_personal_notes_map(db, user_id, [we.exercise_id])
+    if saved_ids is None:
+        saved_ids = await get_saved_source_ids(db, user_id)
+    return {
+        "id": we.id,
+        "workout_day_id": we.workout_day_id,
+        "exercise_id": we.exercise_id,
+        "position": we.position,
+        "note": we.note,
+        "sets": sorted(we.sets, key=lambda s: s.position),
+        "exercise": build_exercise_dict(we.exercise, notes_map, saved_ids) if we.exercise else None,
+    }
+
+
+async def serialize_workout_day_detail(db: AsyncSession, day: WorkoutDay, user_id: int) -> dict:
+    ex_ids = [we.exercise_id for we in day.exercises]
+    notes_map = await get_personal_notes_map(db, user_id, ex_ids)
+    saved_ids = await get_saved_source_ids(db, user_id)
+
+    exercises_data = [
+        await _serialize_workout_exercise(db, we, user_id, notes_map, saved_ids)
+        for we in sorted(day.exercises, key=lambda x: x.position)
+    ]
+
+    return {
+        "id": day.id,
+        "owner_id": day.owner_id,
+        "program_id": day.program_id,
+        "position": day.position,
+        "source_workout_day_id": day.source_workout_day_id,
+        "title": day.title,
+        "description": day.description,
+        "created_at": day.created_at,
+        "exercises": exercises_data,
+    }
+
 
 @router.get("/", response_model=List[WorkoutDayDetailResponse])
 async def read_days(
@@ -48,30 +106,30 @@ async def read_days(
     skip: int = 0,
     limit: int = 100,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
-    """Повертає список шаблонів тренувань поточного користувача."""
+    """Повертає шаблони тренувань користувача (за замовчуванням лише самостійні: program_id IS NULL)."""
     query = _workout_day_detail_query().where(WorkoutDay.owner_id == current_user.id)
     if not include_programs:
-        query = query.where(WorkoutDay.is_template == True)
-        
-    result = await db.execute(query.offset(skip).limit(limit))
-    return result.scalars().unique().all()
+        query = query.where(WorkoutDay.program_id.is_(None))
+
+    result = await db.execute(query.order_by(WorkoutDay.created_at.desc()).offset(skip).limit(limit))
+    days = result.scalars().unique().all()
+    return [await serialize_workout_day_detail(db, day, current_user.id) for day in days]
 
 
 @router.post("/", response_model=WorkoutDayResponse, status_code=status.HTTP_201_CREATED)
 async def create_day(
     day_in: WorkoutDayCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
-    """Створює новий шаблон тренування."""
     db_day = WorkoutDay(
         owner_id=current_user.id,
+        program_id=None,
+        position=None,
         title=day_in.title,
         description=day_in.description,
-        is_public=day_in.is_public,
-        is_template=day_in.is_template
     )
     db.add(db_day)
     await db.commit()
@@ -83,20 +141,15 @@ async def create_day(
 async def read_day(
     day_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
-    """Повертає деталі тренування з повним списком вправ і підходів."""
-    result = await db.execute(
-        _workout_day_detail_query().where(WorkoutDay.id == day_id)
-    )
+    result = await db.execute(_workout_day_detail_query().where(WorkoutDay.id == day_id))
     day = result.scalars().unique().one_or_none()
-
     if not day:
         raise HTTPException(status_code=404, detail="Тренування не знайдено")
-    if not day.is_public and day.owner_id != current_user.id:
+    if day.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="Немає доступу")
-
-    return day
+    return await serialize_workout_day_detail(db, day, current_user.id)
 
 
 @router.put("/{day_id}", response_model=WorkoutDayResponse)
@@ -104,12 +157,10 @@ async def update_day(
     day_id: int,
     day_in: WorkoutDayUpdate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
-    """Оновлює назву або опис тренування."""
     result = await db.execute(select(WorkoutDay).where(WorkoutDay.id == day_id))
     day = result.scalar_one_or_none()
-
     if not day:
         raise HTTPException(status_code=404, detail="Тренування не знайдено")
     if day.owner_id != current_user.id:
@@ -128,12 +179,10 @@ async def update_day(
 async def delete_day(
     day_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
-    """Видаляє тренування разом з усіма вправами і підходами."""
     result = await db.execute(select(WorkoutDay).where(WorkoutDay.id == day_id))
     day = result.scalar_one_or_none()
-
     if not day:
         raise HTTPException(status_code=404, detail="Тренування не знайдено")
     if day.owner_id != current_user.id:
@@ -144,61 +193,47 @@ async def delete_day(
     return None
 
 
-# ==========================================
-# УПРАВЛІННЯ ВПРАВАМИ В ТРЕНУВАННІ
-# ==========================================
-
 @router.post("/{day_id}/exercises", response_model=WorkoutExerciseResponse, status_code=status.HTTP_201_CREATED)
 async def add_exercise_to_day(
     day_id: int,
     body: WorkoutExerciseAddRequest,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
-    """Додає вправу до тренування. Автоматично призначає позицію."""
     result = await db.execute(select(WorkoutDay).where(WorkoutDay.id == day_id))
     day = result.scalar_one_or_none()
-
     if not day:
         raise HTTPException(status_code=404, detail="Тренування не знайдено")
     if day.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="Немає прав")
 
-    # Визначаємо наступну позицію
     existing = await db.execute(
         select(WorkoutExercise).where(WorkoutExercise.workout_day_id == day_id)
     )
-    count = len(existing.scalars().all())
+    items = existing.scalars().all()
+    next_pos = max((e.position for e in items), default=0) + 1
 
     db_we = WorkoutExercise(
         workout_day_id=day_id,
         exercise_id=body.exercise_id,
-        position=count + 1,
-        note=body.note
+        position=next_pos,
+        note=body.note,
     )
     db.add(db_we)
-    await db.flush()
+    await db.commit()
 
-    # Перезавантажуємо з relationships
-    result = await db.execute(
+    we_res = await db.execute(
         select(WorkoutExercise)
         .where(WorkoutExercise.id == db_we.id)
         .options(
             selectinload(WorkoutExercise.sets),
-            selectinload(WorkoutExercise.exercise)
-            .selectinload(Exercise.exercise_tags)
-            .selectinload(ExerciseTag.tag),
-            selectinload(WorkoutExercise.exercise)
-            .selectinload(Exercise.muscles)
-            .selectinload(ExerciseMuscle.muscle_group),
-            selectinload(WorkoutExercise.exercise)
-            .selectinload(Exercise.media),
+            selectinload(WorkoutExercise.exercise).selectinload(Exercise.exercise_tags).selectinload(ExerciseTag.tag),
+            selectinload(WorkoutExercise.exercise).selectinload(Exercise.muscles).selectinload(ExerciseMuscle.muscle_group),
+            selectinload(WorkoutExercise.exercise).selectinload(Exercise.media),
         )
     )
-    we = result.scalars().unique().one()
-
-    await db.commit()
-    return we
+    we = we_res.scalars().unique().one()
+    return await _serialize_workout_exercise(db, we, current_user.id)
 
 
 @router.delete("/{day_id}/exercises/{we_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -206,22 +241,22 @@ async def remove_exercise_from_day(
     day_id: int,
     we_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
-    """Видаляє вправу з тренування разом з усіма підходами."""
-    result = await db.execute(
-        select(WorkoutExercise)
-        .where(WorkoutExercise.id == we_id, WorkoutExercise.workout_day_id == day_id)
-    )
-    we = result.scalar_one_or_none()
-
-    if not we:
-        raise HTTPException(status_code=404, detail="Вправу в тренуванні не знайдено")
-
     day_result = await db.execute(select(WorkoutDay).where(WorkoutDay.id == day_id))
     day = day_result.scalar_one_or_none()
     if not day or day.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="Немає прав")
+
+    result = await db.execute(
+        select(WorkoutExercise).where(
+            WorkoutExercise.id == we_id,
+            WorkoutExercise.workout_day_id == day_id,
+        )
+    )
+    we = result.scalar_one_or_none()
+    if not we:
+        raise HTTPException(status_code=404, detail="Вправу в тренуванні не знайдено")
 
     await db.delete(we)
     await db.commit()
@@ -231,11 +266,10 @@ async def remove_exercise_from_day(
 @router.put("/{day_id}/exercises/reorder", status_code=status.HTTP_204_NO_CONTENT)
 async def reorder_exercises_in_day(
     day_id: int,
-    order: List[dict],  # [{we_id: int, position: int}]
+    order: List[ExerciseReorderItem],
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
-    """Змінює порядок вправ у тренуванні."""
     day_result = await db.execute(select(WorkoutDay).where(WorkoutDay.id == day_id))
     day = day_result.scalar_one_or_none()
     if not day or day.owner_id != current_user.id:
@@ -244,13 +278,13 @@ async def reorder_exercises_in_day(
     for item in order:
         we_result = await db.execute(
             select(WorkoutExercise).where(
-                WorkoutExercise.id == item["we_id"],
-                WorkoutExercise.workout_day_id == day_id
+                WorkoutExercise.id == item.we_id,
+                WorkoutExercise.workout_day_id == day_id,
             )
         )
         we = we_result.scalar_one_or_none()
         if we:
-            we.position = item["position"]
+            we.position = item.position
 
     await db.commit()
     return None
@@ -262,79 +296,72 @@ async def update_exercise_note(
     we_id: int,
     body: WorkoutExerciseNoteUpdate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
-    """Оновлює нотатку до вправи в тренуванні."""
+    day_result = await db.execute(select(WorkoutDay).where(WorkoutDay.id == day_id))
+    day = day_result.scalar_one_or_none()
+    if not day or day.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Немає прав")
+
     result = await db.execute(
         select(WorkoutExercise)
         .where(WorkoutExercise.id == we_id, WorkoutExercise.workout_day_id == day_id)
         .options(
             selectinload(WorkoutExercise.sets),
-            selectinload(WorkoutExercise.exercise)
-            .selectinload(Exercise.exercise_tags)
-            .selectinload(ExerciseTag.tag),
-            selectinload(WorkoutExercise.exercise)
-            .selectinload(Exercise.muscles)
-            .selectinload(ExerciseMuscle.muscle_group),
-            selectinload(WorkoutExercise.exercise)
-            .selectinload(Exercise.media),
+            selectinload(WorkoutExercise.exercise).selectinload(Exercise.exercise_tags).selectinload(ExerciseTag.tag),
+            selectinload(WorkoutExercise.exercise).selectinload(Exercise.muscles).selectinload(ExerciseMuscle.muscle_group),
+            selectinload(WorkoutExercise.exercise).selectinload(Exercise.media),
         )
     )
     we = result.scalars().unique().one_or_none()
     if not we:
         raise HTTPException(status_code=404, detail="Вправу не знайдено")
 
-    day_result = await db.execute(select(WorkoutDay).where(WorkoutDay.id == day_id))
-    day = day_result.scalar_one_or_none()
-    if not day or day.owner_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Немає прав")
-
     we.note = body.note
     await db.commit()
-    await db.refresh(we)
-    return we
+    refreshed = await db.execute(
+        select(WorkoutExercise)
+        .where(WorkoutExercise.id == we_id)
+        .options(
+            selectinload(WorkoutExercise.sets),
+            selectinload(WorkoutExercise.exercise).selectinload(Exercise.exercise_tags).selectinload(ExerciseTag.tag),
+            selectinload(WorkoutExercise.exercise).selectinload(Exercise.muscles).selectinload(ExerciseMuscle.muscle_group),
+            selectinload(WorkoutExercise.exercise).selectinload(Exercise.media),
+        )
+    )
+    loaded_we = refreshed.scalars().unique().one()
+    return await _serialize_workout_exercise(db, loaded_we, current_user.id)
 
-
-
-
-# ==========================================
-# УПРАВЛІННЯ ПІДХОДАМИ
-# ==========================================
 
 @router.post("/exercises/{we_id}/sets", response_model=WorkoutSetTemplateResponse, status_code=status.HTTP_201_CREATED)
 async def add_set_to_exercise(
     we_id: int,
     body: WorkoutSetTemplateCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
-    """Додає підхід до вправи в тренуванні."""
     result = await db.execute(
         select(WorkoutExercise)
         .where(WorkoutExercise.id == we_id)
         .options(selectinload(WorkoutExercise.sets))
     )
     we = result.scalars().unique().one_or_none()
-
     if not we:
         raise HTTPException(status_code=404, detail="Вправу в тренуванні не знайдено")
 
-    # Перевіряємо власника через день
     day_result = await db.execute(select(WorkoutDay).where(WorkoutDay.id == we.workout_day_id))
     day = day_result.scalar_one_or_none()
     if not day or day.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="Немає прав")
 
-    # Автоматично призначаємо позицію
-    position = len(we.sets) + 1
-
+    position = max((s.position for s in we.sets), default=0) + 1
     db_set = WorkoutSetTemplate(
         workout_exercise_id=we_id,
         position=position,
         target_reps=body.target_reps,
         target_weight=body.target_weight,
         target_duration_sec=body.target_duration_sec,
-        is_warmup=body.is_warmup
+        is_warmup=body.is_warmup,
     )
     db.add(db_set)
     await db.commit()
@@ -347,16 +374,13 @@ async def update_set(
     set_id: int,
     body: WorkoutSetTemplateUpdate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
-    """Оновлює підхід (ваги, повтори тощо)."""
     result = await db.execute(select(WorkoutSetTemplate).where(WorkoutSetTemplate.id == set_id))
     db_set = result.scalar_one_or_none()
-
     if not db_set:
         raise HTTPException(status_code=404, detail="Підхід не знайдено")
 
-    # Перевіряємо власника
     we_result = await db.execute(select(WorkoutExercise).where(WorkoutExercise.id == db_set.workout_exercise_id))
     we = we_result.scalar_one_or_none()
     day_result = await db.execute(select(WorkoutDay).where(WorkoutDay.id == we.workout_day_id))
@@ -377,12 +401,10 @@ async def update_set(
 async def delete_set(
     set_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
-    """Видаляє підхід."""
     result = await db.execute(select(WorkoutSetTemplate).where(WorkoutSetTemplate.id == set_id))
     db_set = result.scalar_one_or_none()
-
     if not db_set:
         raise HTTPException(status_code=404, detail="Підхід не знайдено")
 

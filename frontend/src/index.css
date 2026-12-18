@@ -42,4 +42,5 @@
 body {
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
+  background-color: #020617;
 }

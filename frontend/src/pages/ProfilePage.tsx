@@ -1,0 +1,249 @@
+import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '../api';
+import { PopupModal } from '../components/modals/PopupModal';
+
+const toTodayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+export const ProfilePage: React.FC = () => {
+  const queryClient = useQueryClient();
+  const { data: user, isLoading: loadingUser } = useQuery({
+    queryKey: ['me'],
+    queryFn: api.getMe,
+  });
+
+  const { data: measurements = [], isLoading: loadingMeas } = useQuery({
+    queryKey: ['measurements'],
+    queryFn: api.getMeasurements,
+  });
+
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [mDate, setMDate] = useState(toTodayStr);
+  const [weightKg, setWeightKg] = useState('');
+  const [bodyFat, setBodyFat] = useState('');
+  const [chest, setChest] = useState('');
+  const [waist, setWaist] = useState('');
+  const [hips, setHips] = useState('');
+  const [arm, setArm] = useState('');
+  const [thigh, setThigh] = useState('');
+  const [calf, setCalf] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const handleSaveMeasurement = async () => {
+    if (!mDate || saving) return;
+    setSaving(true);
+    try {
+      await api.upsertMeasurement({
+        measurement_date: mDate,
+        weight_kg: weightKg ? parseFloat(weightKg) : null,
+        body_fat_percent: bodyFat ? parseFloat(bodyFat) : null,
+        chest_cm: chest ? parseFloat(chest) : null,
+        waist_cm: waist ? parseFloat(waist) : null,
+        hips_cm: hips ? parseFloat(hips) : null,
+        arm_cm: arm ? parseFloat(arm) : null,
+        thigh_cm: thigh ? parseFloat(thigh) : null,
+        calf_cm: calf ? parseFloat(calf) : null,
+      });
+      queryClient.invalidateQueries({ queryKey: ['measurements'] });
+      setIsAddOpen(false);
+      setWeightKg('');
+      setBodyFat('');
+      setChest('');
+      setWaist('');
+      setHips('');
+      setArm('');
+      setThigh('');
+      setCalf('');
+    } catch (e: any) {
+      alert(`Помилка: ${e.message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteMeasurement = async (id: number) => {
+    try {
+      await api.deleteMeasurement(id);
+      queryClient.invalidateQueries({ queryKey: ['measurements'] });
+    } catch (e: any) {
+      alert(`Помилка: ${e.message}`);
+    }
+  };
+
+  if (loadingUser) {
+    return (
+      <div className="flex justify-center py-16">
+        <div className="w-8 h-8 border-2 border-rose-500 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  const latest = measurements[0];
+  const prev = measurements[1];
+  const weightDelta =
+    latest?.weight_kg != null && prev?.weight_kg != null
+      ? Number(latest.weight_kg) - Number(prev.weight_kg)
+      : null;
+
+  return (
+    <div className="p-4 text-white space-y-5 pb-24">
+      <h1 className="text-xl font-bold text-rose-400">👤 Профіль</h1>
+
+      <div className="p-4 bg-slate-900 rounded-2xl space-y-3 text-sm border border-slate-800 shadow-xl">
+        <div className="flex justify-between border-b border-slate-800 pb-2">
+          <span className="text-gray-400">Telegram ID</span>
+          <span className="font-mono text-gray-200">{user?.tg_id || '—'}</span>
+        </div>
+        <div className="flex justify-between border-b border-slate-800 pb-2">
+          <span className="text-gray-400">Ім'я</span>
+          <span className="font-semibold text-gray-100">{user?.full_name || '—'}</span>
+        </div>
+        <div className="flex justify-between border-b border-slate-800 pb-2">
+          <span className="text-gray-400">Username</span>
+          <span className="text-blue-400">{user?.username ? `@${user.username}` : '—'}</span>
+        </div>
+        <div className="flex justify-between border-b border-slate-800 pb-2">
+          <span className="text-gray-400">Роль</span>
+          <span className={user?.is_trainer ? 'text-fuchsia-400 font-bold' : 'text-amber-400 font-bold'}>
+            {user?.is_trainer ? 'Тренер' : 'Атлет'}
+            {user?.is_admin ? ' · Admin' : ''}
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-gray-400">Дата реєстрації</span>
+          <span className="text-gray-300">
+            {user?.created_at ? new Date(user.created_at).toLocaleDateString('uk-UA') : '—'}
+          </span>
+        </div>
+      </div>
+
+      {/* Заміри тіла */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold text-gray-300 uppercase tracking-wider">📏 Заміри тіла</h2>
+          <button
+            onClick={() => {
+              setMDate(toTodayStr());
+              setIsAddOpen(true);
+            }}
+            className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold transition"
+          >
+            + Замір
+          </button>
+        </div>
+
+        {latest?.weight_kg != null && (
+          <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl flex items-center justify-between">
+            <div>
+              <p className="text-xs text-gray-500">Актуальна вага</p>
+              <p className="text-2xl font-bold text-white">{latest.weight_kg} кг</p>
+            </div>
+            {weightDelta !== null && (
+              <span
+                className={`text-xs font-bold px-2.5 py-1 rounded-full ${
+                  weightDelta > 0
+                    ? 'bg-amber-500/15 text-amber-400'
+                    : weightDelta < 0
+                    ? 'bg-emerald-500/15 text-emerald-400'
+                    : 'bg-slate-800 text-gray-400'
+                }`}
+              >
+                {weightDelta > 0 ? `+${weightDelta.toFixed(1)}` : weightDelta.toFixed(1)} кг
+              </span>
+            )}
+          </div>
+        )}
+
+        {loadingMeas ? (
+          <div className="flex justify-center py-6">
+            <div className="w-6 h-6 border-2 border-rose-500 border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : measurements.length === 0 ? (
+          <div className="p-6 bg-slate-900 border border-slate-800 rounded-2xl text-center text-xs text-gray-500">
+            Ще немає записів антропометрії
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {measurements.map((m) => (
+              <div
+                key={m.id}
+                className="p-3 bg-slate-900 border border-slate-800 rounded-2xl flex items-start justify-between gap-2 text-xs"
+              >
+                <div className="space-y-1">
+                  <p className="font-bold text-white">
+                    {new Date(m.measurement_date + 'T00:00:00').toLocaleDateString('uk-UA')}
+                  </p>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-gray-400">
+                    {m.weight_kg != null && <span>Вага: <b className="text-gray-200">{m.weight_kg} кг</b></span>}
+                    {m.body_fat_percent != null && <span>Жир: <b className="text-gray-200">{m.body_fat_percent}%</b></span>}
+                    {m.chest_cm != null && <span>Груди: {m.chest_cm} см</span>}
+                    {m.waist_cm != null && <span>Талія: {m.waist_cm} см</span>}
+                    {m.hips_cm != null && <span>Стегна: {m.hips_cm} см</span>}
+                    {m.arm_cm != null && <span>Рука: {m.arm_cm} см</span>}
+                    {m.thigh_cm != null && <span>Стегно: {m.thigh_cm} см</span>}
+                    {m.calf_cm != null && <span>Ікра: {m.calf_cm} см</span>}
+                  </div>
+                </div>
+                <button
+                  onClick={() => handleDeleteMeasurement(m.id)}
+                  className="text-gray-600 hover:text-red-400 px-2 py-1"
+                  title="Видалити"
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <PopupModal isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} title="📏 Новий замір">
+        <div className="space-y-3">
+          <div>
+            <label className="block text-xs text-gray-400 mb-1">Дата</label>
+            <input
+              type="date"
+              value={mDate}
+              onChange={(e) => setMDate(e.target.value)}
+              className="w-full px-3 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-sm text-white"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              ['Вага (кг)', weightKg, setWeightKg],
+              ['Жир (%)', bodyFat, setBodyFat],
+              ['Груди (см)', chest, setChest],
+              ['Талія (см)', waist, setWaist],
+              ['Стегна (см)', hips, setHips],
+              ['Рука (см)', arm, setArm],
+              ['Стегно (см)', thigh, setThigh],
+              ['Ікра (см)', calf, setCalf],
+            ].map(([label, val, setter]: any) => (
+              <div key={label}>
+                <label className="block text-[11px] text-gray-500 mb-1">{label}</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={val}
+                  onChange={(e) => setter(e.target.value)}
+                  placeholder="—"
+                  className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-sm text-white"
+                />
+              </div>
+            ))}
+          </div>
+          <button
+            onClick={handleSaveMeasurement}
+            disabled={saving}
+            className="w-full py-3 rounded-2xl font-bold text-sm bg-rose-600 hover:bg-rose-500 disabled:opacity-50 transition"
+          >
+            {saving ? '⏳ Збереження...' : '✓ Зберегти замір'}
+          </button>
+        </div>
+      </PopupModal>
+    </div>
+  );
+};

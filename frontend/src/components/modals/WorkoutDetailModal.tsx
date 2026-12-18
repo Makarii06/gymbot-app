@@ -1,16 +1,17 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
-import { FullscreenModal } from './FullscreenModal';
+import { WorkoutDay, WorkoutExercise } from '../../types';
 import { ExerciseSelectorModal } from './ExerciseSelectorModal';
+import { FullscreenModal } from './FullscreenModal';
 import { InlineSetsEditor } from './InlineSetsEditor';
 
 interface WorkoutDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
-  workoutDay: any | null;
+  workoutDay: WorkoutDay | null;
   onUpdate?: () => void;
   zIndex?: number;
-  readOnly?: boolean; // в програмі — тільки перегляд метаданих, підходи редагуються
+  readOnly?: boolean;
 }
 
 export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
@@ -21,12 +22,11 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
   zIndex = 150,
   readOnly = false,
 }) => {
-  const [dayDetail, setDayDetail] = useState<any | null>(null);
+  const [dayDetail, setDayDetail] = useState<WorkoutDay | null>(null);
   const [loading, setLoading] = useState(false);
   const [isSelectorOpen, setIsSelectorOpen] = useState(false);
 
-  // Drag-to-reorder state
-  const dragSource = useRef<any>(null);
+  const dragSource = useRef<WorkoutExercise | null>(null);
   const [draggingOverId, setDraggingOverId] = useState<number | null>(null);
 
   const loadDetail = async (isBackground = false) => {
@@ -66,42 +66,35 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
     onUpdate?.();
   };
 
-  // ==========================================
-  // DRAG-TO-REORDER
-  // ==========================================
-
-  const handleDragStart = (we: any, e: React.DragEvent) => {
+  const handleDragStart = (we: WorkoutExercise, e: React.DragEvent) => {
     dragSource.current = we;
     e.dataTransfer.effectAllowed = 'move';
   };
 
-  const handleDragOver = (we: any, _e: React.DragEvent) => {
+  const handleDragOver = (we: WorkoutExercise, _e: React.DragEvent) => {
     if (dragSource.current && dragSource.current.id !== we.id) {
       setDraggingOverId(we.id);
     }
   };
 
-  const handleDrop = async (targetWe: any) => {
+  const handleDrop = async (targetWe: WorkoutExercise) => {
     setDraggingOverId(null);
     if (!dragSource.current || !dayDetail) return;
     if (dragSource.current.id === targetWe.id) return;
 
     const exercises = [...(dayDetail.exercises || [])];
-    const srcIdx = exercises.findIndex((e: any) => e.id === dragSource.current.id);
-    const tgtIdx = exercises.findIndex((e: any) => e.id === targetWe.id);
+    const srcIdx = exercises.findIndex((e) => e.id === dragSource.current!.id);
+    const tgtIdx = exercises.findIndex((e) => e.id === targetWe.id);
     if (srcIdx === -1 || tgtIdx === -1) return;
 
-    // Переставляємо локально
     const [moved] = exercises.splice(srcIdx, 1);
     exercises.splice(tgtIdx, 0, moved);
 
-    // Будуємо новий порядок
-    const order = exercises.map((e: any, pos: number) => ({
+    const order = exercises.map((e, pos) => ({
       we_id: e.id,
       position: pos + 1,
     }));
 
-    // Оновлюємо локально одразу
     setDayDetail({ ...dayDetail, exercises });
     dragSource.current = null;
 
@@ -110,11 +103,11 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
       onUpdate?.();
     } catch (err) {
       console.error(err);
-      await loadDetail(true); // відкатуємо при помилці
+      await loadDetail(true);
     }
   };
 
-  const exercises: any[] = dayDetail?.exercises || [];
+  const exercises = dayDetail?.exercises || [];
 
   return (
     <>
@@ -125,21 +118,18 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
         zIndex={zIndex}
       >
         <div className="p-4 space-y-3">
-          {/* Опис */}
           {dayDetail?.description && (
             <p className="text-sm text-gray-400 bg-slate-900 p-3 rounded-2xl border border-slate-800">
               {dayDetail.description}
             </p>
           )}
 
-          {/* Завантаження */}
           {loading && (
             <div className="flex justify-center py-12">
               <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
             </div>
           )}
 
-          {/* Empty state */}
           {!loading && exercises.length === 0 && (
             <div className="flex flex-col items-center py-14 text-center">
               <div className="text-5xl mb-4">🏋️‍♂️</div>
@@ -148,29 +138,27 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
             </div>
           )}
 
-          {/* Список вправ з InlineSetsEditor */}
-          {!loading && exercises.map((we: any) => (
-            <div key={we.id}>
-              <InlineSetsEditor
-                workoutExercise={we}
-                dayId={dayDetail?.id}
-                onUpdate={() => loadDetail(true)}
-                readOnly={readOnly}
-                onDragStart={readOnly ? undefined : handleDragStart}
-                onDragOver={readOnly ? undefined : handleDragOver}
-                onDrop={readOnly ? undefined : handleDrop}
-                isDraggingOver={draggingOverId === we.id}
-              />
-              {/* Кнопка видалення вправи */}
-              {!readOnly && (
-                <div className="flex justify-end mt-1">
-                  <RemoveExerciseButton onRemove={() => handleRemoveExercise(we.id)} />
-                </div>
-              )}
-            </div>
-          ))}
+          {!loading &&
+            exercises.map((we) => (
+              <div key={we.id}>
+                <InlineSetsEditor
+                  workoutExercise={we}
+                  dayId={dayDetail!.id}
+                  onUpdate={() => loadDetail(true)}
+                  readOnly={readOnly}
+                  onDragStart={readOnly ? undefined : handleDragStart}
+                  onDragOver={readOnly ? undefined : handleDragOver}
+                  onDrop={readOnly ? undefined : handleDrop}
+                  isDraggingOver={draggingOverId === we.id}
+                />
+                {!readOnly && (
+                  <div className="flex justify-end mt-1">
+                    <RemoveExerciseButton onRemove={() => handleRemoveExercise(we.id)} />
+                  </div>
+                )}
+              </div>
+            ))}
 
-          {/* Кнопка "Додати вправу" — після всіх вправ */}
           {!readOnly && (
             <button
               onClick={() => setIsSelectorOpen(true)}
@@ -183,7 +171,6 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
         </div>
       </FullscreenModal>
 
-      {/* Селектор вправ */}
       <ExerciseSelectorModal
         isOpen={isSelectorOpen}
         onClose={() => setIsSelectorOpen(false)}
@@ -194,7 +181,6 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
   );
 };
 
-// Inline підтвердження для видалення вправи
 const RemoveExerciseButton: React.FC<{ onRemove: () => void }> = ({ onRemove }) => {
   const [confirm, setConfirm] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);

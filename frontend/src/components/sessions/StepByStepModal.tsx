@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
+import { haptic, useTelegramBackButton } from '../../hooks/useTelegram';
+import { Exercise, LastSetInfo, SessionExercise, SessionExerciseSet, TrainingSession } from '../../types';
 import { ExerciseInfoModal } from '../modals/ExerciseInfoModal';
-
-// ─── helpers ──────────────────────────────────────────────
 
 const fmt2 = (n: number) => String(Math.max(0, n)).padStart(2, '0');
 const fmtTimer = (s: number) =>
@@ -10,25 +10,25 @@ const fmtTimer = (s: number) =>
     ? `${Math.floor(s / 3600)}:${fmt2(Math.floor((s % 3600) / 60))}:${fmt2(s % 60)}`
     : `${fmt2(Math.floor(s / 60))}:${fmt2(s % 60)}`;
 
-const fmtVal = (v: number | null | undefined) =>
+const fmtVal = (v: number | string | null | undefined) =>
   v != null ? String(parseFloat(String(v))) : '';
 
-// ─── StepSetRow ────────────────────────────────────────────
-
 interface StepSetRowProps {
-  set: any;
+  set: SessionExerciseSet;
   idx: number;
   isCurrent: boolean;
+  showDuration: boolean;
   sessionId: number;
   seId: number;
   sessionStatus: string;
-  onUpdated: (updatedSet: any) => void;
+  onUpdated: (updatedSet: SessionExerciseSet) => void;
 }
 
 const StepSetRow: React.FC<StepSetRowProps> = ({
   set,
   idx,
   isCurrent,
+  showDuration,
   sessionId,
   seId,
   sessionStatus,
@@ -41,20 +41,42 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
   const initWeight = isPlanned
     ? fmtVal(set.planned_weight)
     : fmtVal(set.actual_weight ?? set.planned_weight);
+  const initDur = isPlanned
+    ? fmtVal(set.planned_duration_sec)
+    : fmtVal(set.actual_duration_sec ?? set.planned_duration_sec);
 
   const [reps, setReps] = useState(initReps);
   const [weight, setWeight] = useState(initWeight);
+  const [dur, setDur] = useState(initDur);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setReps(isPlanned ? fmtVal(set.planned_reps) : fmtVal(set.actual_reps ?? set.planned_reps));
     setWeight(isPlanned ? fmtVal(set.planned_weight) : fmtVal(set.actual_weight ?? set.planned_weight));
-  }, [set.id, set.planned_reps, set.planned_weight, set.actual_reps, set.actual_weight, isPlanned]);
+    setDur(isPlanned ? fmtVal(set.planned_duration_sec) : fmtVal(set.actual_duration_sec ?? set.planned_duration_sec));
+  }, [
+    set.id,
+    set.planned_reps,
+    set.planned_weight,
+    set.planned_duration_sec,
+    set.actual_reps,
+    set.actual_weight,
+    set.actual_duration_sec,
+    isPlanned,
+  ]);
 
   const buildPayload = () =>
     isPlanned
-      ? { planned_reps: reps ? parseInt(reps) : undefined, planned_weight: weight ? parseFloat(weight) : undefined }
-      : { actual_reps: reps ? parseInt(reps) : undefined, actual_weight: weight ? parseFloat(weight) : undefined };
+      ? {
+          planned_reps: reps ? parseInt(reps, 10) : undefined,
+          planned_weight: weight ? parseFloat(weight) : undefined,
+          planned_duration_sec: dur ? parseInt(dur, 10) : undefined,
+        }
+      : {
+          actual_reps: reps ? parseInt(reps, 10) : undefined,
+          actual_weight: weight ? parseFloat(weight) : undefined,
+          actual_duration_sec: dur ? parseInt(dur, 10) : undefined,
+        };
 
   const handleComplete = async () => {
     if (isPlanned) return;
@@ -64,6 +86,7 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
         ...buildPayload(),
         completed: !set.completed,
       });
+      haptic.success();
       onUpdated(updated);
     } catch (e) {
       console.error(e);
@@ -77,7 +100,9 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
     try {
       const updated = await api.updateSessionSet(sessionId, seId, set.id, buildPayload());
       onUpdated(updated);
-    } catch (e) { console.error(e); }
+    } catch (e) {
+      console.error(e);
+    }
   };
 
   const isWarmup = set.is_warmup;
@@ -86,7 +111,7 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
 
   return (
     <div
-      className={`flex items-center gap-3 px-4 py-3.5 rounded-2xl border-2 transition-all ${
+      className={`flex items-center gap-2 px-3 py-3 rounded-2xl border-2 transition-all ${
         isCurrent && !isCompleted
           ? 'border-blue-500 bg-blue-900/15 shadow-lg shadow-blue-900/20'
           : isCompleted
@@ -96,8 +121,7 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
           : 'border-slate-700/60 bg-slate-800/50'
       }`}
     >
-      {/* Warmup / number indicator */}
-      <div className="w-7 text-center flex-shrink-0">
+      <div className="w-6 text-center flex-shrink-0">
         {isWarmup ? (
           <span className="text-base">🔥</span>
         ) : (
@@ -115,7 +139,6 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
         )}
       </div>
 
-      {/* Reps */}
       <input
         type="number"
         inputMode="numeric"
@@ -125,16 +148,11 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
         onChange={(e) => setReps(e.target.value)}
         onBlur={handleBlurSave}
         disabled={inputDisabled}
-        className={`flex-1 min-w-0 text-center text-base font-semibold py-2.5 rounded-xl text-white placeholder-gray-600 focus:outline-none transition border ${
-          isCurrent && !isCompleted
-            ? 'bg-blue-900/20 border-blue-700/60 focus:border-blue-500'
-            : 'bg-slate-700/80 border-slate-600 focus:border-blue-500'
-        } disabled:opacity-40`}
+        className="flex-1 min-w-0 text-center text-base font-semibold py-2 rounded-xl bg-slate-700/80 border border-slate-600 text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 disabled:opacity-40"
       />
 
       <span className="text-gray-500 text-sm flex-shrink-0 font-bold select-none">×</span>
 
-      {/* Weight */}
       <input
         type="number"
         inputMode="decimal"
@@ -145,23 +163,32 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
         onChange={(e) => setWeight(e.target.value)}
         onBlur={handleBlurSave}
         disabled={inputDisabled}
-        className={`flex-1 min-w-0 text-center text-base font-semibold py-2.5 rounded-xl text-white placeholder-gray-600 focus:outline-none transition border ${
-          isCurrent && !isCompleted
-            ? 'bg-blue-900/20 border-blue-700/60 focus:border-blue-500'
-            : 'bg-slate-700/80 border-slate-600 focus:border-blue-500'
-        } disabled:opacity-40`}
+        className="flex-1 min-w-0 text-center text-base font-semibold py-2 rounded-xl bg-slate-700/80 border border-slate-600 text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 disabled:opacity-40"
       />
 
-      {/* Complete ✓ */}
+      {showDuration && (
+        <input
+          type="number"
+          inputMode="numeric"
+          min="0"
+          placeholder="с"
+          value={dur}
+          onChange={(e) => setDur(e.target.value)}
+          onBlur={handleBlurSave}
+          disabled={inputDisabled}
+          className="w-14 text-center text-base font-semibold py-2 rounded-xl bg-slate-700/80 border border-slate-600 text-cyan-300 placeholder-gray-600 focus:outline-none focus:border-cyan-500 disabled:opacity-40"
+        />
+      )}
+
       <button
         onClick={handleComplete}
         disabled={saving || isPlanned}
-        className={`w-12 h-10 flex-shrink-0 rounded-xl flex items-center justify-center text-base font-bold transition ${
+        className={`w-11 h-10 flex-shrink-0 rounded-xl flex items-center justify-center text-base font-bold transition ${
           isCompleted
             ? 'bg-emerald-600 text-white shadow-md shadow-emerald-900/40'
             : isCurrent
-            ? 'bg-blue-700/40 text-blue-300 hover:bg-emerald-700/60 hover:text-emerald-300 border border-blue-600/50'
-            : 'bg-slate-700 text-gray-400 hover:bg-emerald-700/60 hover:text-emerald-300 border border-slate-600'
+            ? 'bg-blue-700/40 text-blue-300 hover:bg-emerald-700/60 border border-blue-600/50'
+            : 'bg-slate-700 text-gray-400 hover:bg-emerald-700/60 border border-slate-600'
         }`}
       >
         {saving ? (
@@ -174,10 +201,7 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
   );
 };
 
-// ─── RestTimer ────────────────────────────────────────────
-
 interface RestTimerProps {
-  initialSeconds: number;
   running: boolean;
   seconds: number;
   onAdd: (delta: number) => void;
@@ -186,11 +210,10 @@ interface RestTimerProps {
 
 const RestTimer: React.FC<RestTimerProps> = ({ running, seconds, onAdd, onToggle }) => {
   const urgent = seconds > 0 && seconds <= 10;
-  const expired = seconds === 0 && running === false;
+  const expired = seconds === 0 && !running;
 
   return (
     <div className="flex items-center gap-1 h-10">
-      {/* Timer display */}
       <button
         onClick={onToggle}
         className={`h-full flex items-center gap-1.5 px-3 rounded-xl font-mono font-bold text-sm transition ${
@@ -207,7 +230,6 @@ const RestTimer: React.FC<RestTimerProps> = ({ running, seconds, onAdd, onToggle
         <span className={urgent ? 'animate-pulse' : ''}>{fmtTimer(seconds)}</span>
       </button>
 
-      {/* +30s */}
       <button
         onClick={() => onAdd(30)}
         className="h-full px-2 text-xs font-bold text-gray-400 hover:text-amber-400 bg-slate-800 border border-slate-700 rounded-lg transition flex items-center justify-center"
@@ -215,7 +237,6 @@ const RestTimer: React.FC<RestTimerProps> = ({ running, seconds, onAdd, onToggle
         +0:30
       </button>
 
-      {/* +60s */}
       <button
         onClick={() => onAdd(60)}
         className="h-full px-2 text-xs font-bold text-gray-400 hover:text-amber-400 bg-slate-800 border border-slate-700 rounded-lg transition flex items-center justify-center"
@@ -226,46 +247,60 @@ const RestTimer: React.FC<RestTimerProps> = ({ running, seconds, onAdd, onToggle
   );
 };
 
-// ─── ExerciseInfoSection ──────────────────────────────────
-
 interface ExerciseInfoSectionProps {
-  exercise: any;
+  exercise?: Exercise | null;
   note?: string | null;
+  lastSets?: LastSetInfo[];
   onOpenInfo: () => void;
 }
 
 const ExerciseInfoSection: React.FC<ExerciseInfoSectionProps> = ({
   exercise,
   note,
+  lastSets,
   onOpenInfo,
 }) => {
-  const images = (exercise?.media || []).filter((m: any) => m.media_type === 'image');
+  const images = (exercise?.media || []).filter((m) => m.media_type === 'image');
   const firstImg = images[0];
-  const muscles: string[] = (exercise?.muscles || []).map((m: any) => m.muscle_name || m.name || '');
-  const description: string | null = exercise?.description || null;
+  const muscles = (exercise?.muscles || [])
+    .map((m) => m.muscle_group?.name || '')
+    .filter(Boolean);
+
+  const lastSummary =
+    lastSets && lastSets.length > 0
+      ? lastSets
+          .slice(0, 4)
+          .map((ls) =>
+            ls.duration_sec && !ls.reps
+              ? `${ls.duration_sec}с`
+              : ls.weight != null && ls.reps != null
+              ? `${ls.weight}×${ls.reps}`
+              : ls.reps != null
+              ? `${ls.reps}`
+              : ''
+          )
+          .filter(Boolean)
+          .join(', ')
+      : null;
 
   return (
-    <div
-      className="cursor-pointer"
-      onClick={onOpenInfo}
-    >
+    <div className="cursor-pointer" onClick={onOpenInfo}>
       {firstImg ? (
         <div className="relative">
-          <img
-            src={firstImg.url}
-            alt={exercise?.name}
-            className="w-full h-48 object-cover"
-          />
+          <img src={firstImg.url} alt={exercise?.name} className="w-full h-44 object-cover" />
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-transparent" />
           <div className="absolute top-2 right-2 bg-slate-900/70 backdrop-blur-sm px-2 py-1 rounded-lg">
-            <span className="text-xs text-gray-400">ℹ Докладніше</span>
+            <span className="text-xs text-gray-300">ℹ Докладніше</span>
           </div>
           <div className="absolute bottom-0 left-0 right-0 p-4">
             <h2 className="text-lg font-bold text-white">{exercise?.name}</h2>
             {muscles.length > 0 && (
               <div className="flex flex-wrap gap-1 mt-1">
-                {muscles.slice(0, 4).map((m: string, i: number) => (
-                  <span key={i} className="text-[10px] px-2 py-0.5 bg-slate-900/60 border border-slate-700/50 rounded-full text-gray-300">
+                {muscles.slice(0, 4).map((m, i) => (
+                  <span
+                    key={i}
+                    className="text-[10px] px-2 py-0.5 bg-slate-900/70 border border-slate-700/60 rounded-full text-gray-300 capitalize"
+                  >
                     {m}
                   </span>
                 ))}
@@ -274,43 +309,56 @@ const ExerciseInfoSection: React.FC<ExerciseInfoSectionProps> = ({
           </div>
         </div>
       ) : (
-        <div className="flex items-center gap-4 px-4 py-5 bg-slate-900 border-b border-slate-800 relative">
-          <div className="w-16 h-16 rounded-2xl bg-slate-800 flex items-center justify-center text-3xl flex-shrink-0">
+        <div className="flex items-center gap-4 px-4 py-4 bg-slate-900 border-b border-slate-800 relative">
+          <div className="w-14 h-14 rounded-2xl bg-slate-800 flex items-center justify-center text-3xl flex-shrink-0">
             💪
           </div>
           <div className="flex-1 min-w-0">
             <h2 className="text-lg font-bold text-white">{exercise?.name}</h2>
             {muscles.length > 0 && (
               <div className="flex flex-wrap gap-1 mt-1">
-                {muscles.slice(0, 3).map((m: string, i: number) => (
-                  <span key={i} className="text-[10px] px-2 py-0.5 bg-slate-800 border border-slate-700 rounded-full text-gray-400">
+                {muscles.slice(0, 3).map((m, i) => (
+                  <span
+                    key={i}
+                    className="text-[10px] px-2 py-0.5 bg-slate-800 border border-slate-700 rounded-full text-gray-400 capitalize"
+                  >
                     {m}
                   </span>
                 ))}
               </div>
             )}
           </div>
-          <span className="text-gray-600 text-xs flex-shrink-0">ℹ</span>
+          <span className="text-gray-500 text-xs flex-shrink-0">ℹ</span>
         </div>
       )}
 
-      {/* Block note (session-exercise note) */}
+      {lastSummary && (
+        <div className="mx-4 mt-2 px-3 py-2 bg-cyan-900/15 border border-cyan-800/30 rounded-xl">
+          <p className="text-xs text-cyan-300">↺ Минулого разу: {lastSummary}</p>
+        </div>
+      )}
+
+      {exercise?.personal_note && (
+        <div className="mx-4 mt-2 px-3 py-2 bg-amber-900/15 border border-amber-800/30 rounded-xl">
+          <p className="text-xs text-amber-300 leading-relaxed">📌 {exercise.personal_note}</p>
+        </div>
+      )}
+
       {note && (
-        <div className="mx-4 mt-2 px-3 py-2.5 bg-blue-900/15 border border-blue-800/30 rounded-xl">
-          <p className="text-xs text-blue-300 leading-relaxed">📝 {note}</p>
+        <div className="mx-4 mt-2 px-3 py-2 bg-blue-900/15 border border-blue-800/30 rounded-xl">
+          <p className="text-xs text-blue-300 leading-relaxed">💬 {note}</p>
         </div>
       )}
     </div>
   );
 };
 
-// ─── StepByStepModal ──────────────────────────────────────
-
 interface StepByStepModalProps {
   isOpen: boolean;
   onClose: () => void;
-  session: any;
-  onSetUpdated: (seId: number, updatedSet: any) => void;
+  session: TrainingSession;
+  myUserId?: number | null;
+  onSetUpdated: (seId: number, updatedSet: SessionExerciseSet) => void;
   zIndex?: number;
 }
 
@@ -318,33 +366,27 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
   isOpen,
   onClose,
   session,
+  myUserId,
   onSetUpdated,
   zIndex = 200,
 }) => {
-  const exercises: any[] = session?.exercises || [];
+  useTelegramBackButton(isOpen, onClose);
+  const exercises: SessionExercise[] = session?.exercises || [];
 
   const [currentExIdx, setCurrentExIdx] = useState(0);
   const [currentSetId, setCurrentSetId] = useState<number | null>(null);
   const [autoAdvanceMsg, setAutoAdvanceMsg] = useState(false);
-  const [infoExercise, setInfoExercise] = useState<any | null>(null);
+  const [infoExercise, setInfoExercise] = useState<Exercise | null>(null);
 
-  // Rest timer
   const restDefault = session?.rest_duration_seconds ?? 90;
   const [restSeconds, setRestSeconds] = useState(restDefault);
   const [restRunning, setRestRunning] = useState(false);
   const restTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Swipe
   const touchStartX = useRef<number | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-
-  // Top bar scroll
   const topBarRef = useRef<HTMLDivElement>(null);
-
-  // Auto-advance timer ref
   const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // ─── Rest timer countdown ─────────────────────────────
 
   useEffect(() => {
     if (restTimerRef.current) clearInterval(restTimerRef.current);
@@ -353,6 +395,7 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
       setRestSeconds((s) => {
         if (s <= 1) {
           setRestRunning(false);
+          haptic.warning();
           return 0;
         }
         return s - 1;
@@ -363,8 +406,6 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
     };
   }, [restRunning]);
 
-  // ─── Initialize / reset on open ──────────────────────
-
   useEffect(() => {
     if (!isOpen) return;
     if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
@@ -372,31 +413,25 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
     setRestRunning(false);
     setRestSeconds(session?.rest_duration_seconds ?? 90);
 
-    // Find first incomplete exercise
     const firstIncompleteExIdx = exercises.findIndex(
-      (ex: any) => ex.sets.length === 0 || !ex.sets.every((s: any) => s.completed)
+      (ex) => ex.sets.length === 0 || !ex.sets.every((s) => s.completed)
     );
     const exIdx = firstIncompleteExIdx === -1 ? 0 : firstIncompleteExIdx;
     setCurrentExIdx(exIdx);
 
-    // First incomplete set in that exercise
-    const firstSet = exercises[exIdx]?.sets?.find((s: any) => !s.completed);
+    const firstSet = exercises[exIdx]?.sets?.find((s) => !s.completed);
     setCurrentSetId(firstSet?.id ?? exercises[exIdx]?.sets?.[0]?.id ?? null);
   }, [isOpen]);
 
-  // ─── Scroll top bar on exercise change ───────────────
-
   useEffect(() => {
     if (!topBarRef.current) return;
-    const itemW = 52; // approx w-11 + gap-2
+    const itemW = 52;
     const containerW = topBarRef.current.clientWidth;
     topBarRef.current.scrollTo({
       left: Math.max(0, currentExIdx * itemW - containerW / 2 + itemW / 2),
       behavior: 'smooth',
     });
   }, [currentExIdx]);
-
-  // ─── Helpers ─────────────────────────────────────────
 
   const currentEx = exercises[currentExIdx];
 
@@ -406,7 +441,7 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
         const ex = exercises[ei];
         const startSI =
           ei === fromExIdx && fromSetId !== null
-            ? ex.sets.findIndex((s: any) => s.id === fromSetId) + 1
+            ? ex.sets.findIndex((s) => s.id === fromSetId) + 1
             : 0;
         for (let si = startSI; si < ex.sets.length; si++) {
           if (!ex.sets[si].completed) {
@@ -426,8 +461,9 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
       const clamped = Math.max(0, Math.min(idx, exercises.length - 1));
       setCurrentExIdx(clamped);
       const ex = exercises[clamped];
-      const firstIncomplete = ex?.sets?.find((s: any) => !s.completed);
+      const firstIncomplete = ex?.sets?.find((s) => !s.completed);
       setCurrentSetId(firstIncomplete?.id ?? ex?.sets?.[0]?.id ?? null);
+      haptic.selection();
     },
     [exercises]
   );
@@ -443,14 +479,11 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
     [goToExercise]
   );
 
-  // ─── Bottom bar actions ───────────────────────────────
-
   const handleBottomComplete = async () => {
     if (!currentSetId || !currentEx) return;
-    const set = currentEx.sets.find((s: any) => s.id === currentSetId);
+    const set = currentEx.sets.find((s) => s.id === currentSetId);
     if (!set || set.completed) return;
 
-    // Build payload
     const payload = {
       actual_reps: set.actual_reps ?? set.planned_reps ?? undefined,
       actual_weight: set.actual_weight
@@ -458,33 +491,25 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
         : set.planned_weight
         ? parseFloat(String(set.planned_weight))
         : undefined,
+      actual_duration_sec: set.actual_duration_sec ?? set.planned_duration_sec ?? undefined,
       completed: true,
     };
 
     try {
       const updated = await api.updateSessionSet(session.id, currentEx.id, set.id, payload);
+      haptic.success();
       onSetUpdated(currentEx.id, updated);
 
-      // Start rest timer
       setRestSeconds(session?.rest_duration_seconds ?? 90);
       setRestRunning(true);
 
-      // Check if all sets in current exercise will be done
-      const allWillBeDone = currentEx.sets.every((s: any) =>
-        s.id === set.id ? true : s.completed
-      );
-
+      const allWillBeDone = currentEx.sets.every((s) => (s.id === set.id ? true : s.completed));
       if (allWillBeDone) {
-        // Find next incomplete exercise
         const nextExIdx = exercises.findIndex(
-          (ex: any, i: number) => i > currentExIdx && ex.sets.some((s: any) => !s.completed)
+          (ex, i) => i > currentExIdx && ex.sets.some((s) => !s.completed)
         );
-        if (nextExIdx !== -1) {
-          triggerAutoAdvance(nextExIdx);
-        }
-        // else: all done!
+        if (nextExIdx !== -1) triggerAutoAdvance(nextExIdx);
       } else {
-        // Move to next incomplete set in same exercise
         const next = findNextIncompleteSet(set.id, currentExIdx);
         if (next) setCurrentSetId(next.setId);
       }
@@ -505,21 +530,22 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
     }
   };
 
-  // Handle individual row complete (from StepSetRow ✓ button)
   const handleRowSetUpdated = useCallback(
-    (updatedSet: any) => {
+    (updatedSet: SessionExerciseSet) => {
+      if (!currentEx) return;
       onSetUpdated(currentEx.id, updatedSet);
 
-      if (!updatedSet.completed) return; // un-completing: no auto-advance
+      if (!updatedSet.completed) {
+        setCurrentSetId(updatedSet.id);
+        return;
+      }
 
-      // Check auto-advance
-      const allWillBeDone = currentEx.sets.every((s: any) =>
+      const allWillBeDone = currentEx.sets.every((s) =>
         s.id === updatedSet.id ? true : s.completed
       );
-
       if (allWillBeDone) {
         const nextExIdx = exercises.findIndex(
-          (ex: any, i: number) => i > currentExIdx && ex.sets.some((s: any) => !s.completed)
+          (ex, i) => i > currentExIdx && ex.sets.some((s) => !s.completed)
         );
         if (nextExIdx !== -1) {
           triggerAutoAdvance(nextExIdx);
@@ -527,7 +553,6 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
         }
       }
 
-      // Move to next incomplete set
       if (currentSetId === updatedSet.id) {
         const next = findNextIncompleteSet(updatedSet.id, currentExIdx);
         if (next && next.exIdx === currentExIdx) {
@@ -535,10 +560,16 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
         }
       }
     },
-    [currentEx, exercises, currentExIdx, currentSetId, findNextIncompleteSet, triggerAutoAdvance, onSetUpdated]
+    [
+      currentEx,
+      exercises,
+      currentExIdx,
+      currentSetId,
+      findNextIncompleteSet,
+      triggerAutoAdvance,
+      onSetUpdated,
+    ]
   );
-
-  // ─── Swipe handlers ───────────────────────────────────
 
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartX.current = e.touches[0].clientX;
@@ -556,33 +587,28 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
     }
   };
 
-  // ─── Status helpers ───────────────────────────────────
-
-  const getExStatus = (ex: any): 'done' | 'partial' | 'empty' | 'pending' => {
+  const getExStatus = (ex: SessionExercise): 'done' | 'partial' | 'empty' | 'pending' => {
     if (!ex.sets.length) return 'empty';
-    if (ex.sets.every((s: any) => s.completed)) return 'done';
-    if (ex.sets.some((s: any) => s.completed)) return 'partial';
+    if (ex.sets.every((s) => s.completed)) return 'done';
+    if (ex.sets.some((s) => s.completed)) return 'partial';
     return 'pending';
   };
 
   const doneExCount = exercises.filter(
-    (ex: any) => ex.sets.length > 0 && ex.sets.every((s: any) => s.completed)
+    (ex) => ex.sets.length > 0 && ex.sets.every((s) => s.completed)
   ).length;
-
-  const completedSetsInCurrent = currentEx?.sets?.filter((s: any) => s.completed).length ?? 0;
+  const completedSetsInCurrent = currentEx?.sets?.filter((s) => s.completed).length ?? 0;
   const totalSetsInCurrent = currentEx?.sets?.length ?? 0;
-
   const allDone = doneExCount === exercises.length && exercises.length > 0;
+  const showDuration = (currentEx?.sets || []).some(
+    (s) => (s.planned_duration_sec || 0) > 0 || (s.actual_duration_sec || 0) > 0
+  );
 
   if (!isOpen) return null;
 
   return (
     <>
-      <div
-        className="fixed inset-0 flex flex-col bg-slate-950 text-white"
-        style={{ zIndex }}
-      >
-        {/* ─── Header ─── */}
+      <div className="fixed inset-0 flex flex-col bg-slate-950 text-white max-w-md mx-auto" style={{ zIndex }}>
         <div className="flex-shrink-0 px-4 pt-3 pb-2 border-b border-slate-800 flex items-center gap-3">
           <div className="flex-1 min-w-0">
             <p className="text-[10px] text-gray-500 uppercase tracking-widest">Покроковий режим</p>
@@ -595,7 +621,6 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
               <span className="text-gray-600">/{exercises.length}</span>
             </p>
           </div>
-          {/* Close — right side */}
           <button
             onClick={onClose}
             className="w-9 h-9 flex items-center justify-center rounded-full bg-slate-800 text-gray-400 hover:text-white transition flex-shrink-0"
@@ -604,13 +629,11 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
           </button>
         </div>
 
-        {/* ─── Top bar: numbered exercise indicators ─── */}
         <div
           ref={topBarRef}
-          className="flex-shrink-0 flex items-center gap-2 px-4 py-3 overflow-x-auto border-b border-slate-800"
-          style={{ scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch' } as any}
+          className="flex-shrink-0 flex items-center gap-2 px-4 py-3 overflow-x-auto border-b border-slate-800 scrollbar-none"
         >
-          {exercises.map((ex: any, i: number) => {
+          {exercises.map((ex, i) => {
             const status = getExStatus(ex);
             const isCurrent = i === currentExIdx;
             return (
@@ -634,7 +657,6 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
           <div className="flex-shrink-0 w-4" />
         </div>
 
-        {/* ─── Content (swipeable) ─── */}
         <div
           ref={contentRef}
           className="flex-1 overflow-y-auto"
@@ -643,31 +665,29 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
         >
           {currentEx ? (
             <>
-              {/* Exercise info — clickable to open full info */}
               <ExerciseInfoSection
                 exercise={currentEx.exercise}
                 note={currentEx.note}
-                onOpenInfo={() => setInfoExercise(currentEx.exercise)}
+                lastSets={currentEx.last_sets}
+                onOpenInfo={() => currentEx.exercise && setInfoExercise(currentEx.exercise)}
               />
 
-              {/* Sets */}
               <div className="px-4 pt-3 pb-2">
                 <div className="flex items-center justify-between mb-2">
-                  <p className="text-[10px] text-gray-500 uppercase tracking-widest">
-                    Підходи
-                  </p>
+                  <p className="text-[10px] text-gray-500 uppercase tracking-widest">Підходи</p>
                   <p className="text-xs text-gray-500">
-                    <span className="text-emerald-400 font-bold">{completedSetsInCurrent}</span>
-                    /{totalSetsInCurrent}
+                    <span className="text-emerald-400 font-bold">{completedSetsInCurrent}</span>/
+                    {totalSetsInCurrent}
                   </p>
                 </div>
                 <div className="space-y-2">
-                  {currentEx.sets.map((set: any, i: number) => (
+                  {currentEx.sets.map((set, i) => (
                     <StepSetRow
                       key={set.id}
                       set={set}
                       idx={i}
                       isCurrent={set.id === currentSetId}
+                      showDuration={showDuration}
                       sessionId={session.id}
                       seId={currentEx.id}
                       sessionStatus={session.status}
@@ -682,7 +702,6 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
                 </div>
               </div>
 
-              {/* Swipe hint */}
               <p className="text-center text-[10px] text-gray-700 pb-28 pt-1">
                 ← свайп для навігації →
               </p>
@@ -695,8 +714,7 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
           )}
         </div>
 
-        {/* ─── Fixed bottom bar ─── */}
-        <div className="flex-shrink-0 border-t border-slate-800 bg-slate-950/95 backdrop-blur-sm px-4 pb-safe pb-5 pt-3">
+        <div className="flex-shrink-0 border-t border-slate-800 bg-slate-950/95 backdrop-blur-sm px-4 pb-5 pt-3">
           {allDone ? (
             <button
               onClick={onClose}
@@ -706,32 +724,26 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
             </button>
           ) : (
             <div className="flex items-center gap-2">
-              {/* Skip ✕ */}
               <button
                 onClick={handleBottomSkip}
-                className="w-14 h-14 flex-shrink-0 rounded-2xl bg-slate-800 border border-slate-700 flex flex-col items-center justify-center gap-0.5 text-gray-400 hover:text-white hover:border-slate-600 transition"
+                className="w-14 h-14 flex-shrink-0 rounded-2xl bg-slate-800 border border-slate-700 flex flex-col items-center justify-center gap-0.5 text-gray-400 hover:text-white transition"
               >
                 <span className="text-lg font-bold leading-none">✕</span>
                 <span className="text-[9px] uppercase tracking-wide">пропуск</span>
               </button>
 
-              {/* Rest timer */}
               <div className="flex-1 flex justify-center">
                 <RestTimer
-                  initialSeconds={restDefault}
                   running={restRunning}
                   seconds={restSeconds}
                   onAdd={(delta) => setRestSeconds((s) => s + delta)}
                   onToggle={() => {
-                    if (!restRunning && restSeconds === 0) {
-                      setRestSeconds(restDefault);
-                    }
+                    if (!restRunning && restSeconds === 0) setRestSeconds(restDefault);
                     setRestRunning((r) => !r);
                   }}
                 />
               </div>
 
-              {/* Complete ✓ */}
               <button
                 onClick={handleBottomComplete}
                 className="w-14 h-14 flex-shrink-0 rounded-2xl bg-emerald-700 hover:bg-emerald-600 flex flex-col items-center justify-center gap-0.5 text-white transition shadow-lg shadow-emerald-900/40"
@@ -743,24 +755,21 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
           )}
         </div>
 
-        {/* Auto-advance toast */}
         {autoAdvanceMsg && (
           <div className="absolute bottom-24 left-0 right-0 flex justify-center pointer-events-none" style={{ zIndex: 10 }}>
             <div className="flex items-center gap-2.5 px-5 py-3 bg-emerald-950/95 border border-emerald-700 rounded-2xl backdrop-blur-sm shadow-xl">
               <div className="w-4 h-4 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin flex-shrink-0" />
-              <span className="text-sm font-semibold text-emerald-300">
-                Наступна вправа…
-              </span>
+              <span className="text-sm font-semibold text-emerald-300">Наступна вправа…</span>
             </div>
           </div>
         )}
       </div>
 
-      {/* Exercise info modal */}
       <ExerciseInfoModal
         isOpen={!!infoExercise}
         onClose={() => setInfoExercise(null)}
         exercise={infoExercise}
+        myUserId={myUserId}
         zIndex={zIndex + 10}
       />
     </>

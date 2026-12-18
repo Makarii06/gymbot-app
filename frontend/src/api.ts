@@ -1,14 +1,33 @@
-const tg = (window as any).Telegram?.WebApp;
-const initData = tg?.initData || "";
+import type {
+  BodyMeasurement,
+  Exercise,
+  ExerciseMedia,
+  ExerciseProgressPoint,
+  MuscleGroup,
+  MuscleLoadResponse,
+  SessionExercise,
+  SessionExerciseSet,
+  StatsOverview,
+  Tag,
+  TrainerRelationship,
+  TrainingSession,
+  User,
+  WorkoutDay,
+  WorkoutExercise,
+  WorkoutProgram,
+  WorkoutSetTemplate,
+} from './types';
 
-const BASE_URL = "/api";
+const getInitData = (): string => (window as any).Telegram?.WebApp?.initData || '';
+const BASE_URL = '/api';
 
-async function request(endpoint: string, method = "GET", body?: any) {
+async function request<T = any>(endpoint: string, method = 'GET', body?: any): Promise<T> {
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
+    'Content-Type': 'application/json',
   };
+  const initData = getInitData();
   if (initData) {
-    headers["Authorization"] = `Bearer ${initData}`;
+    headers['Authorization'] = `Bearer ${initData}`;
   }
 
   const config: RequestInit = { method, headers };
@@ -21,21 +40,22 @@ async function request(endpoint: string, method = "GET", body?: any) {
     const errorData = await response.json().catch(() => ({}));
     throw new Error(errorData.detail || `API Error: ${response.status}`);
   }
-  if (response.status === 204) return null;
+  if (response.status === 204) return null as T;
   return response.json();
 }
 
-async function uploadFile(endpoint: string, file: File): Promise<any> {
+async function uploadFile<T = any>(endpoint: string, file: File): Promise<T> {
   const headers: Record<string, string> = {};
+  const initData = getInitData();
   if (initData) {
-    headers["Authorization"] = `Bearer ${initData}`;
+    headers['Authorization'] = `Bearer ${initData}`;
   }
 
   const formData = new FormData();
-  formData.append("file", file);
+  formData.append('file', file);
 
   const response = await fetch(`${BASE_URL}${endpoint}`, {
-    method: "POST",
+    method: 'POST',
     headers,
     body: formData,
   });
@@ -48,120 +68,140 @@ async function uploadFile(endpoint: string, file: File): Promise<any> {
 }
 
 export const api = {
-  // ==========================================
-  // ГРУПИ М'ЯЗІВ (Muscle Groups)
-  // ==========================================
-  getMuscleGroups: () => request("/exercises/muscle-groups"),
-  seedMuscleGroups: () => request("/exercises/muscle-groups/seed", "POST"),
+  // ГРУПИ М'ЯЗІВ
+  getMuscleGroups: () => request<MuscleGroup[]>('/exercises/muscle-groups'),
+  seedMuscleGroups: () => request<{ added: string[]; message: string }>('/exercises/muscle-groups/seed', 'POST'),
 
-  // ==========================================
-  // СТАТИСТИКА (Stats)
-  // ==========================================
-  getMuscleLoad: (days: number = 7) => request(`/stats/muscle-load?days=${days}`),
-  getStatsOverview: () => request("/stats/overview"),
+  // СТАТИСТИКА
+  getMuscleLoad: (days: number = 7, studentId?: number, groupByParent: boolean = false) => {
+    const qs = new URLSearchParams({ days: String(days) });
+    if (studentId) qs.set('student_id', String(studentId));
+    if (groupByParent) qs.set('group_by_parent', 'true');
+    return request<MuscleLoadResponse>(`/stats/muscle-load?${qs.toString()}`);
+  },
+  getStatsOverview: (studentId?: number) =>
+    request<StatsOverview>(`/stats/overview${studentId ? `?student_id=${studentId}` : ''}`),
+  getExerciseProgress: (exerciseId: number, studentId?: number) =>
+    request<ExerciseProgressPoint[]>(
+      `/stats/exercise-progress/${exerciseId}${studentId ? `?student_id=${studentId}` : ''}`
+    ),
 
-  // ==========================================
-  // ТЕГИ (Tags)
-  // ==========================================
-  getTags: () => request("/tags/"),
-  createTag: (name: string) => request("/tags/", "POST", { name }),
+  // ТЕГИ
+  getTags: () => request<Tag[]>('/tags/'),
+  createTag: (name: string) => request<Tag>('/tags/', 'POST', { name }),
 
-
-  // ==========================================
-  // ВПРАВИ (Exercises)
-  // ==========================================
+  // ВПРАВИ
   getExercises: (muscle_group_id?: number) =>
-    request(`/exercises/${muscle_group_id ? `?muscle_group_id=${muscle_group_id}` : ""}`),
-  createExercise: (data: any) => request("/exercises/", "POST", data),
-  updateExercise: (id: number, data: any) => request(`/exercises/${id}`, "PUT", data),
-  deleteExercise: (id: number) => request(`/exercises/${id}`, "DELETE"),
+    request<Exercise[]>(`/exercises/${muscle_group_id ? `?muscle_group_id=${muscle_group_id}` : ''}`),
+  createExercise: (data: any) => request<Exercise>('/exercises/', 'POST', data),
+  updateExercise: (id: number, data: any) => request<Exercise>(`/exercises/${id}`, 'PUT', data),
+  deleteExercise: (id: number) => request<void>(`/exercises/${id}`, 'DELETE'),
+  saveExercise: (id: number) => request<Exercise>(`/exercises/${id}/save`, 'POST'),
+  updateExerciseNote: (id: number, note: string) =>
+    request<{ exercise_id: number; note: string; updated_at: string } | null>(`/exercises/${id}/note`, 'PUT', { note }),
 
-  // Медіа вправи
+  // МЕДІА ВПРАВИ
   uploadExerciseMedia: (exerciseId: number, file: File) =>
-    uploadFile(`/exercises/${exerciseId}/media`, file),
+    uploadFile<ExerciseMedia>(`/exercises/${exerciseId}/media`, file),
   deleteExerciseMedia: (exerciseId: number, mediaId: number) =>
-    request(`/exercises/${exerciseId}/media/${mediaId}`, "DELETE"),
+    request<void>(`/exercises/${exerciseId}/media/${mediaId}`, 'DELETE'),
   reorderExerciseMedia: (exerciseId: number, order: number[]) =>
-    request(`/exercises/${exerciseId}/media/reorder`, "PUT", order),
+    request<void>(`/exercises/${exerciseId}/media/reorder`, 'PUT', order),
 
-  // ==========================================
-  // ТРЕНУВАННЯ (Workout Days)
-  // ==========================================
-  getWorkoutDays: (includePrograms?: boolean) => 
-    request(`/workout-days/${includePrograms ? '?include_programs=true' : ''}`),
-  createWorkoutDay: (data: any) => request("/workout-days/", "POST", data),
-  getWorkoutDay: (id: number) => request(`/workout-days/${id}`),
-  updateWorkoutDay: (id: number, data: any) => request(`/workout-days/${id}`, "PUT", data),
-  deleteWorkoutDay: (id: number) => request(`/workout-days/${id}`, "DELETE"),
+  // ТРЕНУВАЛЬНІ ДНІ (ШАБЛОНИ)
+  getWorkoutDays: (includePrograms?: boolean) =>
+    request<WorkoutDay[]>(`/workout-days/${includePrograms ? '?include_programs=true' : ''}`),
+  createWorkoutDay: (data: { title: string; description?: string | null }) =>
+    request<WorkoutDay>('/workout-days/', 'POST', data),
+  getWorkoutDay: (id: number) => request<WorkoutDay>(`/workout-days/${id}`),
+  updateWorkoutDay: (id: number, data: any) => request<WorkoutDay>(`/workout-days/${id}`, 'PUT', data),
+  deleteWorkoutDay: (id: number) => request<void>(`/workout-days/${id}`, 'DELETE'),
 
-  // Вправи всередині тренування
   addExerciseToDay: (dayId: number, data: { exercise_id: number; note?: string }) =>
-    request(`/workout-days/${dayId}/exercises`, "POST", data),
+    request<WorkoutExercise>(`/workout-days/${dayId}/exercises`, 'POST', data),
   removeExerciseFromDay: (dayId: number, weId: number) =>
-    request(`/workout-days/${dayId}/exercises/${weId}`, "DELETE"),
+    request<void>(`/workout-days/${dayId}/exercises/${weId}`, 'DELETE'),
   reorderExercisesInDay: (dayId: number, order: { we_id: number; position: number }[]) =>
-    request(`/workout-days/${dayId}/exercises/reorder`, "PUT", order),
-  updateExerciseNote: (dayId: number, weId: number, note: string | null) =>
-    request(`/workout-days/${dayId}/exercises/${weId}/note`, "PATCH", { note }),
+    request<void>(`/workout-days/${dayId}/exercises/reorder`, 'PUT', order),
+  updateExerciseNoteInDay: (dayId: number, weId: number, note: string | null) =>
+    request<WorkoutExercise>(`/workout-days/${dayId}/exercises/${weId}/note`, 'PATCH', { note }),
 
-  // Підходи (Set Templates)
   addSetToExercise: (weId: number, data: any) =>
-    request(`/workout-days/exercises/${weId}/sets`, "POST", data),
+    request<WorkoutSetTemplate>(`/workout-days/exercises/${weId}/sets`, 'POST', data),
   updateSet: (setId: number, data: any) =>
-    request(`/workout-days/sets/${setId}`, "PUT", data),
-  deleteSet: (setId: number) =>
-    request(`/workout-days/sets/${setId}`, "DELETE"),
+    request<WorkoutSetTemplate>(`/workout-days/sets/${setId}`, 'PUT', data),
+  deleteSet: (setId: number) => request<void>(`/workout-days/sets/${setId}`, 'DELETE'),
 
-  // ==========================================
-  // ПРОГРАМИ (Workout Programs)
-  // ==========================================
-  getPrograms: () => request("/programs/"),
-  createProgram: (data: any) => request("/programs/", "POST", data),
-  getProgram: (id: number) => request(`/programs/${id}`),
-  updateProgram: (id: number, data: any) => request(`/programs/${id}`, "PUT", data),
-  deleteProgram: (id: number) => request(`/programs/${id}`, "DELETE"),
+  // ПРОГРАМИ
+  getPrograms: () => request<WorkoutProgram[]>('/programs/'),
+  createProgram: (data: { title: string; description?: string | null }) =>
+    request<WorkoutProgram>('/programs/', 'POST', data),
+  getProgram: (id: number) => request<WorkoutProgram>(`/programs/${id}`),
+  updateProgram: (id: number, data: any) => request<WorkoutProgram>(`/programs/${id}`, 'PUT', data),
+  deleteProgram: (id: number) => request<void>(`/programs/${id}`, 'DELETE'),
 
-  // Тренування всередині програми
-  getProgramDays: (programId: number) => request(`/programs/${programId}/days`),
+  getProgramDays: (programId: number) => request<WorkoutDay[]>(`/programs/${programId}/days`),
   addNewDayToProgram: (programId: number, data: { title: string; description?: string }) =>
-    request(`/programs/${programId}/days`, "POST", data),
+    request<WorkoutDay>(`/programs/${programId}/days`, 'POST', data),
   addGalleryDayToProgram: (programId: number, galleryDayId: number) =>
-    request(`/programs/${programId}/days/from-gallery/${galleryDayId}`, "POST"),
-  removeDayFromProgram: (programId: number, pdId: number) =>
-    request(`/programs/${programId}/days/${pdId}`, "DELETE"),
+    request<WorkoutDay>(`/programs/${programId}/days/from-gallery/${galleryDayId}`, 'POST'),
+  removeDayFromProgram: (programId: number, dayId: number) =>
+    request<void>(`/programs/${programId}/days/${dayId}`, 'DELETE'),
 
-  // ==========================================
-  // ТРЕНУВАЛЬНІ СЕСІЇ (Training Sessions)
-  // ==========================================
+  // ТРЕНУВАЛЬНІ СЕСІЇ
   getSessions: (params?: { date_from?: string; date_to?: string }) => {
     const qs = new URLSearchParams();
-    if (params?.date_from) qs.set("date_from", params.date_from);
-    if (params?.date_to) qs.set("date_to", params.date_to);
+    if (params?.date_from) qs.set('date_from', params.date_from);
+    if (params?.date_to) qs.set('date_to', params.date_to);
     const q = qs.toString();
-    return request(`/sessions/${q ? "?" + q : ""}`);
+    return request<TrainingSession[]>(`/sessions/${q ? '?' + q : ''}`);
   },
-  createSession: (data: any) => request("/sessions/", "POST", data),
-  getSession: (id: number) => request(`/sessions/${id}`),
-  updateSession: (id: number, data: any) => request(`/sessions/${id}`, "PATCH", data),
-  deleteSession: (id: number) => request(`/sessions/${id}`, "DELETE"),
-  startSession: (id: number) => request(`/sessions/${id}/start`, "PATCH"),
-  finishSession: (id: number) => request(`/sessions/${id}/finish`, "PATCH"),
-  resumeSession: (id: number) => request(`/sessions/${id}/resume`, "PATCH"),
+  createSession: (data: any) => request<TrainingSession>('/sessions/', 'POST', data),
+  getSession: (id: number) => request<TrainingSession>(`/sessions/${id}`),
+  updateSession: (id: number, data: any) => request<TrainingSession>(`/sessions/${id}`, 'PATCH', data),
+  deleteSession: (id: number) => request<void>(`/sessions/${id}`, 'DELETE'),
+  startSession: (id: number) => request<TrainingSession>(`/sessions/${id}/start`, 'PATCH'),
+  finishSession: (id: number) => request<TrainingSession>(`/sessions/${id}/finish`, 'PATCH'),
+  resumeSession: (id: number) => request<TrainingSession>(`/sessions/${id}/resume`, 'PATCH'),
+  saveSessionAsTemplate: (id: number) =>
+    request<WorkoutDay>(`/sessions/${id}/save-as-template`, 'POST'),
   addExerciseToSession: (sessionId: number, data: any) =>
-    request(`/sessions/${sessionId}/exercises`, "POST", data),
+    request<TrainingSession>(`/sessions/${sessionId}/exercises`, 'POST', data),
   removeExerciseFromSession: (sessionId: number, seId: number) =>
-    request(`/sessions/${sessionId}/exercises/${seId}`, "DELETE"),
-  updateSessionExercise: (sessionId: number, seId: number, data: { note?: string }) =>
-    request(`/sessions/${sessionId}/exercises/${seId}`, "PATCH", data),
+    request<void>(`/sessions/${sessionId}/exercises/${seId}`, 'DELETE'),
+  updateSessionExercise: (sessionId: number, seId: number, data: { note?: string | null }) =>
+    request<SessionExercise>(`/sessions/${sessionId}/exercises/${seId}`, 'PATCH', data),
   reorderSessionExercises: (sessionId: number, order: { se_id: number; position: number }[]) =>
-    request(`/sessions/${sessionId}/exercises/reorder`, "PUT", order),
+    request<void>(`/sessions/${sessionId}/exercises/reorder`, 'PUT', order),
 
   updateSessionSet: (sessionId: number, seId: number, setId: number, data: any) =>
-    request(`/sessions/${sessionId}/exercises/${seId}/sets/${setId}`, "PATCH", data),
+    request<SessionExerciseSet>(`/sessions/${sessionId}/exercises/${seId}/sets/${setId}`, 'PATCH', data),
   addSetToSessionExercise: (sessionId: number, seId: number, data: any) =>
-    request(`/sessions/${sessionId}/exercises/${seId}/sets`, "POST", data),
+    request<SessionExerciseSet>(`/sessions/${sessionId}/exercises/${seId}/sets`, 'POST', data),
   deleteSessionSet: (sessionId: number, seId: number, setId: number) =>
-    request(`/sessions/${sessionId}/exercises/${seId}/sets/${setId}`, "DELETE"),
+    request<void>(`/sessions/${sessionId}/exercises/${seId}/sets/${setId}`, 'DELETE'),
   completeAllSessionSets: (sessionId: number) =>
-    request(`/sessions/${sessionId}/complete-all-sets`, "POST"),
+    request<TrainingSession>(`/sessions/${sessionId}/complete-all-sets`, 'POST'),
+
+  // ЗАМІРИ ТІЛА
+  getMeasurements: () => request<BodyMeasurement[]>('/measurements/'),
+  upsertMeasurement: (data: any) => request<BodyMeasurement>('/measurements/', 'POST', data),
+  deleteMeasurement: (id: number) => request<void>(`/measurements/${id}`, 'DELETE'),
+
+  // ТРЕНЕРСТВО
+  getMe: () => request<User>('/users/me'),
+  becomeTrainer: () => request<User>('/coaching/become-trainer', 'POST'),
+  getInviteLink: (force: boolean = false) =>
+    request<{ code: string; url: string; expires_at: string }>(`/coaching/invite-link?force_new=${force}`),
+  getMyTrainers: () => request<TrainerRelationship[]>('/coaching/trainers'),
+  removeTrainer: (id: number) => request<void>(`/coaching/trainers/${id}`, 'DELETE'),
+  getMyStudents: () => request<TrainerRelationship[]>('/coaching/students'),
+  removeStudent: (id: number) => request<void>(`/coaching/students/${id}`, 'DELETE'),
+  getStudentSessions: (studentId: number, params?: { date_from?: string; date_to?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.date_from) qs.set('date_from', params.date_from);
+    if (params?.date_to) qs.set('date_to', params.date_to);
+    const q = qs.toString();
+    return request<TrainingSession[]>(`/coaching/students/${studentId}/sessions${q ? '?' + q : ''}`);
+  },
 };

@@ -1,120 +1,11 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
-import { PopupModal } from './PopupModal';
-import { TagPickerModal } from './TagPickerModal';
+import { Exercise, ExerciseMedia, MuscleGroup, Tag } from '../../types';
 import { MediaLightboxModal } from './MediaLightboxModal';
 import { MusclePickerModal } from './MusclePickerModal';
-
-// ─── Whitelist: tg_id яким дозволено робити об'єкти публічними ──
-const PUBLIC_WHITELIST: number[] = [572430509];
-
-/** Повертає tg_id поточного користувача з Telegram WebApp (або 0) */
-const getTgUserId = (): number => {
-  try {
-    const tg = (window as any).Telegram?.WebApp;
-    return tg?.initDataUnsafe?.user?.id ?? 0;
-  } catch {
-    return 0;
-  }
-};
-
-// ─── MuscleCoefficientsModal ──────────────────────────────────
-
-interface MuscleCoefficientsModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  muscles: { muscle_group_id: number; muscle_name: string; coefficient: number }[];
-  onChange: (updated: { muscle_group_id: number; muscle_name: string; coefficient: number }[]) => void;
-  onOpenPicker: () => void;
-  zIndex?: number;
-}
-
-const MuscleCoefficientsModal: React.FC<MuscleCoefficientsModalProps> = ({
-  isOpen,
-  onClose,
-  muscles,
-  onChange,
-  onOpenPicker,
-  zIndex = 350,
-}) => {
-  if (!isOpen) return null;
-
-  return (
-    <div
-      className="fixed inset-0 bg-black/70 flex items-end justify-center backdrop-blur-sm"
-      style={{ zIndex }}
-      onClick={onClose}
-    >
-      <div
-        className="bg-slate-900 border border-slate-700/50 rounded-t-3xl w-full max-w-md text-white shadow-2xl flex flex-col"
-        style={{ animation: 'slideUp 0.25s ease-out', maxHeight: '85dvh' }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex justify-between items-center px-6 pt-5 pb-3 flex-shrink-0">
-          <h3 className="font-bold text-base text-white">💪 Групи м'язів</h3>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 flex items-center justify-center rounded-full bg-slate-800 text-gray-400 hover:text-white transition"
-          >
-            ✕
-          </button>
-        </div>
-
-        {/* Content */}
-        <div className="overflow-y-auto px-6 pb-6 flex-1 space-y-2">
-          {muscles.length === 0 && (
-            <p className="text-center text-gray-500 text-sm py-6">
-              Жодної групи м'язів ще не додано
-            </p>
-          )}
-
-          {muscles.map((m, i) => (
-            <div
-              key={m.muscle_group_id}
-              className="flex items-center gap-3 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5"
-            >
-              <span className="flex-1 text-sm text-white font-semibold">{m.muscle_name}</span>
-              {/* Coefficient */}
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs text-gray-500">к-т:</span>
-                <input
-                  type="number"
-                  min="0.1"
-                  max="3"
-                  step="0.1"
-                  value={m.coefficient}
-                  onChange={(e) => {
-                    const val = parseFloat(e.target.value);
-                    if (!isNaN(val) && val > 0) {
-                      onChange(muscles.map((x, j) => j === i ? { ...x, coefficient: val } : x));
-                    }
-                  }}
-                  className="w-16 text-center px-2 py-1 bg-slate-700 border border-slate-600 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500"
-                />
-              </div>
-              <button
-                onClick={() => onChange(muscles.filter((_, j) => j !== i))}
-                className="text-gray-500 hover:text-red-400 text-base transition px-1"
-              >
-                ✕
-              </button>
-            </div>
-          ))}
-
-          <button
-            onClick={onOpenPicker}
-            className="w-full py-2.5 mt-2 rounded-xl text-sm font-bold border-2 border-dashed border-slate-600 text-gray-500 hover:border-blue-500 hover:text-blue-400 transition flex items-center justify-center gap-2"
-          >
-            <span className="text-base">+</span> Додати групу м'язів
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-// ─── SaveConfirmDialog ────────────────────────────────────────
+import { PopupModal } from './PopupModal';
+import { TagPickerModal } from './TagPickerModal';
 
 interface SaveConfirmDialogProps {
   onSave: () => void;
@@ -142,9 +33,7 @@ const SaveConfirmDialog: React.FC<SaveConfirmDialogProps> = ({
       onClick={(e) => e.stopPropagation()}
     >
       <p className="text-center text-white font-bold text-base mb-1">Зберегти зміни?</p>
-      <p className="text-center text-gray-500 text-xs mb-5">
-        Незбережені зміни будуть втрачені
-      </p>
+      <p className="text-center text-gray-500 text-xs mb-5">Незбережені зміни будуть втрачені</p>
       <div className="flex flex-col gap-2">
         <button
           onClick={onSave}
@@ -170,14 +59,12 @@ const SaveConfirmDialog: React.FC<SaveConfirmDialogProps> = ({
   </div>
 );
 
-// ─── ExerciseFormModal ────────────────────────────────────────
-
 interface ExerciseFormModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (exercise?: any) => void;
+  onSave: (exercise?: Exercise | null) => void;
   onDelete?: () => void;
-  exerciseToEdit?: any | null;
+  exerciseToEdit?: Exercise | null;
   zIndex?: number;
 }
 
@@ -189,102 +76,101 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
   exerciseToEdit,
   zIndex = 250,
 }) => {
-  // Основні поля
+  const queryClient = useQueryClient();
+  const { data: me } = useQuery({
+    queryKey: ['me'],
+    queryFn: api.getMe,
+    enabled: isOpen,
+  });
+
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [tags, setTags] = useState<any[]>([]);
-  const [isPublic, setIsPublic] = useState(false);
+  const [tags, setTags] = useState<Tag[]>([]);
+  const [muscles, setMuscles] = useState<MuscleGroup[]>([]);
+  const [isSystem, setIsSystem] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Медіа
-  const [media, setMedia] = useState<any[]>([]);
+  const [media, setMedia] = useState<ExerciseMedia[]>([]);
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [confirmDeleteMedia, setConfirmDeleteMedia] = useState<Set<number>>(new Set());
   const confirmTimers = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Після першого збереження нової вправи — залишаємося відкритими
-  const [localExercise, setLocalExercise] = useState<any | null>(null);
-
-  // Inline confirm delete exercise
+  const [localExercise, setLocalExercise] = useState<Exercise | null>(null);
   const [confirmDeleteEx, setConfirmDeleteEx] = useState(false);
   const confirmDeleteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Pickers
   const [isTagPickerOpen, setIsTagPickerOpen] = useState(false);
-  const [isMuscleCoeffOpen, setIsMuscleCoeffOpen] = useState(false);
   const [isMusclePickerOpen, setIsMusclePickerOpen] = useState(false);
-
-  // М'язи
-  const [muscles, setMuscles] = useState<{ muscle_group_id: number; muscle_name: string; coefficient: number }[]>([]);
-
-  // Підтвердження збереження при закритті
   const [showSaveConfirm, setShowSaveConfirm] = useState(false);
 
-  // Whitelist перевірка
-  const tgId = getTgUserId();
-  const canMakePublic = PUBLIC_WHITELIST.includes(tgId);
-
-  // Відстеження "брудних" змін для режиму редагування
-  const originalRef = useRef<{ name: string; description: string; tags: any[]; muscles: any[]; isPublic: boolean } | null>(null);
+  const originalRef = useRef<{
+    name: string;
+    description: string;
+    tagIds: number[];
+    muscleIds: number[];
+    isSystem: boolean;
+  } | null>(null);
 
   const isEdit = !!(exerciseToEdit || localExercise);
   const activeExercise = localExercise || exerciseToEdit;
   const isPostCreate = !!localExercise && !exerciseToEdit;
+  const canMakeSystem = !!me?.is_admin;
 
   useEffect(() => {
-    if (isOpen) {
-      if (exerciseToEdit) {
-        const nm = exerciseToEdit.name || '';
-        const desc = exerciseToEdit.description || '';
-        const tgs = exerciseToEdit.tags || [];
-        const pub = exerciseToEdit.is_public || false;
-        const msc = (exerciseToEdit.muscles || []).map((em: any) => ({
-          muscle_group_id: em.muscle_group_id,
-          muscle_name: em.muscle_group?.name || '',
-          coefficient: parseFloat(String(em.coefficient)) || 1.0,
-        }));
+    if (!isOpen) return;
+    if (exerciseToEdit) {
+      const nm = exerciseToEdit.name || '';
+      const desc = exerciseToEdit.description || '';
+      const tgs = exerciseToEdit.tags || [];
+      const sys = !!exerciseToEdit.is_system;
+      const msc: MuscleGroup[] = (exerciseToEdit.muscles || [])
+        .map((em) => em.muscle_group || { id: em.muscle_group_id, name: '' })
+        .filter((g) => g.id);
 
-        setName(nm);
-        setDescription(desc);
-        setIsPublic(pub);
-        setTags(tgs);
-        setMedia(exerciseToEdit.media || []);
-        setLocalExercise(null);
-        setMuscles(msc);
+      setName(nm);
+      setDescription(desc);
+      setIsSystem(sys);
+      setTags(tgs);
+      setMedia(exerciseToEdit.media || []);
+      setLocalExercise(null);
+      setMuscles(msc);
 
-        originalRef.current = { name: nm, description: desc, tags: tgs, muscles: msc, isPublic: pub };
-      } else {
-        setName('');
-        setDescription('');
-        setTags([]);
-        setMedia([]);
-        setMuscles([]);
-        setIsPublic(false);
-        setLocalExercise(null);
-        originalRef.current = null;
-      }
-      setConfirmDeleteEx(false);
-      setConfirmDeleteMedia(new Set());
-      setShowSaveConfirm(false);
+      originalRef.current = {
+        name: nm,
+        description: desc,
+        tagIds: tgs.map((t) => t.id).sort(),
+        muscleIds: msc.map((m) => m.id).sort(),
+        isSystem: sys,
+      };
+    } else {
+      setName('');
+      setDescription('');
+      setTags([]);
+      setMedia([]);
+      setMuscles([]);
+      setIsSystem(false);
+      setLocalExercise(null);
+      originalRef.current = null;
     }
+    setConfirmDeleteEx(false);
+    setConfirmDeleteMedia(new Set());
+    setShowSaveConfirm(false);
   }, [isOpen, exerciseToEdit]);
 
-  // Чи є незбережені зміни (лише в режимі редагування існуючої)
   const hasUnsavedChanges = (): boolean => {
     if (!exerciseToEdit || !originalRef.current) return false;
     const orig = originalRef.current;
     if (name !== orig.name) return true;
     if (description !== orig.description) return true;
-    if (isPublic !== orig.isPublic) return true;
-    if (JSON.stringify(tags.map(t => t.id).sort()) !== JSON.stringify(orig.tags.map((t: any) => t.id).sort())) return true;
-    if (JSON.stringify(muscles.map(m => ({ id: m.muscle_group_id, c: m.coefficient }))) !==
-        JSON.stringify(orig.muscles.map((m: any) => ({ id: m.muscle_group_id, c: m.coefficient })))) return true;
+    if (isSystem !== orig.isSystem) return true;
+    const curTagIds = tags.map((t) => t.id).sort();
+    const curMuscleIds = muscles.map((m) => m.id).sort();
+    if (JSON.stringify(curTagIds) !== JSON.stringify(orig.tagIds)) return true;
+    if (JSON.stringify(curMuscleIds) !== JSON.stringify(orig.muscleIds)) return true;
     return false;
   };
-
-  // ─── Закриття з перевіркою ────────────────────────────────
 
   const handleCloseRequest = () => {
     if (isPostCreate) {
@@ -298,17 +184,6 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
     }
   };
 
-  const handleSaveConfirm = async () => {
-    await handleSubmit();
-  };
-
-  const handleDiscardConfirm = () => {
-    setShowSaveConfirm(false);
-    onClose();
-  };
-
-  // ─── Збереження ──────────────────────────────────────────
-
   const handleSubmit = async () => {
     if (!name.trim() || isLoading) return;
     setIsLoading(true);
@@ -316,20 +191,21 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
     const payload = {
       name: name.trim(),
       description: description.trim() || null,
-      is_public: isPublic,
-      muscles: muscles.map((m) => ({ muscle_group_id: m.muscle_group_id, coefficient: m.coefficient })),
+      is_system: canMakeSystem ? isSystem : false,
+      muscle_group_ids: muscles.map((m) => m.id),
       tag_names: tags.map((t) => t.name),
     };
 
     try {
       if (isEdit && activeExercise?.id) {
         const updated = await api.updateExercise(activeExercise.id, payload);
+        queryClient.invalidateQueries({ queryKey: ['exercises'] });
         onSave(updated);
         setShowSaveConfirm(false);
         onClose();
       } else {
-        // Створення нової → залишаємося відкритими для фото
         const created = await api.createExercise(payload);
+        queryClient.invalidateQueries({ queryKey: ['exercises'] });
         setLocalExercise(created);
         setMedia(created.media || []);
         setTags(created.tags || []);
@@ -343,22 +219,20 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
   };
 
   const handleDone = () => {
+    queryClient.invalidateQueries({ queryKey: ['exercises'] });
     onSave(localExercise);
     onClose();
     setLocalExercise(null);
   };
 
-  // ─── Медіа ───────────────────────────────────────────────
-
   const handleMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const exId = activeExercise?.id;
-    if (!exId) return;
+    if (!file || !activeExercise?.id) return;
     setUploadingMedia(true);
     try {
-      const newMedia = await api.uploadExerciseMedia(exId, file);
+      const newMedia = await api.uploadExerciseMedia(activeExercise.id, file);
       setMedia((prev) => [...prev, newMedia]);
+      queryClient.invalidateQueries({ queryKey: ['exercises'] });
     } catch (ex: any) {
       alert(`Помилка завантаження: ${ex.message}`);
     } finally {
@@ -371,32 +245,39 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
     if (!confirmDeleteMedia.has(mediaId)) {
       setConfirmDeleteMedia((prev) => new Set([...prev, mediaId]));
       const timer = setTimeout(() => {
-        setConfirmDeleteMedia((prev) => { const next = new Set(prev); next.delete(mediaId); return next; });
+        setConfirmDeleteMedia((prev) => {
+          const next = new Set(prev);
+          next.delete(mediaId);
+          return next;
+        });
       }, 3000);
       confirmTimers.current.set(mediaId, timer);
     } else {
       const timer = confirmTimers.current.get(mediaId);
       if (timer) clearTimeout(timer);
       confirmTimers.current.delete(mediaId);
-      setConfirmDeleteMedia((prev) => { const next = new Set(prev); next.delete(mediaId); return next; });
+      setConfirmDeleteMedia((prev) => {
+        const next = new Set(prev);
+        next.delete(mediaId);
+        return next;
+      });
       doDeleteMedia(mediaId);
     }
   };
 
   const doDeleteMedia = async (mediaId: number) => {
-    const exId = activeExercise?.id;
-    if (!exId) return;
+    if (!activeExercise?.id) return;
     try {
-      await api.deleteExerciseMedia(exId, mediaId);
+      await api.deleteExerciseMedia(activeExercise.id, mediaId);
       setMedia((prev) => prev.filter((m) => m.id !== mediaId));
+      queryClient.invalidateQueries({ queryKey: ['exercises'] });
     } catch (ex: any) {
       alert(`Помилка: ${ex.message}`);
     }
   };
 
-  // ─── Видалення вправи ────────────────────────────────────
-
   const handleDeleteExercise = async () => {
+    if (!activeExercise?.id) return;
     if (!confirmDeleteEx) {
       setConfirmDeleteEx(true);
       confirmDeleteTimer.current = setTimeout(() => setConfirmDeleteEx(false), 3500);
@@ -405,6 +286,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
     if (confirmDeleteTimer.current) clearTimeout(confirmDeleteTimer.current);
     try {
       await api.deleteExercise(activeExercise.id);
+      queryClient.invalidateQueries({ queryKey: ['exercises'] });
       onDelete?.();
       onClose();
     } catch (e: any) {
@@ -412,10 +294,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
     }
   };
 
-  const removeTag = (tagId: number) => setTags((prev) => prev.filter((t) => t.id !== tagId));
-
   const hasId = !!activeExercise?.id;
-
   const title = exerciseToEdit
     ? '✏️ Редагування вправи'
     : localExercise
@@ -426,24 +305,22 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
     <>
       <PopupModal isOpen={isOpen} onClose={handleCloseRequest} title={title} zIndex={zIndex}>
         <div className="space-y-4">
-
-          {/* ===== МЕДІА-СТРІЧКА ===== */}
+          {/* Медіа */}
           <div>
             <label className="block text-xs font-semibold text-gray-400 mb-2 uppercase tracking-wider">
               Фото / Відео
             </label>
-
             {!hasId ? (
-              <div className="flex items-center gap-3 p-3 bg-slate-800/50 border border-dashed border-slate-700 rounded-2xl">
+              <div className="flex items-center gap-3 p-3 bg-slate-900 border border-dashed border-slate-700 rounded-2xl">
                 <span className="text-2xl">📷</span>
-                <p className="text-xs text-gray-500">Збережіть вправу, щоб додати фото або відео</p>
+                <p className="text-xs text-gray-500">Спочатку збережіть вправу, щоб додати фото або відео</p>
               </div>
             ) : (
-              <div className="flex gap-2 overflow-x-auto pb-1 -mx-6 px-6">
+              <div className="flex gap-2 overflow-x-auto pb-1">
                 {media.map((m, i) => {
                   const isConfirm = confirmDeleteMedia.has(m.id);
                   return (
-                    <div key={m.id} className="relative flex-shrink-0 w-28 h-28 rounded-2xl overflow-hidden group">
+                    <div key={m.id} className="relative flex-shrink-0 w-24 h-24 rounded-2xl overflow-hidden">
                       {m.media_type === 'image' ? (
                         <img
                           src={m.url}
@@ -453,7 +330,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
                         />
                       ) : (
                         <div
-                          className="w-full h-full bg-slate-800 flex flex-col items-center justify-center text-3xl cursor-pointer"
+                          className="w-full h-full bg-slate-800 flex flex-col items-center justify-center text-2xl cursor-pointer"
                           onClick={() => setLightboxIdx(i)}
                         >
                           🎥
@@ -461,15 +338,16 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
                         </div>
                       )}
                       <button
-                        onClick={(e) => { e.stopPropagation(); handleDeleteMediaClick(m.id); }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteMediaClick(m.id);
+                        }}
                         className={`absolute top-1 right-1 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition ${
-                          isConfirm ? 'bg-red-600 text-white scale-110' : 'bg-black/60 text-white opacity-0 group-hover:opacity-100'
+                          isConfirm ? 'bg-red-600 text-white scale-110' : 'bg-black/60 text-white'
                         }`}
-                        title={isConfirm ? 'Ще раз — видалити' : 'Видалити'}
                       >
                         ✕
                       </button>
-                      {isConfirm && <div className="absolute inset-0 bg-red-900/30 pointer-events-none" />}
                     </div>
                   );
                 })}
@@ -477,13 +355,13 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
                 <button
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploadingMedia}
-                  className="flex-shrink-0 w-28 h-28 rounded-2xl border-2 border-dashed border-slate-600 hover:border-blue-500 flex flex-col items-center justify-center gap-1 text-gray-500 hover:text-blue-400 transition"
+                  className="flex-shrink-0 w-24 h-24 rounded-2xl border-2 border-dashed border-slate-700 hover:border-blue-500 flex flex-col items-center justify-center gap-1 text-gray-500 hover:text-blue-400 transition"
                 >
                   {uploadingMedia ? (
                     <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
                   ) : (
                     <>
-                      <span className="text-2xl">📷</span>
+                      <span className="text-xl">📷</span>
                       <span className="text-[10px]">Додати</span>
                     </>
                   )}
@@ -491,7 +369,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime"
+                  accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
                   className="hidden"
                   onChange={handleMediaUpload}
                 />
@@ -499,7 +377,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
             )}
           </div>
 
-          {/* ===== НАЗВА ===== */}
+          {/* Назва */}
           <div>
             <label className="block text-xs font-semibold text-gray-400 mb-1.5 uppercase tracking-wider">
               Назва вправи <span className="text-red-400">*</span>
@@ -508,26 +386,26 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="напр: Присідання зі штангою"
-              className="w-full px-4 py-3 bg-slate-800 border border-slate-700 rounded-2xl text-white text-sm placeholder-gray-500 focus:outline-none focus:border-blue-500 transition"
+              placeholder="напр: Жим гантелей на похилій"
+              className="w-full px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white text-sm placeholder-gray-500 focus:outline-none focus:border-blue-500 transition"
             />
           </div>
 
-          {/* ===== ОПИС ===== */}
+          {/* Опис */}
           <div>
             <label className="block text-xs font-semibold text-gray-400 mb-1.5 uppercase tracking-wider">
-              Опис
+              Техніка / Опис
             </label>
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Техніка виконання, нюанси..."
               rows={2}
-              className="w-full px-4 py-3 bg-slate-800 border border-slate-700 rounded-2xl text-white text-sm placeholder-gray-500 focus:outline-none focus:border-blue-500 transition resize-none"
+              className="w-full px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white text-sm placeholder-gray-500 focus:outline-none focus:border-blue-500 transition resize-none"
             />
           </div>
 
-          {/* ===== ТЕГИ ===== */}
+          {/* Теги */}
           <div>
             <label className="block text-xs font-semibold text-gray-400 mb-1.5 uppercase tracking-wider">
               Теги
@@ -540,7 +418,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
                 >
                   {tag.name}
                   <button
-                    onClick={() => removeTag(tag.id)}
+                    onClick={() => setTags((prev) => prev.filter((t) => t.id !== tag.id))}
                     className="text-blue-400/70 hover:text-red-400 transition ml-0.5 leading-none"
                   >
                     ×
@@ -549,47 +427,65 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
               ))}
               <button
                 onClick={() => setIsTagPickerOpen(true)}
-                className="inline-flex items-center justify-center w-7 h-7 rounded-full border-2 border-dashed border-slate-600 text-gray-500 hover:border-blue-500 hover:text-blue-400 transition text-lg leading-none"
+                className="inline-flex items-center justify-center w-7 h-7 rounded-full border-2 border-dashed border-slate-700 text-gray-500 hover:border-blue-500 hover:text-blue-400 transition text-lg leading-none"
               >
                 +
               </button>
             </div>
           </div>
 
-          {/* ===== КНОПКА ГРУП М'ЯЗІВ ===== */}
-          <button
-            onClick={() => setIsMuscleCoeffOpen(true)}
-            className="w-full flex items-center gap-3 px-4 py-3 bg-slate-800 border border-slate-700 hover:border-slate-600 rounded-2xl text-left transition"
-          >
-            <span className="text-lg">💪</span>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-white">Групи м'язів</p>
-              <p className="text-xs text-gray-500 truncate">
-                {muscles.length === 0
-                  ? 'Не вказано'
-                  : muscles.map((m) => m.muscle_name).join(', ')}
-              </p>
-            </div>
-            <span className="text-gray-500 text-sm flex-shrink-0">›</span>
-          </button>
-
-          {/* ===== ПУБЛІЧНА ВПРАВА (лише для whitelist) ===== */}
-          {canMakePublic && (
-            <label className="flex items-center gap-3 p-3 bg-slate-800 rounded-2xl cursor-pointer border border-slate-700 hover:border-slate-600 transition">
-              <div
-                className={`w-10 h-6 rounded-full transition-colors flex-shrink-0 relative ${isPublic ? 'bg-blue-500' : 'bg-slate-600'}`}
-                onClick={() => setIsPublic(!isPublic)}
+          {/* Групи м'язів (без коефіцієнтів) */}
+          <div>
+            <label className="block text-xs font-semibold text-gray-400 mb-1.5 uppercase tracking-wider">
+              Групи м'язів
+            </label>
+            <div className="flex flex-wrap gap-2 min-h-[36px] items-center">
+              {muscles.map((m) => (
+                <span
+                  key={m.id}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-500/15 text-emerald-400 text-xs rounded-full border border-emerald-500/30 capitalize"
+                >
+                  {m.name}
+                  <button
+                    onClick={() => setMuscles((prev) => prev.filter((x) => x.id !== m.id))}
+                    className="text-emerald-400/70 hover:text-red-400 transition ml-0.5 leading-none"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+              <button
+                onClick={() => setIsMusclePickerOpen(true)}
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-full border-2 border-dashed border-slate-700 text-xs text-gray-400 hover:border-emerald-500 hover:text-emerald-400 transition"
               >
-                <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-all ${isPublic ? 'left-[18px]' : 'left-0.5'}`} />
+                + М'яз
+              </button>
+            </div>
+          </div>
+
+          {/* Системна вправа (тільки для адмінів) */}
+          {canMakeSystem && (
+            <label className="flex items-center gap-3 p-3 bg-slate-900 rounded-2xl cursor-pointer border border-slate-800 hover:border-slate-700 transition">
+              <div
+                className={`w-10 h-6 rounded-full transition-colors flex-shrink-0 relative ${
+                  isSystem ? 'bg-amber-500' : 'bg-slate-700'
+                }`}
+                onClick={() => setIsSystem(!isSystem)}
+              >
+                <div
+                  className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-all ${
+                    isSystem ? 'left-[18px]' : 'left-0.5'
+                  }`}
+                />
               </div>
               <div>
-                <p className="text-sm font-semibold text-white">Публічна вправа</p>
-                <p className="text-xs text-gray-500">Інші користувачі зможуть її бачити</p>
+                <p className="text-sm font-semibold text-white">⭐ Системна вправа</p>
+                <p className="text-xs text-gray-500">Доступна в базовій бібліотеці всім користувачам</p>
               </div>
             </label>
           )}
 
-          {/* ===== ГОЛОВНА КНОПКА (тільки для нового запису) ===== */}
+          {/* Головна кнопка */}
           {isPostCreate ? (
             <button
               onClick={handleDone}
@@ -598,24 +494,30 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
               ✓ Готово
             </button>
           ) : !exerciseToEdit ? (
-            /* Нова вправа — кнопка "Зберегти" */
             <button
               onClick={handleSubmit}
               disabled={!name.trim() || isLoading}
-              className="w-full py-3.5 rounded-2xl font-bold text-sm bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 disabled:text-gray-500 transition"
+              className="w-full py-3.5 rounded-2xl font-bold text-sm bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 disabled:text-gray-500 transition"
             >
               {isLoading ? '⏳ Збереження...' : '✓ Зберегти вправу'}
             </button>
-          ) : null /* Редагування — без кнопки: зберігається через хрестик */}
+          ) : (
+            <button
+              onClick={handleSubmit}
+              disabled={!name.trim() || isLoading}
+              className="w-full py-3.5 rounded-2xl font-bold text-sm bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 disabled:text-gray-500 transition"
+            >
+              {isLoading ? '⏳ Збереження...' : '✓ Зберегти зміни'}
+            </button>
+          )}
 
-          {/* ===== ВИДАЛИТИ ВПРАВУ ===== */}
           {isEdit && !isPostCreate && (
             <button
               onClick={handleDeleteExercise}
               className={`w-full py-2.5 rounded-2xl font-bold text-xs transition border ${
                 confirmDeleteEx
                   ? 'bg-red-600 border-red-500 text-white'
-                  : 'bg-transparent border-slate-700 text-gray-500 hover:border-red-800 hover:text-red-400'
+                  : 'bg-transparent border-slate-800 text-gray-500 hover:border-red-800 hover:text-red-400'
               }`}
             >
               {confirmDeleteEx ? '⚠️ Натисніть ще раз для підтвердження' : '🗑 Видалити вправу'}
@@ -624,28 +526,19 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
         </div>
       </PopupModal>
 
-      {/* Підтвердження збереження */}
       {showSaveConfirm && (
         <SaveConfirmDialog
-          onSave={handleSaveConfirm}
-          onDiscard={handleDiscardConfirm}
+          onSave={handleSubmit}
+          onDiscard={() => {
+            setShowSaveConfirm(false);
+            onClose();
+          }}
           onCancel={() => setShowSaveConfirm(false)}
           isSaving={isLoading}
           zIndex={zIndex + 50}
         />
       )}
 
-      {/* Модальне вікно коефіцієнтів м'язів */}
-      <MuscleCoefficientsModal
-        isOpen={isMuscleCoeffOpen}
-        onClose={() => setIsMuscleCoeffOpen(false)}
-        muscles={muscles}
-        onChange={setMuscles}
-        onOpenPicker={() => { setIsMuscleCoeffOpen(false); setIsMusclePickerOpen(true); }}
-        zIndex={zIndex + 30}
-      />
-
-      {/* Tag Picker */}
       <TagPickerModal
         isOpen={isTagPickerOpen}
         onClose={() => setIsTagPickerOpen(false)}
@@ -654,24 +547,14 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
         zIndex={zIndex + 50}
       />
 
-      {/* Muscle Picker */}
       <MusclePickerModal
         isOpen={isMusclePickerOpen}
-        onClose={() => {
-          setIsMusclePickerOpen(false);
-          setIsMuscleCoeffOpen(true);
-        }}
-        excludeIds={muscles.map((m) => m.muscle_group_id)}
-        onPick={(group) => {
-          setMuscles((prev) => [
-            ...prev,
-            { muscle_group_id: group.id, muscle_name: group.name, coefficient: 1.0 },
-          ]);
-        }}
+        onClose={() => setIsMusclePickerOpen(false)}
+        excludeIds={muscles.map((m) => m.id)}
+        onPick={(group) => setMuscles((prev) => [...prev, group])}
         zIndex={zIndex + 60}
       />
 
-      {/* Lightbox */}
       {lightboxIdx !== null && (
         <MediaLightboxModal
           isOpen={true}

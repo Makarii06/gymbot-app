@@ -1,71 +1,57 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.future import select
-from sqlalchemy import update as sql_update
-from sqlalchemy.orm import selectinload
+from datetime import date as date_type, datetime
 from typing import List, Optional
-from datetime import datetime, date as date_type
 
-from app.database import get_db
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from sqlalchemy import and_, select, update as sql_update
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
 from app.auth import get_current_user
+from app.database import get_db
 from app.models import (
-    User, TrainingSession, SessionExercise, SessionExerciseSet,
-    WorkoutDay, WorkoutExercise, Exercise, ExerciseTag, ExerciseMuscle
+    Exercise,
+    ExerciseMuscle,
+    ExerciseTag,
+    SessionExercise,
+    SessionExerciseSet,
+    TrainerRelationship,
+    TrainingSession,
+    User,
+    WorkoutDay,
+    WorkoutExercise,
 )
 from app.schemas import (
-    TrainingSessionCreate, TrainingSessionUpdate,
-    TrainingSessionResponse, TrainingSessionDetailResponse,
-    SessionExerciseAddRequest, SessionExerciseSetUpdate, SessionExerciseSetCreate,
-    SessionExerciseResponse, SessionExerciseSetResponse, SessionExerciseReorderItem,
+    SessionExerciseAddRequest,
+    SessionExerciseReorderItem,
+    SessionExerciseResponse,
+    SessionExerciseSetCreate,
+    SessionExerciseSetResponse,
+    SessionExerciseSetUpdate,
     SessionExerciseUpdate,
+    TrainingSessionCreate,
+    TrainingSessionDetailResponse,
+    TrainingSessionResponse,
+    TrainingSessionUpdate,
+    WorkoutDayResponse,
+)
+from app.services.exercises import (
+    build_exercise_dict,
+    get_personal_notes_map,
+    get_saved_source_ids,
+)
+from app.services.notifications import notify_session_assigned, notify_session_finished
+from app.services.realtime import session_broadcaster
+from app.services.sessions import (
+    check_plan_edit_permission,
+    get_last_sets_map,
+    get_session_with_access,
+    save_session_as_template,
+    serialize_session_detail,
+    session_detail_options,
 )
 
 router = APIRouter(prefix="/api/sessions", tags=["Sessions"])
 
-
-# ─────────────────────────────────────────
-# Helpers
-# ─────────────────────────────────────────
-
-def _session_detail_options():
-    """selectinload для повного завантаження сесії."""
-    return [
-        selectinload(TrainingSession.exercises)
-        .selectinload(SessionExercise.sets),
-        selectinload(TrainingSession.exercises)
-        .selectinload(SessionExercise.exercise)
-        .selectinload(Exercise.exercise_tags)
-        .selectinload(ExerciseTag.tag),
-        selectinload(TrainingSession.exercises)
-        .selectinload(SessionExercise.exercise)
-        .selectinload(Exercise.muscles)
-        .selectinload(ExerciseMuscle.muscle_group),
-        selectinload(TrainingSession.exercises)
-        .selectinload(SessionExercise.exercise)
-        .selectinload(Exercise.media),
-    ]
-
-
-async def _get_session_or_404(
-    session_id: int, owner_id: int, db: AsyncSession, *, detail: bool = False
-) -> TrainingSession:
-    query = select(TrainingSession).where(
-        TrainingSession.id == session_id,
-        TrainingSession.owner_id == owner_id,
-    )
-    if detail:
-        query = query.options(*_session_detail_options())
-
-    result = await db.execute(query)
-    session = result.scalars().unique().one_or_none()
-    if not session:
-        raise HTTPException(status_code=404, detail="Сесію не знайдено")
-    return session
-
-
-# ─────────────────────────────────────────
-# Список сесій
-# ─────────────────────────────────────────
 
 @router.get("/", response_model=List[TrainingSessionResponse])
 async def list_sessions(
@@ -88,20 +74,15 @@ async def list_sessions(
     return result.scalars().all()
 
 
-# ─────────────────────────────────────────
-# Створення сесії
-# ─────────────────────────────────────────
-
 @router.post("/", response_model=TrainingSessionDetailResponse, status_code=201)
 async def create_session(
     data: TrainingSessionCreate,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # Визначаємо статус залежно від дати
     today = date_type.today()
     if data.planned_date < today:
-        # Минуле тренування — одразу DONE
         status_val = "DONE"
         now = datetime.utcnow()
         started_at = now
@@ -115,30 +96,53 @@ async def create_session(
         started_at = None
         finished_at = None
 
+    owner_id = current_user.id
+    trainer_id: Optional[int] = None
+    student_user: Optional[User] = None
+    is_editable = True
+
+    if data.assign_to_student_id:
+        rel_result = await db.execute(
+            select(TrainerRelationship).where(
+                and_(
+                    TrainerRelationship.trainer_id == current_user.id,
+                    TrainerRelationship.student_id == data.assign_to_student_id,
+                    TrainerRelationship.status == "ACTIVE",
+                )
+            )
+        )
+        if not rel_result.scalar_one_or_none():
+            raise HTTPException(status_code=403, detail="Це не ваш активний учень")
+
+        owner_id = data.assign_to_student_id
+        trainer_id = current_user.id
+        is_editable = data.is_editable_by_student
+        st_res = await db.execute(select(User).where(User.id == data.assign_to_student_id))
+        student_user = st_res.scalar_one_or_none()
+
     session = TrainingSession(
-        owner_id=current_user.id,
+        owner_id=owner_id,
+        trainer_id=trainer_id,
+        source_workout_day_id=data.from_workout_day_id,
         title=data.title,
         planned_date=data.planned_date,
         description=data.description,
+        rest_duration_seconds=data.rest_duration_seconds if data.rest_duration_seconds is not None else 90,
+        is_editable_by_student=is_editable,
         status=status_val,
         started_at=started_at,
         finished_at=finished_at,
     )
     db.add(session)
-    await db.flush()  # отримуємо session.id
+    await db.flush()
 
-    # Якщо передано workout_day_id — копіюємо вправи та підходи з шаблону
     if data.from_workout_day_id:
         wd_result = await db.execute(
             select(WorkoutDay)
             .where(WorkoutDay.id == data.from_workout_day_id)
-            .options(
-                selectinload(WorkoutDay.exercises)
-                .selectinload(WorkoutExercise.sets)
-            )
+            .options(selectinload(WorkoutDay.exercises).selectinload(WorkoutExercise.sets))
         )
         workout_day = wd_result.scalar_one_or_none()
-
         if workout_day:
             for we in sorted(workout_day.exercises, key=lambda x: x.position):
                 se = SessionExercise(
@@ -151,30 +155,38 @@ async def create_session(
                 await db.flush()
 
                 for wst in sorted(we.sets, key=lambda x: x.position):
-                    ses = SessionExerciseSet(
-                        session_exercise_id=se.id,
-                        position=wst.position,
-                        planned_reps=wst.target_reps,
-                        planned_weight=wst.target_weight,
-                        planned_duration_sec=wst.target_duration_sec,
-                        is_warmup=wst.is_warmup,
-                        completed=False,
+                    db.add(
+                        SessionExerciseSet(
+                            session_exercise_id=se.id,
+                            position=wst.position,
+                            planned_reps=wst.target_reps,
+                            planned_weight=wst.target_weight,
+                            planned_duration_sec=wst.target_duration_sec,
+                            is_warmup=wst.is_warmup,
+                            completed=False,
+                        )
                     )
-                    db.add(ses)
 
     await db.commit()
+
+    if student_user and student_user.tg_id:
+        trainer_name = current_user.full_name or current_user.username or "Тренер"
+        background_tasks.add_task(
+            notify_session_assigned,
+            student_user.tg_id,
+            trainer_name,
+            session.title,
+            session.planned_date,
+        )
 
     result = await db.execute(
         select(TrainingSession)
         .where(TrainingSession.id == session.id)
-        .options(*_session_detail_options())
+        .options(*session_detail_options())
     )
-    return result.scalars().unique().one()
+    loaded = result.scalars().unique().one()
+    return await serialize_session_detail(db, loaded, current_user)
 
-
-# ─────────────────────────────────────────
-# Деталі сесії
-# ─────────────────────────────────────────
 
 @router.get("/{session_id}", response_model=TrainingSessionDetailResponse)
 async def get_session(
@@ -182,12 +194,9 @@ async def get_session(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return await _get_session_or_404(session_id, current_user.id, db, detail=True)
+    session = await get_session_with_access(db, session_id, current_user, detail=True)
+    return await serialize_session_detail(db, session, current_user)
 
-
-# ─────────────────────────────────────────
-# Оновлення назви / дати
-# ─────────────────────────────────────────
 
 @router.patch("/{session_id}", response_model=TrainingSessionResponse)
 async def update_session(
@@ -196,7 +205,9 @@ async def update_session(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    session = await _get_session_or_404(session_id, current_user.id, db)
+    session = await get_session_with_access(db, session_id, current_user)
+    check_plan_edit_permission(session, current_user)
+
     if data.title is not None:
         session.title = data.title
     if data.planned_date is not None:
@@ -205,14 +216,14 @@ async def update_session(
         session.description = data.description
     if data.rest_duration_seconds is not None:
         session.rest_duration_seconds = data.rest_duration_seconds
+    if data.is_editable_by_student is not None and session.owner_id != current_user.id:
+        session.is_editable_by_student = data.is_editable_by_student
+
     await db.commit()
     await db.refresh(session)
+    await session_broadcaster.publish(session.id, "session_updated", current_user.id)
     return session
 
-
-# ─────────────────────────────────────────
-# Видалення сесії
-# ─────────────────────────────────────────
 
 @router.delete("/{session_id}", status_code=204)
 async def delete_session(
@@ -220,14 +231,12 @@ async def delete_session(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    session = await _get_session_or_404(session_id, current_user.id, db)
+    session = await get_session_with_access(db, session_id, current_user)
+    check_plan_edit_permission(session, current_user)
     await db.delete(session)
     await db.commit()
+    await session_broadcaster.publish(session_id, "session_deleted", current_user.id)
 
-
-# ─────────────────────────────────────────
-# Старт / Завершення сесії
-# ─────────────────────────────────────────
 
 @router.patch("/{session_id}/start", response_model=TrainingSessionResponse)
 async def start_session(
@@ -235,25 +244,42 @@ async def start_session(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    session = await _get_session_or_404(session_id, current_user.id, db)
+    session = await get_session_with_access(db, session_id, current_user)
     session.status = "IN_PROGRESS"
-    session.started_at = datetime.utcnow()
+    if not session.started_at:
+        session.started_at = datetime.utcnow()
     await db.commit()
     await db.refresh(session)
+    await session_broadcaster.publish(session.id, "session_started", current_user.id)
     return session
 
 
 @router.patch("/{session_id}/finish", response_model=TrainingSessionResponse)
 async def finish_session(
     session_id: int,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    session = await _get_session_or_404(session_id, current_user.id, db)
+    session = await get_session_with_access(db, session_id, current_user)
     session.status = "DONE"
     session.finished_at = datetime.utcnow()
     await db.commit()
     await db.refresh(session)
+    await session_broadcaster.publish(session.id, "session_finished", current_user.id)
+
+    if session.trainer_id and current_user.id == session.owner_id:
+        tr_res = await db.execute(select(User).where(User.id == session.trainer_id))
+        trainer = tr_res.scalar_one_or_none()
+        if trainer and trainer.tg_id:
+            student_name = current_user.full_name or current_user.username or "Учень"
+            background_tasks.add_task(
+                notify_session_finished,
+                trainer.tg_id,
+                student_name,
+                session.title,
+            )
+
     return session
 
 
@@ -263,19 +289,24 @@ async def resume_session(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Повертає завершену сесію у стан IN_PROGRESS."""
-    session = await _get_session_or_404(session_id, current_user.id, db)
+    session = await get_session_with_access(db, session_id, current_user)
     session.status = "IN_PROGRESS"
     session.finished_at = None
-    # started_at залишаємо незмінним
     await db.commit()
     await db.refresh(session)
+    await session_broadcaster.publish(session.id, "session_resumed", current_user.id)
     return session
 
 
-# ─────────────────────────────────────────
-# Управління вправами в сесії
-# ─────────────────────────────────────────
+@router.post("/{session_id}/save-as-template", response_model=WorkoutDayResponse, status_code=201)
+async def save_as_template(
+    session_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    session = await get_session_with_access(db, session_id, current_user, detail=True)
+    return await save_session_as_template(db, session, current_user)
+
 
 @router.post("/{session_id}/exercises", response_model=TrainingSessionDetailResponse, status_code=201)
 async def add_exercise_to_session(
@@ -284,7 +315,8 @@ async def add_exercise_to_session(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await _get_session_or_404(session_id, current_user.id, db)
+    session = await get_session_with_access(db, session_id, current_user)
+    check_plan_edit_permission(session, current_user)
 
     pos_result = await db.execute(
         select(SessionExercise).where(SessionExercise.session_id == session_id)
@@ -300,13 +332,15 @@ async def add_exercise_to_session(
     )
     db.add(se)
     await db.commit()
+    await session_broadcaster.publish(session_id, "exercise_added", current_user.id)
 
     result = await db.execute(
         select(TrainingSession)
         .where(TrainingSession.id == session_id)
-        .options(*_session_detail_options())
+        .options(*session_detail_options())
     )
-    return result.scalars().unique().one()
+    loaded = result.scalars().unique().one()
+    return await serialize_session_detail(db, loaded, current_user)
 
 
 @router.delete("/{session_id}/exercises/{se_id}", status_code=204)
@@ -316,7 +350,8 @@ async def remove_exercise_from_session(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await _get_session_or_404(session_id, current_user.id, db)
+    session = await get_session_with_access(db, session_id, current_user)
+    check_plan_edit_permission(session, current_user)
 
     result = await db.execute(
         select(SessionExercise).where(
@@ -330,11 +365,8 @@ async def remove_exercise_from_session(
 
     await db.delete(se)
     await db.commit()
+    await session_broadcaster.publish(session_id, "exercise_removed", current_user.id)
 
-
-# ─────────────────────────────────────────
-# Оновлення вправи в сесії (нотатка)
-# ─────────────────────────────────────────
 
 @router.patch("/{session_id}/exercises/{se_id}", response_model=SessionExerciseResponse)
 async def update_session_exercise(
@@ -344,7 +376,9 @@ async def update_session_exercise(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await _get_session_or_404(session_id, current_user.id, db)
+    session = await get_session_with_access(db, session_id, current_user)
+    check_plan_edit_permission(session, current_user)
+
     result = await db.execute(
         select(SessionExercise).where(
             SessionExercise.id == se_id,
@@ -356,24 +390,37 @@ async def update_session_exercise(
         raise HTTPException(status_code=404, detail="Вправу не знайдено")
     if data.note is not None:
         se.note = data.note
+
     await db.commit()
-    await db.refresh(se)
-    # Повертаємо повний об’єкт із eagerly-завантаженими зв’язками
+    await session_broadcaster.publish(session_id, "exercise_note_updated", current_user.id)
+
     result2 = await db.execute(
         select(SessionExercise)
         .where(SessionExercise.id == se_id)
         .options(
             selectinload(SessionExercise.exercise).selectinload(Exercise.media),
-            selectinload(SessionExercise.exercise).selectinload(Exercise.muscles),
+            selectinload(SessionExercise.exercise).selectinload(Exercise.muscles).selectinload(ExerciseMuscle.muscle_group),
+            selectinload(SessionExercise.exercise).selectinload(Exercise.exercise_tags).selectinload(ExerciseTag.tag),
             selectinload(SessionExercise.sets),
         )
     )
-    return result2.scalars().unique().one()
+    loaded_se = result2.scalars().unique().one()
+    notes_map = await get_personal_notes_map(db, current_user.id, [loaded_se.exercise_id])
+    saved_ids = await get_saved_source_ids(db, current_user.id)
+    last_sets_map = await get_last_sets_map(
+        db, session.owner_id, [loaded_se.exercise_id], session.id, session.planned_date
+    )
+    return {
+        "id": loaded_se.id,
+        "session_id": loaded_se.session_id,
+        "exercise_id": loaded_se.exercise_id,
+        "position": loaded_se.position,
+        "note": loaded_se.note,
+        "sets": sorted(loaded_se.sets, key=lambda s: s.position),
+        "exercise": build_exercise_dict(loaded_se.exercise, notes_map, saved_ids) if loaded_se.exercise else None,
+        "last_sets": last_sets_map.get(loaded_se.exercise_id, []),
+    }
 
-
-# ─────────────────────────────────────────
-# Управління підходами в сесії
-# ─────────────────────────────────────────
 
 @router.patch(
     "/{session_id}/exercises/{se_id}/sets/{set_id}",
@@ -387,7 +434,7 @@ async def update_session_set(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await _get_session_or_404(session_id, current_user.id, db)
+    session = await get_session_with_access(db, session_id, current_user)
 
     result = await db.execute(
         select(SessionExerciseSet).where(
@@ -399,11 +446,18 @@ async def update_session_set(
     if not set_obj:
         raise HTTPException(status_code=404, detail="Підхід не знайдено")
 
-    # Оновлюємо лише ті поля, які передані (partial update)
-    if data.planned_reps is not None:
+    is_student = session.owner_id == current_user.id
+    can_edit_plan = session.trainer_id is None or session.is_editable_by_student or not is_student
+
+    if data.planned_reps is not None and can_edit_plan:
         set_obj.planned_reps = data.planned_reps
-    if data.planned_weight is not None:
+    if data.planned_weight is not None and can_edit_plan:
         set_obj.planned_weight = data.planned_weight
+    if data.planned_duration_sec is not None and can_edit_plan:
+        set_obj.planned_duration_sec = data.planned_duration_sec
+    if data.is_warmup is not None and can_edit_plan:
+        set_obj.is_warmup = data.is_warmup
+
     if data.actual_reps is not None:
         set_obj.actual_reps = data.actual_reps
     if data.actual_weight is not None:
@@ -412,11 +466,10 @@ async def update_session_set(
         set_obj.actual_duration_sec = data.actual_duration_sec
     if data.completed is not None:
         set_obj.completed = data.completed
-    if data.is_warmup is not None:
-        set_obj.is_warmup = data.is_warmup
 
     await db.commit()
     await db.refresh(set_obj)
+    await session_broadcaster.publish(session_id, "set_updated", current_user.id)
     return set_obj
 
 
@@ -432,7 +485,8 @@ async def add_set_to_session_exercise(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await _get_session_or_404(session_id, current_user.id, db)
+    session = await get_session_with_access(db, session_id, current_user)
+    check_plan_edit_permission(session, current_user)
 
     pos_result = await db.execute(
         select(SessionExerciseSet).where(SessionExerciseSet.session_exercise_id == se_id)
@@ -445,12 +499,14 @@ async def add_set_to_session_exercise(
         position=position,
         planned_reps=data.planned_reps,
         planned_weight=data.planned_weight,
+        planned_duration_sec=data.planned_duration_sec,
         is_warmup=data.is_warmup,
         completed=False,
     )
     db.add(new_set)
     await db.commit()
     await db.refresh(new_set)
+    await session_broadcaster.publish(session_id, "set_added", current_user.id)
     return new_set
 
 
@@ -460,24 +516,30 @@ async def complete_all_session_sets(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Позначає всі невиконані підходи як виконані, копіюючи планові значення у фактичні."""
-    session = await _get_session_or_404(session_id, current_user.id, db, detail=True)
+    """Позначає всі невиконані підходи як виконані (дозволено учню навіть при заблокованому плані)."""
+    session = await get_session_with_access(db, session_id, current_user, detail=True)
 
     for ex in session.exercises:
         for s in ex.sets:
             if not s.completed:
                 s.actual_reps = s.actual_reps if s.actual_reps is not None else s.planned_reps
                 s.actual_weight = s.actual_weight if s.actual_weight is not None else s.planned_weight
+                s.actual_duration_sec = (
+                    s.actual_duration_sec if s.actual_duration_sec is not None else s.planned_duration_sec
+                )
                 s.completed = True
 
     await db.commit()
-    
+    await session_broadcaster.publish(session_id, "sets_completed", current_user.id)
+
     result = await db.execute(
         select(TrainingSession)
         .where(TrainingSession.id == session_id)
-        .options(*_session_detail_options())
+        .options(*session_detail_options())
     )
-    return result.scalars().unique().one()
+    loaded = result.scalars().unique().one()
+    return await serialize_session_detail(db, loaded, current_user)
+
 
 @router.delete("/{session_id}/exercises/{se_id}/sets/{set_id}", status_code=204)
 async def delete_session_set(
@@ -487,7 +549,8 @@ async def delete_session_set(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await _get_session_or_404(session_id, current_user.id, db)
+    session = await get_session_with_access(db, session_id, current_user)
+    check_plan_edit_permission(session, current_user)
 
     result = await db.execute(
         select(SessionExerciseSet).where(
@@ -501,11 +564,8 @@ async def delete_session_set(
 
     await db.delete(set_obj)
     await db.commit()
+    await session_broadcaster.publish(session_id, "set_deleted", current_user.id)
 
-
-# ─────────────────────────────────────────
-# Пересортування вправ у сесії
-# ─────────────────────────────────────────
 
 @router.put("/{session_id}/exercises/reorder", status_code=204)
 async def reorder_session_exercises(
@@ -514,7 +574,8 @@ async def reorder_session_exercises(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await _get_session_or_404(session_id, current_user.id, db)
+    session = await get_session_with_access(db, session_id, current_user)
+    check_plan_edit_permission(session, current_user)
     for item in order:
         await db.execute(
             sql_update(SessionExercise)
@@ -525,3 +586,4 @@ async def reorder_session_exercises(
             .values(position=item.position)
         )
     await db.commit()
+    await session_broadcaster.publish(session_id, "exercises_reordered", current_user.id)

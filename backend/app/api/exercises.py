@@ -1,27 +1,51 @@
-import os
-import uuid
-import shutil
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.future import select
-from sqlalchemy.orm import selectinload
 from typing import List, Optional
 
-from app.database import get_db
-from app.models import User, Exercise, Tag, ExerciseTag, ExerciseMuscle, MuscleGroup, ExerciseMedia, UserTag
-from app.schemas import ExerciseCreate, ExerciseUpdate, ExerciseResponse, ExerciseMediaResponse
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.auth import get_current_user
+from app.config import settings
+from app.database import get_db
+from app.models import (
+    Exercise,
+    ExerciseMedia,
+    ExerciseMuscle,
+    MuscleGroup,
+    User,
+    UserExerciseNote,
+)
+from app.schemas import (
+    ExerciseCreate,
+    ExerciseMediaResponse,
+    ExerciseNoteResponse,
+    ExerciseNoteUpsert,
+    ExerciseResponse,
+    ExerciseUpdate,
+)
+from app.services.exercises import (
+    apply_tags_to_exercise,
+    build_exercise_dict,
+    exercise_detail_query,
+    get_personal_notes_map,
+    get_saved_source_ids,
+    save_foreign_exercise,
+    seed_muscle_groups as seed_muscle_groups_service,
+    soft_or_hard_delete_exercise,
+)
+from app.services.realtime import cache_service
+from app.services.storage import StorageService, get_storage
 
 router = APIRouter(prefix="/api/exercises", tags=["Exercises"])
 
-MEDIA_DIR = "/app/media/exercises"
-os.makedirs(MEDIA_DIR, exist_ok=True)
+CACHE_KEY_MUSCLE_GROUPS = "muscle_groups:all"
 
-STANDARD_MUSCLE_GROUPS = [
-    "груди", "спина", "плечі", "біцепс", "трицепс",
-    "передпліччя", "квадрицепс", "ікри", "сідниці",
-    "біцепс стегна", "прес",
-]
+
+def _can_manage_exercise(exercise: Exercise, user: User) -> bool:
+    if exercise.is_system:
+        return user.tg_id in settings.admin_tg_ids
+    return exercise.owner_id == user.id
+
 
 # ==========================================
 # ГРУПИ М'ЯЗІВ
@@ -32,10 +56,16 @@ async def get_muscle_groups(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Повертає всі групи м'язів."""
-    result = await db.execute(select(MuscleGroup).order_by(MuscleGroup.name))
+    """Повертає всі групи м'язів (з кешем Redis)."""
+    cached = await cache_service.get_json(CACHE_KEY_MUSCLE_GROUPS)
+    if cached is not None:
+        return cached
+
+    result = await db.execute(select(MuscleGroup).order_by(MuscleGroup.id))
     groups = result.scalars().all()
-    return [{"id": g.id, "name": g.name, "parent_group_id": g.parent_group_id} for g in groups]
+    payload = [{"id": g.id, "name": g.name, "parent_group_id": g.parent_group_id} for g in groups]
+    await cache_service.set_json(CACHE_KEY_MUSCLE_GROUPS, payload, ttl_seconds=3600)
+    return payload
 
 
 @router.post("/muscle-groups/seed", status_code=200)
@@ -43,77 +73,10 @@ async def seed_muscle_groups(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Додає стандартні групи м'язів (idempotent)."""
-    added = []
-    for name in STANDARD_MUSCLE_GROUPS:
-        existing = await db.execute(select(MuscleGroup).where(MuscleGroup.name == name))
-        if not existing.scalar_one_or_none():
-            g = MuscleGroup(name=name, parent_group_id=None)
-            db.add(g)
-            added.append(name)
-    await db.commit()
+    """Додає ієрархічні групи м'язів (idempotent)."""
+    added = await seed_muscle_groups_service(db)
+    await cache_service.delete(CACHE_KEY_MUSCLE_GROUPS)
     return {"added": added, "message": f"Додано {len(added)} груп м'язів"}
-
-
-def _exercise_query():
-    """Базовий запит на вправи з усіма залежностями."""
-    return (
-        select(Exercise)
-        .options(
-            selectinload(Exercise.exercise_tags).selectinload(ExerciseTag.tag),
-            selectinload(Exercise.muscles).selectinload(ExerciseMuscle.muscle_group),
-            selectinload(Exercise.media),
-        )
-    )
-
-
-def _build_exercise_response(exercise: Exercise) -> dict:
-    """Конвертує ORM об'єкт у dict для ExerciseResponse."""
-    return {
-        "id": exercise.id,
-        "owner_id": exercise.owner_id,
-        "source_exercise_id": exercise.source_exercise_id,
-        "name": exercise.name,
-        "description": exercise.description,
-        "is_public": exercise.is_public,
-        "created_at": exercise.created_at,
-        "tags": [et.tag for et in exercise.exercise_tags if et.tag],
-        "muscles": exercise.muscles,
-        "media": sorted(exercise.media, key=lambda m: m.position),
-    }
-
-
-async def _apply_tags(db, exercise_id: int, tag_names: List[str], owner_id: int):
-    """Застосовує теги: lowercase → знаходить або створює → прив'язує до вправи."""
-    for tag_name in tag_names:
-        tag_name_clean = tag_name.strip().lower()
-        if not tag_name_clean:
-            continue
-        tag_query = select(Tag).where(Tag.name == tag_name_clean)
-        tag_res = await db.execute(tag_query)
-        tag = tag_res.scalar_one_or_none()
-
-        if not tag:
-            tag = Tag(name=tag_name_clean, is_system=False)
-            db.add(tag)
-            await db.flush()
-
-        # Додаємо USER_TAG зв'язок якщо не системний
-        if not tag.is_system:
-            ut_check = await db.execute(
-                select(UserTag).where(UserTag.user_id == owner_id, UserTag.tag_id == tag.id)
-            )
-            if not ut_check.scalar_one_or_none():
-                db.add(UserTag(user_id=owner_id, tag_id=tag.id))
-
-        et_check = await db.execute(
-            select(ExerciseTag).where(
-                ExerciseTag.exercise_id == exercise_id,
-                ExerciseTag.tag_id == tag.id
-            )
-        )
-        if not et_check.scalar_one_or_none():
-            db.add(ExerciseTag(exercise_id=exercise_id, tag_id=tag.id))
 
 
 # ==========================================
@@ -124,47 +87,62 @@ async def _apply_tags(db, exercise_id: int, tag_names: List[str], owner_id: int)
 async def get_exercises(
     muscle_group_id: Optional[int] = None,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
-    query = _exercise_query().where(
-        (Exercise.owner_id == current_user.id) | (Exercise.is_public == True)
+    query = (
+        exercise_detail_query()
+        .where(
+            Exercise.archived_at.is_(None),
+            (Exercise.owner_id == current_user.id) | (Exercise.is_system == True),
+        )
+        .order_by(Exercise.is_system.desc(), Exercise.name.asc())
     )
     if muscle_group_id:
         query = query.join(ExerciseMuscle).where(ExerciseMuscle.muscle_group_id == muscle_group_id)
 
     result = await db.execute(query)
     exercises = result.scalars().unique().all()
-    return [_build_exercise_response(ex) for ex in exercises]
+
+    ex_ids = [ex.id for ex in exercises]
+    notes_map = await get_personal_notes_map(db, current_user.id, ex_ids)
+    saved_ids = await get_saved_source_ids(db, current_user.id)
+    return [build_exercise_dict(ex, notes_map, saved_ids) for ex in exercises]
 
 
 @router.post("/", response_model=ExerciseResponse, status_code=status.HTTP_201_CREATED)
 async def create_exercise(
     payload: ExerciseCreate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
+    is_system = bool(payload.is_system and current_user.tg_id in settings.admin_tg_ids)
+    if payload.is_system and not is_system:
+        raise HTTPException(status_code=403, detail="Тільки адміністратор може створювати системні вправи")
+
     new_exercise = Exercise(
-        owner_id=current_user.id,
+        owner_id=None if is_system else current_user.id,
         name=payload.name,
         description=payload.description,
-        is_public=payload.is_public
+        is_system=is_system,
     )
     db.add(new_exercise)
     await db.flush()
 
-    for m in payload.muscles:
-        db.add(ExerciseMuscle(
-            exercise_id=new_exercise.id,
-            muscle_group_id=m.muscle_group_id,
-            coefficient=m.coefficient
-        ))
+    for mg_id in dict.fromkeys(payload.muscle_group_ids):
+        db.add(ExerciseMuscle(exercise_id=new_exercise.id, muscle_group_id=mg_id))
 
-    await _apply_tags(db, new_exercise.id, payload.tag_names, current_user.id)
+    await apply_tags_to_exercise(
+        db,
+        new_exercise.id,
+        payload.tag_names,
+        None if is_system else current_user.id,
+        is_system_exercise=is_system,
+    )
 
     await db.commit()
-    result = await db.execute(_exercise_query().where(Exercise.id == new_exercise.id))
+    result = await db.execute(exercise_detail_query().where(Exercise.id == new_exercise.id))
     exercise = result.scalars().unique().one()
-    return _build_exercise_response(exercise)
+    return build_exercise_dict(exercise)
 
 
 @router.put("/{exercise_id}", response_model=ExerciseResponse)
@@ -172,122 +150,169 @@ async def update_exercise(
     exercise_id: int,
     payload: ExerciseUpdate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(_exercise_query().where(Exercise.id == exercise_id))
+    result = await db.execute(exercise_detail_query().where(Exercise.id == exercise_id))
     exercise = result.scalars().unique().one_or_none()
-
-    if not exercise:
+    if not exercise or exercise.archived_at is not None:
         raise HTTPException(status_code=404, detail="Вправу не знайдено")
-    if exercise.owner_id != current_user.id:
+    if not _can_manage_exercise(exercise, current_user):
         raise HTTPException(status_code=403, detail="Немає прав для редагування")
 
-    if payload.name is not None:
-        exercise.name = payload.name
-    if payload.description is not None:
-        exercise.description = payload.description
-    if payload.is_public is not None:
-        exercise.is_public = payload.is_public
+    update_data = payload.model_dump(exclude_unset=True)
+    if "name" in update_data and update_data["name"] is not None:
+        exercise.name = update_data["name"]
+    if "description" in update_data:
+        exercise.description = update_data["description"]
+    if "is_system" in update_data and update_data["is_system"] is not None:
+        if current_user.tg_id in settings.admin_tg_ids:
+            new_sys = bool(update_data["is_system"])
+            exercise.is_system = new_sys
+            exercise.owner_id = None if new_sys else current_user.id
 
     if payload.tag_names is not None:
         for et in list(exercise.exercise_tags):
             await db.delete(et)
         await db.flush()
-        await _apply_tags(db, exercise.id, payload.tag_names, current_user.id)
+        await apply_tags_to_exercise(
+            db,
+            exercise.id,
+            payload.tag_names,
+            None if exercise.is_system else current_user.id,
+            is_system_exercise=exercise.is_system,
+        )
 
-    if payload.muscles is not None:
+    if payload.muscle_group_ids is not None:
         for m in list(exercise.muscles):
             await db.delete(m)
         await db.flush()
-        for m in payload.muscles:
-            db.add(ExerciseMuscle(
-                exercise_id=exercise.id,
-                muscle_group_id=m.muscle_group_id,
-                coefficient=m.coefficient
-            ))
+        for mg_id in dict.fromkeys(payload.muscle_group_ids):
+            db.add(ExerciseMuscle(exercise_id=exercise.id, muscle_group_id=mg_id))
 
     await db.commit()
-    result = await db.execute(_exercise_query().where(Exercise.id == exercise_id))
+    result = await db.execute(exercise_detail_query().where(Exercise.id == exercise_id))
     exercise = result.scalars().unique().one()
-    return _build_exercise_response(exercise)
+    notes_map = await get_personal_notes_map(db, current_user.id, [exercise.id])
+    return build_exercise_dict(exercise, notes_map)
 
 
 @router.delete("/{exercise_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_exercise(
     exercise_id: int,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    storage: StorageService = Depends(get_storage),
 ):
-    result = await db.execute(
-        select(Exercise).options(selectinload(Exercise.media)).where(Exercise.id == exercise_id)
-    )
+    result = await db.execute(exercise_detail_query().where(Exercise.id == exercise_id))
     exercise = result.scalars().unique().one_or_none()
-
-    if not exercise:
+    if not exercise or exercise.archived_at is not None:
         raise HTTPException(status_code=404, detail="Вправу не знайдено")
-    if exercise.owner_id != current_user.id:
+    if not _can_manage_exercise(exercise, current_user):
         raise HTTPException(status_code=403, detail="Немає прав для видалення")
 
-    # Видаляємо медіафайли з диску
-    for media in exercise.media:
-        file_path = media.url.replace("/media/exercises/", MEDIA_DIR + "/", 1)
-        if os.path.exists(file_path):
-            os.remove(file_path)
-
-    await db.delete(exercise)
-    await db.commit()
+    await soft_or_hard_delete_exercise(db, exercise, storage)
     return None
+
+
+@router.post("/{exercise_id}/save", response_model=ExerciseResponse, status_code=status.HTTP_201_CREATED)
+async def save_exercise_to_gallery(
+    exercise_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    storage: StorageService = Depends(get_storage),
+):
+    """Зберігає чужу (не системну) вправу собі у галерею разом з фізичною копією медіа."""
+    copied = await save_foreign_exercise(db, exercise_id, current_user, storage)
+    notes_map = await get_personal_notes_map(db, current_user.id, [copied.id])
+    return build_exercise_dict(copied, notes_map)
+
+
+# ==========================================
+# ОСОБИСТІ НОТАТКИ ДО ВПРАВ
+# ==========================================
+
+@router.get("/{exercise_id}/note", response_model=Optional[ExerciseNoteResponse])
+async def get_exercise_note(
+    exercise_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    res = await db.execute(
+        select(UserExerciseNote).where(
+            UserExerciseNote.user_id == current_user.id,
+            UserExerciseNote.exercise_id == exercise_id,
+        )
+    )
+    return res.scalar_one_or_none()
+
+
+@router.put("/{exercise_id}/note", response_model=Optional[ExerciseNoteResponse])
+async def upsert_exercise_note(
+    exercise_id: int,
+    payload: ExerciseNoteUpsert,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    ex_res = await db.execute(select(Exercise.id).where(Exercise.id == exercise_id))
+    if ex_res.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Вправу не знайдено")
+
+    res = await db.execute(
+        select(UserExerciseNote).where(
+            UserExerciseNote.user_id == current_user.id,
+            UserExerciseNote.exercise_id == exercise_id,
+        )
+    )
+    note_obj = res.scalar_one_or_none()
+    cleaned = payload.note.strip()
+
+    if not cleaned:
+        if note_obj:
+            await db.delete(note_obj)
+            await db.commit()
+        return None
+
+    if note_obj:
+        note_obj.note = cleaned
+    else:
+        note_obj = UserExerciseNote(
+            user_id=current_user.id,
+            exercise_id=exercise_id,
+            note=cleaned,
+        )
+        db.add(note_obj)
+
+    await db.commit()
+    await db.refresh(note_obj)
+    return note_obj
 
 
 # ==========================================
 # МЕДІА ВПРАВИ
 # ==========================================
 
-ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
-ALLOWED_VIDEO_TYPES = {"video/mp4", "video/quicktime", "video/webm"}
-MAX_FILE_SIZE_MB = 50
-
-
 @router.post("/{exercise_id}/media", response_model=ExerciseMediaResponse, status_code=status.HTTP_201_CREATED)
 async def upload_exercise_media(
     exercise_id: int,
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    storage: StorageService = Depends(get_storage),
 ):
-    """Завантажує фото або відео до вправи."""
-    result = await db.execute(
-        select(Exercise).options(selectinload(Exercise.media)).where(Exercise.id == exercise_id)
-    )
+    result = await db.execute(exercise_detail_query().where(Exercise.id == exercise_id))
     exercise = result.scalars().unique().one_or_none()
-
-    if not exercise:
+    if not exercise or exercise.archived_at is not None:
         raise HTTPException(status_code=404, detail="Вправу не знайдено")
-    if exercise.owner_id != current_user.id:
+    if not _can_manage_exercise(exercise, current_user):
         raise HTTPException(status_code=403, detail="Немає прав")
 
-    content_type = file.content_type or ""
-    if content_type in ALLOWED_IMAGE_TYPES:
-        media_type = "image"
-        ext = content_type.split("/")[-1]
-    elif content_type in ALLOWED_VIDEO_TYPES:
-        media_type = "video"
-        ext = "mp4" if "mp4" in content_type else "mov"
-    else:
-        raise HTTPException(status_code=400, detail=f"Непідтримуваний тип файлу: {content_type}")
-
-    filename = f"{uuid.uuid4()}.{ext}"
-    file_path = os.path.join(MEDIA_DIR, filename)
-
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-
+    url, media_type = await storage.save_exercise_media(file)
     position = len(exercise.media)
     media = ExerciseMedia(
         exercise_id=exercise_id,
-        url=f"/media/exercises/{filename}",
+        url=url,
         media_type=media_type,
-        position=position
+        position=position,
     )
     db.add(media)
     await db.commit()
@@ -300,30 +325,25 @@ async def delete_exercise_media(
     exercise_id: int,
     media_id: int,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    storage: StorageService = Depends(get_storage),
 ):
-    """Видаляє конкретний медіафайл вправи."""
+    ex_result = await db.execute(select(Exercise).where(Exercise.id == exercise_id))
+    exercise = ex_result.scalar_one_or_none()
+    if not exercise or not _can_manage_exercise(exercise, current_user):
+        raise HTTPException(status_code=403, detail="Немає прав")
+
     media_result = await db.execute(
         select(ExerciseMedia).where(
             ExerciseMedia.id == media_id,
-            ExerciseMedia.exercise_id == exercise_id
+            ExerciseMedia.exercise_id == exercise_id,
         )
     )
     media = media_result.scalar_one_or_none()
-
     if not media:
         raise HTTPException(status_code=404, detail="Медіафайл не знайдено")
 
-    ex_result = await db.execute(select(Exercise).where(Exercise.id == exercise_id))
-    exercise = ex_result.scalar_one_or_none()
-    if not exercise or exercise.owner_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Немає прав")
-
-    # Видаляємо файл з диску
-    file_path = media.url.replace("/media/exercises/", MEDIA_DIR + "/", 1)
-    if os.path.exists(file_path):
-        os.remove(file_path)
-
+    storage.delete_media(media.url)
     await db.delete(media)
     await db.commit()
     return None
@@ -332,21 +352,20 @@ async def delete_exercise_media(
 @router.put("/{exercise_id}/media/reorder", status_code=status.HTTP_204_NO_CONTENT)
 async def reorder_exercise_media(
     exercise_id: int,
-    order: List[int],  # список media_id в новому порядку
+    order: List[int],
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
-    """Змінює порядок медіафайлів вправи."""
     ex_result = await db.execute(select(Exercise).where(Exercise.id == exercise_id))
     exercise = ex_result.scalar_one_or_none()
-    if not exercise or exercise.owner_id != current_user.id:
+    if not exercise or not _can_manage_exercise(exercise, current_user):
         raise HTTPException(status_code=403, detail="Немає прав")
 
     for pos, media_id in enumerate(order):
         media_result = await db.execute(
             select(ExerciseMedia).where(
                 ExerciseMedia.id == media_id,
-                ExerciseMedia.exercise_id == exercise_id
+                ExerciseMedia.exercise_id == exercise_id,
             )
         )
         media = media_result.scalar_one_or_none()
@@ -355,53 +374,3 @@ async def reorder_exercise_media(
 
     await db.commit()
     return None
-
-
-@router.post("/{exercise_id}/copy", response_model=ExerciseResponse)
-async def copy_exercise_to_my_catalog(
-    exercise_id: int,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
-):
-    """Глибоке копіювання вправи у свій каталог."""
-    orig_result = await db.execute(_exercise_query().where(Exercise.id == exercise_id))
-    orig_exercise = orig_result.scalars().unique().one_or_none()
-
-    if not orig_exercise:
-        raise HTTPException(status_code=404, detail="Оригінал вправи не знайдено")
-    if orig_exercise.owner_id == current_user.id:
-        raise HTTPException(status_code=400, detail="Ця вправа вже є у вашому каталозі")
-
-    copied_exercise = Exercise(
-        owner_id=current_user.id,
-        source_exercise_id=orig_exercise.id,
-        name=f"{orig_exercise.name} (Копія)",
-        description=orig_exercise.description,
-        is_public=False
-    )
-    db.add(copied_exercise)
-    await db.flush()
-
-    for orig_muscle in orig_exercise.muscles:
-        db.add(ExerciseMuscle(
-            exercise_id=copied_exercise.id,
-            muscle_group_id=orig_muscle.muscle_group_id,
-            coefficient=orig_muscle.coefficient
-        ))
-
-    for orig_et in orig_exercise.exercise_tags:
-        db.add(ExerciseTag(exercise_id=copied_exercise.id, tag_id=orig_et.tag_id))
-
-    # Медіа не копіюємо — посилання на ті ж файли, але нові записи в БД
-    for orig_media in orig_exercise.media:
-        db.add(ExerciseMedia(
-            exercise_id=copied_exercise.id,
-            url=orig_media.url,
-            media_type=orig_media.media_type,
-            position=orig_media.position
-        ))
-
-    await db.commit()
-    result = await db.execute(_exercise_query().where(Exercise.id == copied_exercise.id))
-    exercise = result.scalars().unique().one()
-    return _build_exercise_response(exercise)

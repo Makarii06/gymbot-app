@@ -1,11 +1,27 @@
 from datetime import datetime, date
 from decimal import Decimal
 from typing import Optional, List
-from sqlalchemy import BigInteger, String, Boolean, DateTime, Date, Text, ForeignKey, Numeric, Integer
+from sqlalchemy import (
+    BigInteger,
+    String,
+    Boolean,
+    DateTime,
+    Date,
+    Text,
+    ForeignKey,
+    Numeric,
+    Integer,
+    UniqueConstraint,
+    CheckConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+PKType = BigInteger().with_variant(Integer, "sqlite")
+
 
 class Base(DeclarativeBase):
     pass
+
 
 # ==========================================
 # 1. КОРИСТУВАЧІ ТА ТРЕНЕРСТВО
@@ -14,36 +30,52 @@ class Base(DeclarativeBase):
 class User(Base):
     __tablename__ = "users"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
     tg_id: Mapped[int] = mapped_column(BigInteger, unique=True, index=True)
     username: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     full_name: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     is_trainer: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
+
 class TrainerRelationship(Base):
     __tablename__ = "trainer_relationships"
+    __table_args__ = (
+        UniqueConstraint("trainer_id", "student_id", name="uq_trainer_student"),
+        CheckConstraint("trainer_id <> student_id", name="ck_trainer_not_self"),
+    )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
     trainer_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
     student_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
-    status: Mapped[str] = mapped_column(String, default="PENDING")
+    status: Mapped[str] = mapped_column(String, default="ACTIVE")
     can_view_history_after: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
+class CoachInvite(Base):
+    __tablename__ = "coach_invites"
+
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
+    trainer_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
+    code: Mapped[str] = mapped_column(String, unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 # ==========================================
-# 2. ВПРАВИ, М'ЯЗИ ТА ТЕГИ
+# 2. ВПРАВИ, М'ЯЗИ, НОТАТКИ ТА ТЕГИ
 # ==========================================
 
 class Tag(Base):
     __tablename__ = "tags"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String, unique=True, index=True)
     is_system: Mapped[bool] = mapped_column(Boolean, default=False)
 
     exercise_tags: Mapped[List["ExerciseTag"]] = relationship("ExerciseTag", back_populates="tag")
+
 
 class UserTag(Base):
     __tablename__ = "user_tags"
@@ -51,25 +83,46 @@ class UserTag(Base):
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     tag_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("tags.id", ondelete="CASCADE"), primary_key=True)
 
+
 class MuscleGroup(Base):
     __tablename__ = "muscle_groups"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    parent_group_id: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("muscle_groups.id", ondelete="CASCADE"), nullable=True)
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
+    parent_group_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger, ForeignKey("muscle_groups.id", ondelete="CASCADE"), nullable=True
+    )
     name: Mapped[str] = mapped_column(String, unique=True)
 
+    parent: Mapped[Optional["MuscleGroup"]] = relationship(
+        "MuscleGroup", remote_side=[id], back_populates="children"
+    )
+    children: Mapped[List["MuscleGroup"]] = relationship(
+        "MuscleGroup", back_populates="parent", cascade="all, delete-orphan"
+    )
     exercise_muscles: Mapped[List["ExerciseMuscle"]] = relationship("ExerciseMuscle", back_populates="muscle_group")
+
 
 class Exercise(Base):
     __tablename__ = "exercises"
+    __table_args__ = (
+        CheckConstraint(
+            "(is_system = true AND owner_id IS NULL) OR (is_system = false AND owner_id IS NOT NULL)",
+            name="ck_exercise_system_owner",
+        ),
+    )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    owner_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
-    source_exercise_id: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("exercises.id", ondelete="SET NULL"), nullable=True)
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
+    owner_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), nullable=True
+    )
+    source_exercise_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger, ForeignKey("exercises.id", ondelete="SET NULL"), nullable=True
+    )
 
     name: Mapped[str] = mapped_column(String, index=True)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    is_public: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_system: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     exercise_tags: Mapped[List["ExerciseTag"]] = relationship(
@@ -79,21 +132,28 @@ class Exercise(Base):
         "ExerciseMuscle", back_populates="exercise", cascade="all, delete-orphan"
     )
     media: Mapped[List["ExerciseMedia"]] = relationship(
-        "ExerciseMedia", back_populates="exercise", cascade="all, delete-orphan",
-        order_by="ExerciseMedia.position"
+        "ExerciseMedia",
+        back_populates="exercise",
+        cascade="all, delete-orphan",
+        order_by="ExerciseMedia.position",
     )
+    personal_notes: Mapped[List["UserExerciseNote"]] = relationship(
+        "UserExerciseNote", back_populates="exercise", cascade="all, delete-orphan"
+    )
+
 
 class ExerciseMedia(Base):
     __tablename__ = "exercise_media"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
     exercise_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("exercises.id", ondelete="CASCADE"))
     url: Mapped[str] = mapped_column(String)
-    media_type: Mapped[str] = mapped_column(String, default="image")  # 'image' | 'video'
+    media_type: Mapped[str] = mapped_column(String, default="image")
     position: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     exercise: Mapped["Exercise"] = relationship("Exercise", back_populates="media")
+
 
 class ExerciseTag(Base):
     __tablename__ = "exercise_tags"
@@ -104,16 +164,32 @@ class ExerciseTag(Base):
     exercise: Mapped["Exercise"] = relationship("Exercise", back_populates="exercise_tags")
     tag: Mapped["Tag"] = relationship("Tag", back_populates="exercise_tags")
 
+
 class ExerciseMuscle(Base):
     __tablename__ = "exercise_muscles"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    exercise_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("exercises.id", ondelete="CASCADE"))
-    muscle_group_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("muscle_groups.id", ondelete="CASCADE"))
-    coefficient: Mapped[Decimal] = mapped_column(Numeric(3, 2))
+    exercise_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("exercises.id", ondelete="CASCADE"), primary_key=True)
+    muscle_group_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("muscle_groups.id", ondelete="CASCADE"), primary_key=True
+    )
 
     exercise: Mapped["Exercise"] = relationship("Exercise", back_populates="muscles")
     muscle_group: Mapped["MuscleGroup"] = relationship("MuscleGroup", back_populates="exercise_muscles")
+
+
+class UserExerciseNote(Base):
+    __tablename__ = "user_exercise_notes"
+    __table_args__ = (
+        UniqueConstraint("user_id", "exercise_id", name="uq_user_exercise_note"),
+    )
+
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
+    exercise_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("exercises.id", ondelete="CASCADE"))
+    note: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    exercise: Mapped["Exercise"] = relationship("Exercise", back_populates="personal_notes")
 
 
 # ==========================================
@@ -123,67 +199,76 @@ class ExerciseMuscle(Base):
 class WorkoutProgram(Base):
     __tablename__ = "workout_programs"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
     owner_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
-    source_program_id: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("workout_programs.id", ondelete="SET NULL"), nullable=True)
+    source_program_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger, ForeignKey("workout_programs.id", ondelete="SET NULL"), nullable=True
+    )
 
     title: Mapped[str] = mapped_column(String)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    visibility: Mapped[str] = mapped_column(String, default="PRIVATE")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
-    program_days: Mapped[List["ProgramDay"]] = relationship(
-        "ProgramDay", back_populates="program", cascade="all, delete-orphan", order_by="ProgramDay.position"
+    days: Mapped[List["WorkoutDay"]] = relationship(
+        "WorkoutDay",
+        back_populates="program",
+        cascade="all, delete-orphan",
+        order_by="WorkoutDay.position",
     )
+
 
 class WorkoutDay(Base):
     __tablename__ = "workout_days"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
     owner_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
-    source_workout_day_id: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("workout_days.id", ondelete="SET NULL"), nullable=True)
+    program_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger, ForeignKey("workout_programs.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    position: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    source_workout_day_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger, ForeignKey("workout_days.id", ondelete="SET NULL"), nullable=True
+    )
 
     title: Mapped[str] = mapped_column(String)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    is_public: Mapped[bool] = mapped_column(Boolean, default=False)
-    is_template: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
+    program: Mapped[Optional["WorkoutProgram"]] = relationship("WorkoutProgram", back_populates="days")
     exercises: Mapped[List["WorkoutExercise"]] = relationship(
-        "WorkoutExercise", back_populates="workout_day", cascade="all, delete-orphan", order_by="WorkoutExercise.position"
+        "WorkoutExercise",
+        back_populates="workout_day",
+        cascade="all, delete-orphan",
+        order_by="WorkoutExercise.position",
     )
 
-class ProgramDay(Base):
-    __tablename__ = "program_days"
-
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    program_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("workout_programs.id", ondelete="CASCADE"))
-    workout_day_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("workout_days.id", ondelete="CASCADE"))
-    position: Mapped[int] = mapped_column(Integer)
-
-    program: Mapped["WorkoutProgram"] = relationship("WorkoutProgram", back_populates="program_days")
-    workout_day: Mapped["WorkoutDay"] = relationship("WorkoutDay")
 
 class WorkoutExercise(Base):
     __tablename__ = "workout_exercises"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
     workout_day_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("workout_days.id", ondelete="CASCADE"))
-    exercise_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("exercises.id", ondelete="CASCADE"))
+    exercise_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("exercises.id", ondelete="RESTRICT"))
     position: Mapped[int] = mapped_column(Integer)
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     workout_day: Mapped["WorkoutDay"] = relationship("WorkoutDay", back_populates="exercises")
     exercise: Mapped["Exercise"] = relationship("Exercise")
     sets: Mapped[List["WorkoutSetTemplate"]] = relationship(
-        "WorkoutSetTemplate", back_populates="workout_exercise", cascade="all, delete-orphan", order_by="WorkoutSetTemplate.position"
+        "WorkoutSetTemplate",
+        back_populates="workout_exercise",
+        cascade="all, delete-orphan",
+        order_by="WorkoutSetTemplate.position",
     )
+
 
 class WorkoutSetTemplate(Base):
     __tablename__ = "workout_set_templates"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    workout_exercise_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("workout_exercises.id", ondelete="CASCADE"))
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
+    workout_exercise_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("workout_exercises.id", ondelete="CASCADE")
+    )
     position: Mapped[int] = mapped_column(Integer)
     target_reps: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     target_weight: Mapped[Optional[Decimal]] = mapped_column(Numeric(6, 2), nullable=True)
@@ -199,47 +284,63 @@ class WorkoutSetTemplate(Base):
 
 class TrainingSession(Base):
     __tablename__ = "training_sessions"
+    __table_args__ = (
+        CheckConstraint("status IN ('PLANNED', 'IN_PROGRESS', 'DONE')", name="ck_session_status"),
+    )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
     owner_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
-    trainer_id: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    trainer_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    source_workout_day_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger, ForeignKey("workout_days.id", ondelete="SET NULL"), nullable=True
+    )
 
     title: Mapped[str] = mapped_column(String)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String, default="PLANNED")
-    planned_date: Mapped[date] = mapped_column(Date)
+    planned_date: Mapped[date] = mapped_column(Date, index=True)
     rest_duration_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=90)
+    is_editable_by_student: Mapped[bool] = mapped_column(Boolean, default=True)
     started_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
-
     exercises: Mapped[List["SessionExercise"]] = relationship(
-        "SessionExercise", back_populates="session", cascade="all, delete-orphan",
-        order_by="SessionExercise.position"
+        "SessionExercise",
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="SessionExercise.position",
     )
+
 
 class SessionExercise(Base):
     __tablename__ = "session_exercises"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
     session_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("training_sessions.id", ondelete="CASCADE"))
-    exercise_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("exercises.id", ondelete="CASCADE"))
+    exercise_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("exercises.id", ondelete="RESTRICT"))
     position: Mapped[int] = mapped_column(Integer)
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     session: Mapped["TrainingSession"] = relationship("TrainingSession", back_populates="exercises")
     exercise: Mapped[Optional["Exercise"]] = relationship("Exercise")
     sets: Mapped[List["SessionExerciseSet"]] = relationship(
-        "SessionExerciseSet", back_populates="session_exercise", cascade="all, delete-orphan",
-        order_by="SessionExerciseSet.position"
+        "SessionExerciseSet",
+        back_populates="session_exercise",
+        cascade="all, delete-orphan",
+        order_by="SessionExerciseSet.position",
     )
+
 
 class SessionExerciseSet(Base):
     __tablename__ = "session_exercise_sets"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    session_exercise_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("session_exercises.id", ondelete="CASCADE"))
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
+    session_exercise_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("session_exercises.id", ondelete="CASCADE")
+    )
     position: Mapped[int] = mapped_column(Integer)
 
     planned_reps: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
@@ -262,8 +363,11 @@ class SessionExerciseSet(Base):
 
 class BodyMeasurement(Base):
     __tablename__ = "body_measurements"
+    __table_args__ = (
+        UniqueConstraint("user_id", "measurement_date", name="uq_user_measurement_date"),
+    )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
     measurement_date: Mapped[date] = mapped_column(Date)
 

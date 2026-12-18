@@ -1,94 +1,130 @@
-from pydantic import BaseModel, Field
-from typing import Optional, List
+from datetime import date, datetime
 from decimal import Decimal
-from datetime import datetime, date
+from typing import List, Optional
+
+from pydantic import BaseModel, ConfigDict, Field
+
 
 # ==========================================
-# 1. СХЕМИ ДЛЯ ГРУП М'ЯЗІВ ТА ТЕГІВ
+# 0. СХЕМИ КОРИСТУВАЧА
+# ==========================================
+class UserResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    tg_id: int
+    username: Optional[str] = None
+    full_name: Optional[str] = None
+    is_trainer: bool
+    is_admin: bool = False
+    created_at: Optional[datetime] = None
+
+
+# ==========================================
+# 1. СХЕМИ ДЛЯ ГРУП М'ЯЗІВ, ТЕГІВ ТА НОТАТОК
 # ==========================================
 class MuscleGroupBase(BaseModel):
     name: str
     parent_group_id: Optional[int] = None
 
+
 class MuscleGroupResponse(MuscleGroupBase):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
-    class Config:
-        from_attributes = True
+
 
 class TagResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     name: str
     is_system: bool
-    class Config:
-        from_attributes = True
+
 
 class TagCreate(BaseModel):
     name: str
+
+
+class ExerciseNoteUpsert(BaseModel):
+    note: str
+
+
+class ExerciseNoteResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    exercise_id: int
+    note: str
+    updated_at: datetime
+
 
 # ==========================================
 # 2. СХЕМИ ДЛЯ МЕДІА ВПРАВ
 # ==========================================
 class ExerciseMediaResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     exercise_id: int
     url: str
     media_type: str
     position: int
-    class Config:
-        from_attributes = True
+
 
 # ==========================================
 # 3. СХЕМИ ДЛЯ ВПРАВ
 # ==========================================
-class ExerciseMuscleCreate(BaseModel):
-    muscle_group_id: int
-    coefficient: Decimal = Field(max_digits=3, decimal_places=2, default=Decimal("1.00"))
-
 class ExerciseMuscleResponse(BaseModel):
-    id: int
+    model_config = ConfigDict(from_attributes=True)
+
     muscle_group_id: int
-    coefficient: Decimal
     muscle_group: Optional[MuscleGroupResponse] = None
-    class Config:
-        from_attributes = True
+
 
 class ExerciseCreate(BaseModel):
     name: str = Field(..., min_length=2, max_length=100)
     description: Optional[str] = None
-    is_public: bool = False
-    muscles: List[ExerciseMuscleCreate] = []
+    is_system: bool = False
+    muscle_group_ids: List[int] = []
     tag_names: List[str] = []
+
 
 class ExerciseUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=2, max_length=100)
     description: Optional[str] = None
-    is_public: Optional[bool] = None
-    muscles: Optional[List[ExerciseMuscleCreate]] = None
+    is_system: Optional[bool] = None
+    muscle_group_ids: Optional[List[int]] = None
     tag_names: Optional[List[str]] = None
 
+
 class ExerciseResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
-    owner_id: int
+    owner_id: Optional[int] = None
     source_exercise_id: Optional[int] = None
     name: str
     description: Optional[str] = None
-    is_public: bool
+    is_system: bool
+    archived_at: Optional[datetime] = None
     created_at: datetime
     tags: List[TagResponse] = []
     muscles: List[ExerciseMuscleResponse] = []
     media: List[ExerciseMediaResponse] = []
-    class Config:
-        from_attributes = True
+    personal_note: Optional[str] = None
+    already_saved: bool = False
+
 
 # ==========================================
-# 3. СХЕМИ ДЛЯ ПІДХОДІВ (SET TEMPLATES)
+# 4. СХЕМИ ДЛЯ ПІДХОДІВ ТА ВПРАВ У ШАБЛОНАХ
 # ==========================================
 class WorkoutSetTemplateCreate(BaseModel):
-    position: int
+    position: int = 1
     target_reps: Optional[int] = None
     target_weight: Optional[Decimal] = None
     target_duration_sec: Optional[int] = None
     is_warmup: bool = False
+
 
 class WorkoutSetTemplateUpdate(BaseModel):
     target_reps: Optional[int] = None
@@ -96,7 +132,10 @@ class WorkoutSetTemplateUpdate(BaseModel):
     target_duration_sec: Optional[int] = None
     is_warmup: Optional[bool] = None
 
+
 class WorkoutSetTemplateResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     workout_exercise_id: int
     position: int
@@ -104,30 +143,25 @@ class WorkoutSetTemplateResponse(BaseModel):
     target_weight: Optional[Decimal] = None
     target_duration_sec: Optional[int] = None
     is_warmup: bool
-    class Config:
-        from_attributes = True
 
-# ==========================================
-# 4. СХЕМИ ДЛЯ ВПРАВ У ТРЕНУВАННІ
-# ==========================================
-class WorkoutExerciseCreate(BaseModel):
-    exercise_id: int
-    position: int
-    note: Optional[str] = None
-    sets: List[WorkoutSetTemplateCreate] = []
 
 class WorkoutExerciseAddRequest(BaseModel):
     exercise_id: int
     note: Optional[str] = None
 
+
 class WorkoutExerciseNoteUpdate(BaseModel):
     note: Optional[str] = None
+
 
 class ExerciseReorderItem(BaseModel):
     we_id: int
     position: int
 
+
 class WorkoutExerciseResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     workout_day_id: int
     exercise_id: int
@@ -135,100 +169,84 @@ class WorkoutExerciseResponse(BaseModel):
     note: Optional[str] = None
     sets: List[WorkoutSetTemplateResponse] = []
     exercise: Optional[ExerciseResponse] = None
-    class Config:
-        from_attributes = True
+
 
 # ==========================================
-# 5. СХЕМИ ДЛЯ ТРЕНУВАЛЬНИХ ДНІВ (WORKOUT DAY)
+# 5. СХЕМИ ДЛЯ ТРЕНУВАЛЬНИХ ДНІВ ТА ПРОГРАМ
 # ==========================================
 class WorkoutDayCreate(BaseModel):
     title: str
     description: Optional[str] = None
-    is_public: bool = False
-    is_template: bool = True
+
 
 class WorkoutDayUpdate(BaseModel):
     title: Optional[str] = None
     description: Optional[str] = None
-    is_public: Optional[bool] = None
+
 
 class WorkoutDayResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     owner_id: int
+    program_id: Optional[int] = None
+    position: Optional[int] = None
     source_workout_day_id: Optional[int] = None
     title: str
     description: Optional[str] = None
-    is_public: bool
-    is_template: bool
     created_at: datetime
-    class Config:
-        from_attributes = True
+
 
 class WorkoutDayDetailResponse(WorkoutDayResponse):
     exercises: List[WorkoutExerciseResponse] = []
-    class Config:
-        from_attributes = True
 
-# ==========================================
-# 6. СХЕМИ ДЛЯ ПРОГРАМ
-# ==========================================
+
 class WorkoutProgramCreate(BaseModel):
     title: str
     description: Optional[str] = None
-    visibility: str = "PRIVATE"
+
 
 class WorkoutProgramUpdate(BaseModel):
     title: Optional[str] = None
     description: Optional[str] = None
-    visibility: Optional[str] = None
+
 
 class WorkoutProgramResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     owner_id: int
     source_program_id: Optional[int] = None
     title: str
     description: Optional[str] = None
-    visibility: str
     created_at: datetime
-    class Config:
-        from_attributes = True
 
-class ProgramDayResponse(BaseModel):
-    id: int
-    program_id: int
-    workout_day_id: int
-    position: int
-    workout_day: Optional[WorkoutDayDetailResponse] = None
-    class Config:
-        from_attributes = True
 
 class ProgramDayCreate(BaseModel):
     title: str
     description: Optional[str] = None
 
-class ProgramDayFromGallery(BaseModel):
-    workout_day_id: int
-
 
 # ==========================================
-# 7. СХЕМИ ДЛЯ РЕАЛЬНИХ ТРЕНУВАЛЬНИХ СЕСІЙ
+# 6. СХЕМИ ДЛЯ РЕАЛЬНИХ ТРЕНУВАЛЬНИХ СЕСІЙ
 # ==========================================
-
 class SessionExerciseSetCreate(BaseModel):
     planned_reps: Optional[int] = None
     planned_weight: Optional[Decimal] = None
+    planned_duration_sec: Optional[int] = None
     is_warmup: bool = False
 
+
 class SessionExerciseSetUpdate(BaseModel):
-    # Планові значення (для PLANNED сесій)
     planned_reps: Optional[int] = None
     planned_weight: Optional[Decimal] = None
-    # Фактичні значення (для IN_PROGRESS / DONE сесій)
+    planned_duration_sec: Optional[int] = None
     actual_reps: Optional[int] = None
     actual_weight: Optional[Decimal] = None
     actual_duration_sec: Optional[int] = None
     completed: Optional[bool] = None
     is_warmup: Optional[bool] = None
+
 
 class SessionExerciseReorderItem(BaseModel):
     se_id: int
@@ -236,6 +254,8 @@ class SessionExerciseReorderItem(BaseModel):
 
 
 class SessionExerciseSetResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     session_exercise_id: int
     position: int
@@ -247,14 +267,28 @@ class SessionExerciseSetResponse(BaseModel):
     actual_duration_sec: Optional[int] = None
     completed: bool
     is_warmup: bool
-    class Config:
-        from_attributes = True
+
+
+class LastSetInfo(BaseModel):
+    reps: Optional[int] = None
+    weight: Optional[float] = None
+    duration_sec: Optional[int] = None
+    is_warmup: bool = False
+    date: str
+
 
 class SessionExerciseAddRequest(BaseModel):
     exercise_id: int
     note: Optional[str] = None
 
+
+class SessionExerciseUpdate(BaseModel):
+    note: Optional[str] = None
+
+
 class SessionExerciseResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     session_id: int
     exercise_id: int
@@ -262,8 +296,8 @@ class SessionExerciseResponse(BaseModel):
     note: Optional[str] = None
     sets: List[SessionExerciseSetResponse] = []
     exercise: Optional[ExerciseResponse] = None
-    class Config:
-        from_attributes = True
+    last_sets: List[LastSetInfo] = []
+
 
 class TrainingSessionCreate(BaseModel):
     title: str
@@ -272,40 +306,42 @@ class TrainingSessionCreate(BaseModel):
     rest_duration_seconds: Optional[int] = 90
     from_workout_day_id: Optional[int] = None
     start_immediately: bool = False
+    assign_to_student_id: Optional[int] = None
+    is_editable_by_student: bool = True
+
 
 class TrainingSessionUpdate(BaseModel):
     title: Optional[str] = None
     planned_date: Optional[date] = None
     description: Optional[str] = None
     rest_duration_seconds: Optional[int] = None
+    is_editable_by_student: Optional[bool] = None
 
-class SessionExerciseUpdate(BaseModel):
-    note: Optional[str] = None
 
 class TrainingSessionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     owner_id: int
     trainer_id: Optional[int] = None
+    source_workout_day_id: Optional[int] = None
     title: str
     description: Optional[str] = None
     status: str
     planned_date: date
     rest_duration_seconds: Optional[int] = 90
+    is_editable_by_student: bool
     started_at: Optional[datetime] = None
     finished_at: Optional[datetime] = None
     created_at: datetime
-    class Config:
-        from_attributes = True
+
 
 class TrainingSessionDetailResponse(TrainingSessionResponse):
     exercises: List[SessionExerciseResponse] = []
-    class Config:
-        from_attributes = True
-
 
 
 # ==========================================
-# 8. СХЕМИ ДЛЯ АНТРОПОМЕТРІЇ (ЗАМІРИ)
+# 7. СХЕМИ ДЛЯ АНТРОПОМЕТРІЇ (ЗАМІРИ)
 # ==========================================
 class BodyMeasurementCreate(BaseModel):
     measurement_date: date
@@ -318,9 +354,64 @@ class BodyMeasurementCreate(BaseModel):
     thigh_cm: Optional[Decimal] = None
     calf_cm: Optional[Decimal] = None
 
+
 class BodyMeasurementResponse(BodyMeasurementCreate):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     user_id: int
     created_at: datetime
-    class Config:
-        from_attributes = True
+
+
+# ==========================================
+# 8. СХЕМИ ДЛЯ ТРЕНЕРСТВА (COACHING)
+# ==========================================
+class CoachingInviteResponse(BaseModel):
+    code: str
+    url: str
+    expires_at: datetime
+
+
+class TrainerRelationshipResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    trainer_id: int
+    student_id: int
+    status: str
+    can_view_history_after: Optional[date] = None
+    created_at: datetime
+    has_active_session: bool = False
+    user_info: UserResponse
+
+
+# ==========================================
+# 9. ВНУТРІШНІ СХЕМИ ДЛЯ БОТА
+# ==========================================
+class BotRegisterUserRequest(BaseModel):
+    tg_id: int
+    username: Optional[str] = None
+    full_name: Optional[str] = None
+
+
+class BotRegisterUserResponse(BaseModel):
+    user_id: int
+    is_new_user: bool
+
+
+class BotConsumeInviteRequest(BaseModel):
+    tg_id: int
+    code: str
+
+
+class BotConsumeInviteResponse(BaseModel):
+    valid: bool
+    reason: Optional[str] = None
+    trainer_id: Optional[int] = None
+    trainer_name: Optional[str] = None
+
+
+class BotAcceptCoachRequest(BaseModel):
+    tg_id: int
+    trainer_id: int
+    view_full_history: bool = True

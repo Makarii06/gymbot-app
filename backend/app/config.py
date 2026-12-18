@@ -1,20 +1,40 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from typing import Optional
 from pydantic import computed_field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
 
 class Settings(BaseSettings):
-    POSTGRES_USER: str
-    POSTGRES_PASSWORD: str
-    POSTGRES_DB: str
-    
-    BOT_TOKEN: str
+    POSTGRES_USER: str = "gymbot2_user"
+    POSTGRES_PASSWORD: str = "gymbot2_pass"
+    POSTGRES_DB: str = "gymbot2_db"
+    DATABASE_URL_OVERRIDE: Optional[str] = None
+
+    BOT_TOKEN: str = ""
+    BOT_USERNAME: str = "My_GYM_Program_bot"
     MEDIA_DIR: str = "/app/media"
+    REDIS_URL: str = "redis://redis:6379/0"
+    INTERNAL_API_SECRET: str = "gymbot-internal-dev-secret"
+    INIT_DATA_MAX_AGE_SECONDS: int = 86400
+    SYSTEM_ADMIN_TG_IDS: str = "572430509"
+    SQL_ECHO: bool = False
 
     @computed_field
     @property
     def DATABASE_URL(self) -> str:
-        # Збираємо асинхронний рядок підключення для asyncpg
+        if self.DATABASE_URL_OVERRIDE:
+            return self.DATABASE_URL_OVERRIDE
         return f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@db:5432/{self.POSTGRES_DB}"
 
+    @property
+    def admin_tg_ids(self) -> set[int]:
+        ids: set[int] = set()
+        for part in self.SYSTEM_ADMIN_TG_IDS.split(","):
+            part = part.strip()
+            if part.isdigit():
+                ids.add(int(part))
+        return ids
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
 
 settings = Settings()
