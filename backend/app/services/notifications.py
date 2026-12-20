@@ -1,3 +1,4 @@
+import html
 from datetime import date
 import httpx
 
@@ -26,9 +27,11 @@ async def notify_session_assigned(
     planned_date: date,
 ) -> None:
     date_str = planned_date.strftime("%d.%m.%Y")
+    safe_trainer = html.escape(trainer_name)
+    safe_title = html.escape(session_title)
     text = (
-        f"🏋️‍♂️ <b>Нове тренування від тренера {trainer_name}</b>\n\n"
-        f"📋 <b>{session_title}</b>\n"
+        f"🏋️‍♂️ <b>Нове тренування від тренера {safe_trainer}</b>\n\n"
+        f"📋 <b>{safe_title}</b>\n"
         f"📅 Дата: {date_str}"
     )
     await _send_telegram_message(student_tg_id, text)
@@ -39,8 +42,10 @@ async def notify_session_finished(
     student_name: str,
     session_title: str,
 ) -> None:
+    safe_student = html.escape(student_name)
+    safe_title = html.escape(session_title)
     text = (
-        f"✅ <b>Учень {student_name} завершив тренування</b>\n\n"
-        f"📋 {session_title}"
+        f"✅ <b>Учень {safe_student} завершив тренування</b>\n\n"
+        f"📋 {safe_title}"
     )
     await _send_telegram_message(trainer_tg_id, text)

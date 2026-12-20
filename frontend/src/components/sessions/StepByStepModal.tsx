@@ -2,6 +2,17 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
 import { haptic, useTelegramBackButton } from '../../hooks/useTelegram';
 import { Exercise, LastSetInfo, SessionExercise, SessionExerciseSet, TrainingSession } from '../../types';
+import {
+  computeWorkIndices,
+  countActiveColumns,
+  detectSessionColumns,
+  formatLastSetsSummary,
+  formatNum,
+  formatRepsRange,
+  parseRepsRange,
+  parseRpe,
+  SetColumns,
+} from '../../utils/format';
 import { ExerciseInfoModal } from '../modals/ExerciseInfoModal';
 
 const fmt2 = (n: number) => String(Math.max(0, n)).padStart(2, '0');
@@ -10,80 +21,183 @@ const fmtTimer = (s: number) =>
     ? `${Math.floor(s / 3600)}:${fmt2(Math.floor((s % 3600) / 60))}:${fmt2(s % 60)}`
     : `${fmt2(Math.floor(s / 60))}:${fmt2(s % 60)}`;
 
-const fmtVal = (v: number | string | null | undefined) =>
-  v != null ? String(parseFloat(String(v))) : '';
+const fmtVal = formatNum;
+
+const playRestDoneBeep = () => {
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 880;
+    gain.gain.value = 0.08;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.2);
+  } catch {
+    // Web Audio може бути недоступний у WebView
+  }
+};
+
+interface SetDraft {
+  reps: string;
+  weight: string;
+  dur: string;
+  rpe: string;
+}
+
+function getInitialStepReps(set: SessionExerciseSet, isPlanned: boolean): string {
+  if (isPlanned) return formatRepsRange(set.planned_reps, set.planned_reps_max);
+  if (set.actual_reps != null) return fmtVal(set.actual_reps);
+  if (set.planned_reps_max != null) return '';
+  return fmtVal(set.planned_reps);
+}
 
 interface StepSetRowProps {
   set: SessionExerciseSet;
-  idx: number;
+  workIndex: number;
   isCurrent: boolean;
-  showDuration: boolean;
+  cols: SetColumns;
+  lastSetRef?: LastSetInfo;
   sessionId: number;
   seId: number;
   sessionStatus: string;
+  onDraftChange: (setId: number, draft: SetDraft) => void;
   onUpdated: (updatedSet: SessionExerciseSet) => void;
 }
 
 const StepSetRow: React.FC<StepSetRowProps> = ({
   set,
-  idx,
+  workIndex,
   isCurrent,
-  showDuration,
+  cols,
+  lastSetRef,
   sessionId,
   seId,
   sessionStatus,
+  onDraftChange,
   onUpdated,
 }) => {
   const isPlanned = sessionStatus === 'PLANNED';
-  const initReps = isPlanned
-    ? fmtVal(set.planned_reps)
-    : fmtVal(set.actual_reps ?? set.planned_reps);
+  const activeColCount = countActiveColumns(cols);
+  const compactExtraClass = activeColCount >= 3 ? 'w-14 flex-shrink-0' : 'flex-1 min-w-0';
+
+  const initReps = getInitialStepReps(set, isPlanned);
   const initWeight = isPlanned
     ? fmtVal(set.planned_weight)
     : fmtVal(set.actual_weight ?? set.planned_weight);
   const initDur = isPlanned
     ? fmtVal(set.planned_duration_sec)
     : fmtVal(set.actual_duration_sec ?? set.planned_duration_sec);
+  const initRpe = isPlanned ? fmtVal(set.planned_rpe) : fmtVal(set.actual_rpe);
 
   const [reps, setReps] = useState(initReps);
   const [weight, setWeight] = useState(initWeight);
   const [dur, setDur] = useState(initDur);
+  const [rpe, setRpe] = useState(initRpe);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    setReps(isPlanned ? fmtVal(set.planned_reps) : fmtVal(set.actual_reps ?? set.planned_reps));
-    setWeight(isPlanned ? fmtVal(set.planned_weight) : fmtVal(set.actual_weight ?? set.planned_weight));
-    setDur(isPlanned ? fmtVal(set.planned_duration_sec) : fmtVal(set.actual_duration_sec ?? set.planned_duration_sec));
+    const nextReps = getInitialStepReps(set, isPlanned);
+    const nextWeight = isPlanned ? fmtVal(set.planned_weight) : fmtVal(set.actual_weight ?? set.planned_weight);
+    const nextDur = isPlanned ? fmtVal(set.planned_duration_sec) : fmtVal(set.actual_duration_sec ?? set.planned_duration_sec);
+    const nextRpe = isPlanned ? fmtVal(set.planned_rpe) : fmtVal(set.actual_rpe);
+    setReps(nextReps);
+    setWeight(nextWeight);
+    setDur(nextDur);
+    setRpe(nextRpe);
+    onDraftChange(set.id, { reps: nextReps, weight: nextWeight, dur: nextDur, rpe: nextRpe });
   }, [
     set.id,
     set.planned_reps,
+    set.planned_reps_max,
     set.planned_weight,
     set.planned_duration_sec,
+    set.planned_rpe,
     set.actual_reps,
     set.actual_weight,
     set.actual_duration_sec,
+    set.actual_rpe,
     isPlanned,
+    onDraftChange,
   ]);
 
-  const buildPayload = () =>
-    isPlanned
-      ? {
-          planned_reps: reps ? parseInt(reps, 10) : undefined,
-          planned_weight: weight ? parseFloat(weight) : undefined,
-          planned_duration_sec: dur ? parseInt(dur, 10) : undefined,
-        }
-      : {
-          actual_reps: reps ? parseInt(reps, 10) : undefined,
-          actual_weight: weight ? parseFloat(weight) : undefined,
-          actual_duration_sec: dur ? parseInt(dur, 10) : undefined,
-        };
+  const updateReps = (v: string) => {
+    setReps(v);
+    onDraftChange(set.id, { reps: v, weight, dur, rpe });
+  };
+  const updateWeight = (v: string) => {
+    setWeight(v);
+    onDraftChange(set.id, { reps, weight: v, dur, rpe });
+  };
+  const updateDur = (v: string) => {
+    setDur(v);
+    onDraftChange(set.id, { reps, weight, dur: v, rpe });
+  };
+  const updateRpe = (v: string) => {
+    setRpe(v);
+    onDraftChange(set.id, { reps, weight, dur, rpe: v });
+  };
+
+  const buildPayload = (opts?: { forComplete?: boolean; overrideReps?: string; overrideRpe?: string }) => {
+    const rVal = opts?.overrideReps ?? reps;
+    const rpeVal = opts?.overrideRpe ?? rpe;
+    if (isPlanned) {
+      const parsedReps = parseRepsRange(rVal);
+      const parsedWeight = weight !== '' ? parseFloat(weight) : null;
+      const parsedDur = dur !== '' ? parseInt(dur, 10) : null;
+      return {
+        planned_reps: parsedReps.min,
+        planned_reps_max: parsedReps.max,
+        planned_weight: parsedWeight != null && Number.isFinite(parsedWeight) ? parsedWeight : null,
+        planned_duration_sec: parsedDur != null && Number.isFinite(parsedDur) ? parsedDur : null,
+        planned_rpe: parseRpe(rpeVal),
+      };
+    }
+
+    const parsedReps = rVal !== '' ? parseInt(rVal, 10) : null;
+    const parsedWeight = weight !== '' ? parseFloat(weight) : null;
+    const parsedDur = dur !== '' ? parseInt(dur, 10) : null;
+    const parsedRpe = parseRpe(rpeVal);
+    return {
+      actual_reps:
+        parsedReps != null && Number.isFinite(parsedReps)
+          ? parsedReps
+          : opts?.forComplete
+          ? set.planned_reps ?? null
+          : null,
+      actual_weight:
+        parsedWeight != null && Number.isFinite(parsedWeight)
+          ? parsedWeight
+          : opts?.forComplete
+          ? set.planned_weight != null
+            ? parseFloat(String(set.planned_weight))
+            : null
+          : null,
+      actual_duration_sec:
+        parsedDur != null && Number.isFinite(parsedDur)
+          ? parsedDur
+          : opts?.forComplete
+          ? set.planned_duration_sec ?? null
+          : null,
+      actual_rpe:
+        parsedRpe != null
+          ? parsedRpe
+          : opts?.forComplete && set.planned_rpe != null
+          ? parseFloat(String(set.planned_rpe))
+          : null,
+    };
+  };
 
   const handleComplete = async () => {
     if (isPlanned) return;
     setSaving(true);
     try {
       const updated = await api.updateSessionSet(sessionId, seId, set.id, {
-        ...buildPayload(),
+        ...buildPayload({ forComplete: true }),
         completed: !set.completed,
       });
       haptic.success();
@@ -95,19 +209,65 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
     }
   };
 
-  const handleBlurSave = async () => {
+  const handleBlurSave = async (overrideReps?: string, overrideRpe?: string) => {
     if (set.completed && !isPlanned) return;
     try {
-      const updated = await api.updateSessionSet(sessionId, seId, set.id, buildPayload());
+      const updated = await api.updateSessionSet(
+        sessionId,
+        seId,
+        set.id,
+        buildPayload({ overrideReps, overrideRpe })
+      );
       onUpdated(updated);
     } catch (e) {
       console.error(e);
     }
   };
 
+  const handleRepsBlur = () => {
+    if (isPlanned) {
+      const parsed = parseRepsRange(reps);
+      const normalized = formatRepsRange(parsed.min, parsed.max);
+      setReps(normalized);
+      onDraftChange(set.id, { reps: normalized, weight, dur, rpe });
+      handleBlurSave(normalized);
+    } else {
+      handleBlurSave();
+    }
+  };
+
+  const handleRpeBlur = () => {
+    const parsed = parseRpe(rpe);
+    const normalized = formatNum(parsed);
+    setRpe(normalized);
+    onDraftChange(set.id, { reps, weight, dur, rpe: normalized });
+    handleBlurSave(undefined, normalized);
+  };
+
   const isWarmup = set.is_warmup;
   const isCompleted = set.completed;
   const inputDisabled = isCompleted && !isPlanned;
+
+  const hasRangeTarget = !isPlanned && set.planned_reps_max != null;
+  const repsPlaceholder = hasRangeTarget
+    ? formatRepsRange(set.planned_reps, set.planned_reps_max)
+    : lastSetRef?.reps != null
+    ? formatNum(lastSetRef.reps)
+    : 'повт';
+  const repsPlaceholderClass = hasRangeTarget
+    ? 'placeholder-blue-300/60'
+    : lastSetRef?.reps != null
+    ? 'placeholder-gray-400/65'
+    : 'placeholder-gray-600';
+
+  const weightPlaceholder = lastSetRef?.weight != null ? formatNum(lastSetRef.weight) : 'кг';
+  const weightPlaceholderClass = lastSetRef?.weight != null ? 'placeholder-gray-400/65' : 'placeholder-gray-600';
+
+  const durPlaceholder = lastSetRef?.duration_sec != null ? formatNum(lastSetRef.duration_sec) : 'с';
+  const durPlaceholderClass = lastSetRef?.duration_sec != null ? 'placeholder-gray-400/65' : 'placeholder-gray-600';
+
+  const rpePlaceholder = !isPlanned && set.planned_rpe != null ? formatNum(set.planned_rpe) : 'RPE';
+  const rpePlaceholderClass = !isPlanned && set.planned_rpe != null ? 'placeholder-violet-300/60' : 'placeholder-gray-600';
 
   return (
     <div
@@ -121,12 +281,14 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
           : 'border-slate-700/60 bg-slate-800/50'
       }`}
     >
-      <div className="w-6 text-center flex-shrink-0">
+      <div className="w-7 flex items-center justify-center flex-shrink-0">
         {isWarmup ? (
-          <span className="text-base">🔥</span>
+          <span className="w-6 h-6 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 flex items-center justify-center text-xs font-bold">
+            Р
+          </span>
         ) : (
           <span
-            className={`text-sm font-bold ${
+            className={`text-sm font-bold font-mono ${
               isCurrent && !isCompleted
                 ? 'text-blue-400'
                 : isCompleted
@@ -134,49 +296,71 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
                 : 'text-gray-500'
             }`}
           >
-            {idx + 1}
+            {workIndex}
           </span>
         )}
       </div>
 
-      <input
-        type="number"
-        inputMode="numeric"
-        min="0"
-        placeholder="повт"
-        value={reps}
-        onChange={(e) => setReps(e.target.value)}
-        onBlur={handleBlurSave}
-        disabled={inputDisabled}
-        className="flex-1 min-w-0 text-center text-base font-semibold py-2 rounded-xl bg-slate-700/80 border border-slate-600 text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 disabled:opacity-40"
-      />
+      {cols.reps && (
+        <input
+          type={isPlanned ? 'text' : 'number'}
+          inputMode={isPlanned ? 'text' : 'numeric'}
+          min={isPlanned ? undefined : '0'}
+          placeholder={repsPlaceholder}
+          value={reps}
+          onChange={(e) => updateReps(e.target.value)}
+          onBlur={handleRepsBlur}
+          disabled={inputDisabled}
+          className={`flex-1 min-w-0 text-center text-base font-semibold py-2 rounded-xl bg-slate-700/80 border border-slate-600 text-white ${repsPlaceholderClass} focus:outline-none focus:border-blue-500 disabled:opacity-40`}
+        />
+      )}
 
-      <span className="text-gray-500 text-sm flex-shrink-0 font-bold select-none">×</span>
+      {cols.reps && cols.weight && (
+        <span className="text-gray-500 text-sm flex-shrink-0 font-bold select-none">×</span>
+      )}
 
-      <input
-        type="number"
-        inputMode="decimal"
-        min="0"
-        step="0.5"
-        placeholder="кг"
-        value={weight}
-        onChange={(e) => setWeight(e.target.value)}
-        onBlur={handleBlurSave}
-        disabled={inputDisabled}
-        className="flex-1 min-w-0 text-center text-base font-semibold py-2 rounded-xl bg-slate-700/80 border border-slate-600 text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 disabled:opacity-40"
-      />
+      {cols.weight && (
+        <input
+          type="number"
+          inputMode="decimal"
+          min="0"
+          step="0.5"
+          placeholder={weightPlaceholder}
+          value={weight}
+          onChange={(e) => updateWeight(e.target.value)}
+          onBlur={() => handleBlurSave()}
+          disabled={inputDisabled}
+          className={`flex-1 min-w-0 text-center text-base font-semibold py-2 rounded-xl bg-slate-700/80 border border-slate-600 text-white ${weightPlaceholderClass} focus:outline-none focus:border-blue-500 disabled:opacity-40`}
+        />
+      )}
 
-      {showDuration && (
+      {cols.duration && (
         <input
           type="number"
           inputMode="numeric"
           min="0"
-          placeholder="с"
+          placeholder={durPlaceholder}
           value={dur}
-          onChange={(e) => setDur(e.target.value)}
-          onBlur={handleBlurSave}
+          onChange={(e) => updateDur(e.target.value)}
+          onBlur={() => handleBlurSave()}
           disabled={inputDisabled}
-          className="w-14 text-center text-base font-semibold py-2 rounded-xl bg-slate-700/80 border border-slate-600 text-cyan-300 placeholder-gray-600 focus:outline-none focus:border-cyan-500 disabled:opacity-40"
+          className={`${compactExtraClass} text-center text-base font-semibold py-2 rounded-xl bg-slate-700/80 border border-slate-600 text-cyan-300 ${durPlaceholderClass} focus:outline-none focus:border-cyan-500 disabled:opacity-40`}
+        />
+      )}
+
+      {cols.rpe && (
+        <input
+          type="number"
+          inputMode="decimal"
+          min="1"
+          max="10"
+          step="0.5"
+          placeholder={rpePlaceholder}
+          value={rpe}
+          onChange={(e) => updateRpe(e.target.value)}
+          onBlur={handleRpeBlur}
+          disabled={inputDisabled}
+          className={`${compactExtraClass} text-center text-base font-semibold py-2 rounded-xl bg-slate-700/80 border border-slate-600 text-violet-300 ${rpePlaceholderClass} focus:outline-none focus:border-violet-500 disabled:opacity-40`}
         />
       )}
 
@@ -252,6 +436,8 @@ interface ExerciseInfoSectionProps {
   note?: string | null;
   lastSets?: LastSetInfo[];
   onOpenInfo: () => void;
+  onApplyLastSets?: () => void;
+  applyingLastSets?: boolean;
 }
 
 const ExerciseInfoSection: React.FC<ExerciseInfoSectionProps> = ({
@@ -259,6 +445,8 @@ const ExerciseInfoSection: React.FC<ExerciseInfoSectionProps> = ({
   note,
   lastSets,
   onOpenInfo,
+  onApplyLastSets,
+  applyingLastSets,
 }) => {
   const images = (exercise?.media || []).filter((m) => m.media_type === 'image');
   const firstImg = images[0];
@@ -266,22 +454,7 @@ const ExerciseInfoSection: React.FC<ExerciseInfoSectionProps> = ({
     .map((m) => m.muscle_group?.name || '')
     .filter(Boolean);
 
-  const lastSummary =
-    lastSets && lastSets.length > 0
-      ? lastSets
-          .slice(0, 4)
-          .map((ls) =>
-            ls.duration_sec && !ls.reps
-              ? `${ls.duration_sec}с`
-              : ls.weight != null && ls.reps != null
-              ? `${ls.weight}×${ls.reps}`
-              : ls.reps != null
-              ? `${ls.reps}`
-              : ''
-          )
-          .filter(Boolean)
-          .join(', ')
-      : null;
+  const lastSummary = formatLastSetsSummary(lastSets);
 
   return (
     <div className="cursor-pointer" onClick={onOpenInfo}>
@@ -333,14 +506,27 @@ const ExerciseInfoSection: React.FC<ExerciseInfoSectionProps> = ({
       )}
 
       {lastSummary && (
-        <div className="mx-4 mt-2 px-3 py-2 bg-cyan-900/15 border border-cyan-800/30 rounded-xl">
-          <p className="text-xs text-cyan-300">↺ Минулого разу: {lastSummary}</p>
+        <div className="mx-4 mt-2 px-3 py-2 bg-cyan-900/15 border border-cyan-800/30 rounded-xl flex items-center justify-between gap-2">
+          <p className="text-xs text-cyan-300 truncate">↺ Минулого разу: {lastSummary}</p>
+          {onApplyLastSets && (
+            <button
+              type="button"
+              disabled={applyingLastSets}
+              onClick={(e) => {
+                e.stopPropagation();
+                onApplyLastSets();
+              }}
+              className="flex-shrink-0 px-2.5 py-1 rounded-lg bg-cyan-700/30 hover:bg-cyan-700/50 border border-cyan-600/40 text-[11px] font-semibold text-cyan-200 transition disabled:opacity-50"
+            >
+              {applyingLastSets ? '...' : '↺ Підставити'}
+            </button>
+          )}
         </div>
       )}
 
       {exercise?.personal_note && (
-        <div className="mx-4 mt-2 px-3 py-2 bg-amber-900/15 border border-amber-800/30 rounded-xl">
-          <p className="text-xs text-amber-300 leading-relaxed">📌 {exercise.personal_note}</p>
+        <div className="mx-4 mt-2 px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl">
+          <p className="text-xs text-gray-300 leading-relaxed">{exercise.personal_note}</p>
         </div>
       )}
 
@@ -377,38 +563,90 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
   const [currentSetId, setCurrentSetId] = useState<number | null>(null);
   const [autoAdvanceMsg, setAutoAdvanceMsg] = useState(false);
   const [infoExercise, setInfoExercise] = useState<Exercise | null>(null);
+  const [applyingLastSets, setApplyingLastSets] = useState(false);
 
   const restDefault = session?.rest_duration_seconds ?? 90;
   const [restSeconds, setRestSeconds] = useState(restDefault);
   const [restRunning, setRestRunning] = useState(false);
+  const restEndTimeRef = useRef<number | null>(null);
   const restTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const draftsRef = useRef<Record<number, SetDraft>>({});
 
   const touchStartX = useRef<number | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const topBarRef = useRef<HTMLDivElement>(null);
   const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const handleDraftChange = useCallback((setId: number, draft: SetDraft) => {
+    draftsRef.current[setId] = draft;
+  }, []);
+
+  const syncRestTimer = useCallback(() => {
+    if (!restEndTimeRef.current) return;
+    const remaining = Math.ceil((restEndTimeRef.current - Date.now()) / 1000);
+    if (remaining <= 0) {
+      restEndTimeRef.current = null;
+      setRestSeconds(0);
+      setRestRunning(false);
+      haptic.warning();
+      playRestDoneBeep();
+    } else {
+      setRestSeconds(remaining);
+    }
+  }, []);
+
+  const startRestTimer = useCallback((seconds: number) => {
+    const safeSec = Math.max(1, seconds);
+    restEndTimeRef.current = Date.now() + safeSec * 1000;
+    setRestSeconds(safeSec);
+    setRestRunning(true);
+  }, []);
+
+  const addRestTime = useCallback(
+    (delta: number) => {
+      if (restRunning && restEndTimeRef.current) {
+        restEndTimeRef.current += delta * 1000;
+        syncRestTimer();
+      } else {
+        setRestSeconds((s) => Math.max(0, s + delta));
+      }
+    },
+    [restRunning, syncRestTimer]
+  );
+
+  const toggleRestTimer = useCallback(() => {
+    if (restRunning) {
+      syncRestTimer();
+      if (restEndTimeRef.current) {
+        const remaining = Math.max(0, Math.ceil((restEndTimeRef.current - Date.now()) / 1000));
+        setRestSeconds(remaining);
+      }
+      restEndTimeRef.current = null;
+      setRestRunning(false);
+    } else {
+      startRestTimer(restSeconds > 0 ? restSeconds : restDefault);
+    }
+  }, [restRunning, restSeconds, restDefault, startRestTimer, syncRestTimer]);
+
   useEffect(() => {
     if (restTimerRef.current) clearInterval(restTimerRef.current);
     if (!restRunning) return;
-    restTimerRef.current = setInterval(() => {
-      setRestSeconds((s) => {
-        if (s <= 1) {
-          setRestRunning(false);
-          haptic.warning();
-          return 0;
-        }
-        return s - 1;
-      });
-    }, 1000);
+    restTimerRef.current = setInterval(syncRestTimer, 250);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncRestTimer();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       if (restTimerRef.current) clearInterval(restTimerRef.current);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [restRunning]);
+  }, [restRunning, syncRestTimer]);
 
   useEffect(() => {
     if (!isOpen) return;
     if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
+    draftsRef.current = {};
+    restEndTimeRef.current = null;
     setAutoAdvanceMsg(false);
     setRestRunning(false);
     setRestSeconds(session?.rest_duration_seconds ?? 90);
@@ -484,14 +722,37 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
     const set = currentEx.sets.find((s) => s.id === currentSetId);
     if (!set || set.completed) return;
 
-    const payload = {
-      actual_reps: set.actual_reps ?? set.planned_reps ?? undefined,
-      actual_weight: set.actual_weight
+    const draft = draftsRef.current[set.id];
+    const parsedReps =
+      draft && draft.reps !== ''
+        ? parseInt(draft.reps, 10)
+        : set.actual_reps ?? set.planned_reps ?? undefined;
+    const parsedWeight =
+      draft && draft.weight !== ''
+        ? parseFloat(draft.weight)
+        : set.actual_weight != null
         ? parseFloat(String(set.actual_weight))
-        : set.planned_weight
+        : set.planned_weight != null
         ? parseFloat(String(set.planned_weight))
-        : undefined,
-      actual_duration_sec: set.actual_duration_sec ?? set.planned_duration_sec ?? undefined,
+        : undefined;
+    const parsedDur =
+      draft && draft.dur !== ''
+        ? parseInt(draft.dur, 10)
+        : set.actual_duration_sec ?? set.planned_duration_sec ?? undefined;
+    const parsedRpe =
+      draft && draft.rpe !== ''
+        ? parseRpe(draft.rpe) ?? undefined
+        : set.actual_rpe != null
+        ? parseFloat(String(set.actual_rpe))
+        : set.planned_rpe != null
+        ? parseFloat(String(set.planned_rpe))
+        : undefined;
+
+    const payload = {
+      actual_reps: parsedReps,
+      actual_weight: parsedWeight,
+      actual_duration_sec: parsedDur,
+      actual_rpe: parsedRpe,
       completed: true,
     };
 
@@ -500,8 +761,7 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
       haptic.success();
       onSetUpdated(currentEx.id, updated);
 
-      setRestSeconds(session?.rest_duration_seconds ?? 90);
-      setRestRunning(true);
+      startRestTimer(restDefault);
 
       const allWillBeDone = currentEx.sets.every((s) => (s.id === set.id ? true : s.completed));
       if (allWillBeDone) {
@@ -518,6 +778,46 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
     }
   };
 
+  const handleApplyLastSets = useCallback(async () => {
+    if (!currentEx || !currentEx.last_sets?.length || applyingLastSets) return;
+    const targetSets = currentEx.sets.filter((s) => !s.completed && !s.is_warmup);
+    if (!targetSets.length) return;
+    setApplyingLastSets(true);
+    try {
+      for (let i = 0; i < targetSets.length; i++) {
+        const s = targetSets[i];
+        const ref = currentEx.last_sets[Math.min(i, currentEx.last_sets.length - 1)];
+        const patch: Record<string, number> = {};
+        if (s.actual_weight == null && s.planned_weight == null && ref.weight != null) {
+          patch.actual_weight = ref.weight;
+        }
+        if (
+          s.actual_reps == null &&
+          (s.planned_reps == null || s.planned_reps_max != null) &&
+          ref.reps != null
+        ) {
+          patch.actual_reps = ref.reps;
+        }
+        if (
+          s.actual_duration_sec == null &&
+          s.planned_duration_sec == null &&
+          ref.duration_sec != null
+        ) {
+          patch.actual_duration_sec = ref.duration_sec;
+        }
+        if (Object.keys(patch).length > 0) {
+          const updated = await api.updateSessionSet(session.id, currentEx.id, s.id, patch);
+          onSetUpdated(currentEx.id, updated);
+        }
+      }
+      haptic.selection();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setApplyingLastSets(false);
+    }
+  }, [currentEx, applyingLastSets, session.id, onSetUpdated]);
+
   const handleBottomSkip = () => {
     if (!currentEx) return;
     const next = findNextIncompleteSet(currentSetId, currentExIdx);
@@ -533,11 +833,17 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
   const handleRowSetUpdated = useCallback(
     (updatedSet: SessionExerciseSet) => {
       if (!currentEx) return;
+      const prevSet = currentEx.sets.find((s) => s.id === updatedSet.id);
+      const justCompleted = !prevSet?.completed && updatedSet.completed;
       onSetUpdated(currentEx.id, updatedSet);
 
       if (!updatedSet.completed) {
         setCurrentSetId(updatedSet.id);
         return;
+      }
+
+      if (justCompleted) {
+        startRestTimer(restDefault);
       }
 
       const allWillBeDone = currentEx.sets.every((s) =>
@@ -568,6 +874,8 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
       findNextIncompleteSet,
       triggerAutoAdvance,
       onSetUpdated,
+      startRestTimer,
+      restDefault,
     ]
   );
 
@@ -600,15 +908,50 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
   const completedSetsInCurrent = currentEx?.sets?.filter((s) => s.completed).length ?? 0;
   const totalSetsInCurrent = currentEx?.sets?.length ?? 0;
   const allDone = doneExCount === exercises.length && exercises.length > 0;
-  const showDuration = (currentEx?.sets || []).some(
-    (s) => (s.planned_duration_sec || 0) > 0 || (s.actual_duration_sec || 0) > 0
+  const cols = detectSessionColumns(currentEx?.sets || [], currentEx?.last_sets);
+  const canApplyLastSets =
+    session.status === 'IN_PROGRESS' &&
+    !!currentEx?.last_sets?.length &&
+    currentEx.sets
+      .filter((s) => !s.completed && !s.is_warmup)
+      .some((s, i) => {
+        const ref = currentEx.last_sets![Math.min(i, currentEx.last_sets!.length - 1)];
+        return (
+          (s.actual_weight == null && s.planned_weight == null && ref.weight != null) ||
+          (s.actual_reps == null && (s.planned_reps == null || s.planned_reps_max != null) && ref.reps != null) ||
+          (s.actual_duration_sec == null && s.planned_duration_sec == null && ref.duration_sec != null)
+        );
+      });
+
+  const summaryWorkSets = exercises
+    .flatMap((ex) => ex.sets)
+    .filter((s) => s.completed && !s.is_warmup);
+  const summaryVolume = Math.round(
+    summaryWorkSets.reduce((acc, s) => {
+      const r = s.actual_reps ?? s.planned_reps ?? 0;
+      const wRaw = s.actual_weight ?? s.planned_weight;
+      const w = wRaw != null ? parseFloat(String(wRaw)) : 0;
+      return acc + r * (Number.isFinite(w) ? w : 0);
+    }, 0)
   );
+  const summaryMinutes = session.started_at
+    ? Math.max(
+        1,
+        Math.round(
+          (Date.now() -
+            new Date(
+              session.started_at.endsWith('Z') ? session.started_at : session.started_at + 'Z'
+            ).getTime()) /
+            60000
+        )
+      )
+    : null;
 
   if (!isOpen) return null;
 
   return (
     <>
-      <div className="fixed inset-0 flex flex-col bg-slate-950 text-white max-w-md mx-auto" style={{ zIndex }}>
+      <div className="fixed inset-0 flex flex-col bg-slate-950 text-white max-w-md mx-auto tg-safe-top" style={{ zIndex }}>
         <div className="flex-shrink-0 px-4 pt-3 pb-2 border-b border-slate-800 flex items-center gap-3">
           <div className="flex-1 min-w-0">
             <p className="text-[10px] text-gray-500 uppercase tracking-widest">Покроковий режим</p>
@@ -660,6 +1003,7 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
         <div
           ref={contentRef}
           className="flex-1 overflow-y-auto"
+          style={{ paddingBottom: 'var(--kb-inset, 0px)' }}
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
         >
@@ -670,6 +1014,8 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
                 note={currentEx.note}
                 lastSets={currentEx.last_sets}
                 onOpenInfo={() => currentEx.exercise && setInfoExercise(currentEx.exercise)}
+                onApplyLastSets={canApplyLastSets ? handleApplyLastSets : undefined}
+                applyingLastSets={applyingLastSets}
               />
 
               <div className="px-4 pt-3 pb-2">
@@ -681,19 +1027,33 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
                   </p>
                 </div>
                 <div className="space-y-2">
-                  {currentEx.sets.map((set, i) => (
-                    <StepSetRow
-                      key={set.id}
-                      set={set}
-                      idx={i}
-                      isCurrent={set.id === currentSetId}
-                      showDuration={showDuration}
-                      sessionId={session.id}
-                      seId={currentEx.id}
-                      sessionStatus={session.status}
-                      onUpdated={handleRowSetUpdated}
-                    />
-                  ))}
+                  {(() => {
+                    const workIndices = computeWorkIndices(currentEx.sets);
+                    return currentEx.sets.map((set, i) => {
+                      const lastSetRef =
+                        !set.is_warmup &&
+                        currentEx.last_sets &&
+                        currentEx.last_sets.length > 0 &&
+                        workIndices[i] > 0
+                          ? currentEx.last_sets[Math.min(workIndices[i] - 1, currentEx.last_sets.length - 1)]
+                          : undefined;
+                      return (
+                        <StepSetRow
+                          key={set.id}
+                          set={set}
+                          workIndex={workIndices[i]}
+                          isCurrent={set.id === currentSetId}
+                          cols={cols}
+                          lastSetRef={lastSetRef}
+                          sessionId={session.id}
+                          seId={currentEx.id}
+                          sessionStatus={session.status}
+                          onDraftChange={handleDraftChange}
+                          onUpdated={handleRowSetUpdated}
+                        />
+                      );
+                    });
+                  })()}
                   {currentEx.sets.length === 0 && (
                     <p className="text-center text-gray-600 py-8 text-sm">
                       Підходів для цієї вправи немає
@@ -714,14 +1074,34 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
           )}
         </div>
 
-        <div className="flex-shrink-0 border-t border-slate-800 bg-slate-950/95 backdrop-blur-sm px-4 pb-5 pt-3">
+        <div className="flex-shrink-0 border-t border-slate-800 bg-slate-950/95 backdrop-blur-sm px-4 pb-5 pt-3 tg-safe-bottom">
           {allDone ? (
-            <button
-              onClick={onClose}
-              className="w-full py-4 rounded-2xl font-bold text-base bg-emerald-700 hover:bg-emerald-600 text-white transition"
-            >
-              🎉 Тренування завершено!
-            </button>
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-3 gap-2 text-center bg-slate-900 border border-slate-800 rounded-2xl p-2.5">
+                <div>
+                  <p className="text-sm font-bold text-emerald-400">{summaryWorkSets.length}</p>
+                  <p className="text-[10px] text-gray-500 uppercase">підх.</p>
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-white">
+                    {summaryVolume > 0 ? `${summaryVolume} кг` : '—'}
+                  </p>
+                  <p className="text-[10px] text-gray-500 uppercase">тоннаж</p>
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-amber-400">
+                    {summaryMinutes != null ? `${summaryMinutes} хв` : '—'}
+                  </p>
+                  <p className="text-[10px] text-gray-500 uppercase">час</p>
+                </div>
+              </div>
+              <button
+                onClick={onClose}
+                className="w-full py-3.5 rounded-2xl font-bold text-base bg-emerald-700 hover:bg-emerald-600 text-white transition"
+              >
+                🎉 Тренування завершено!
+              </button>
+            </div>
           ) : (
             <div className="flex items-center gap-2">
               <button
@@ -736,11 +1116,8 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
                 <RestTimer
                   running={restRunning}
                   seconds={restSeconds}
-                  onAdd={(delta) => setRestSeconds((s) => s + delta)}
-                  onToggle={() => {
-                    if (!restRunning && restSeconds === 0) setRestSeconds(restDefault);
-                    setRestRunning((r) => !r);
-                  }}
+                  onAdd={addRestTime}
+                  onToggle={toggleRestTimer}
                 />
               </div>
 

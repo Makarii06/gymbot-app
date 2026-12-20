@@ -33,19 +33,13 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
 
-  const [personalNote, setPersonalNote] = useState('');
-  const [savingNote, setSavingNote] = useState(false);
-  const [noteSavedToast, setNoteSavedToast] = useState(false);
-
   const [savingCopy, setSavingCopy] = useState(false);
   const [alreadySaved, setAlreadySaved] = useState(false);
 
   useEffect(() => {
     if (isOpen && exercise) {
       setMediaIdx(0);
-      setPersonalNote(exercise.personal_note || '');
       setAlreadySaved(!!exercise.already_saved);
-      setNoteSavedToast(false);
     }
   }, [isOpen, exercise]);
 
@@ -73,22 +67,6 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
     }
     touchStartX.current = null;
     touchStartY.current = null;
-  };
-
-  const handleSavePersonalNote = async () => {
-    setSavingNote(true);
-    try {
-      await api.updateExerciseNote(exercise.id, personalNote);
-      haptic.success();
-      setNoteSavedToast(true);
-      setTimeout(() => setNoteSavedToast(false), 2000);
-      queryClient.invalidateQueries({ queryKey: ['exercises'] });
-      queryClient.invalidateQueries({ queryKey: ['session'] });
-    } catch (e: any) {
-      alert(`Помилка збереження нотатки: ${e.message}`);
-    } finally {
-      setSavingNote(false);
-    }
   };
 
   const canSaveToMyGallery =
@@ -280,32 +258,17 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
               </div>
             )}
 
-            {/* Особиста нотатка до вправи (user_exercise_notes) */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
-                  📝 Моя нотатка до вправи
+            {/* Особиста нотатка до вправи (read-only; редагування лише в формі вправи) */}
+            {exercise.personal_note && (
+              <div>
+                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                  Особиста нотатка
                 </h3>
-                {noteSavedToast && (
-                  <span className="text-[11px] text-emerald-400 font-semibold">✓ Збережено</span>
-                )}
+                <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-wrap">
+                  {exercise.personal_note}
+                </p>
               </div>
-              <textarea
-                value={personalNote}
-                onChange={(e) => setPersonalNote(e.target.value)}
-                onBlur={handleSavePersonalNote}
-                placeholder="Налаштування тренажера, хват, нюанси техніки..."
-                rows={2}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition resize-none"
-              />
-              <button
-                onClick={handleSavePersonalNote}
-                disabled={savingNote}
-                className="w-full py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-blue-400 transition disabled:opacity-50"
-              >
-                {savingNote ? '⏳ Збереження...' : 'Зберегти нотатку'}
-              </button>
-            </div>
+            )}
 
             {onToggleSelect && (
               <button

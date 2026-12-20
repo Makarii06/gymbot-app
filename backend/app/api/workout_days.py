@@ -31,6 +31,7 @@ from app.schemas import (
 )
 from app.services.exercises import (
     build_exercise_dict,
+    ensure_exercise_accessible,
     get_personal_notes_map,
     get_saved_source_ids,
 )
@@ -193,6 +194,79 @@ async def delete_day(
     return None
 
 
+@router.post("/{day_id}/copy-from/{source_day_id}", response_model=WorkoutDayDetailResponse)
+async def copy_from_workout_day(
+    day_id: int,
+    source_day_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Копіює вправи й підходи із шаблону source_day_id у day_id (незалежна копія).
+    Якщо day_id порожній — підтягує також назву й опис; якщо вправи вже є — додає в кінець без зміни назви/опису.
+    """
+    day_res = await db.execute(
+        select(WorkoutDay)
+        .where(WorkoutDay.id == day_id)
+        .options(selectinload(WorkoutDay.exercises))
+    )
+    day = day_res.scalars().unique().one_or_none()
+    if not day:
+        raise HTTPException(status_code=404, detail="Тренування не знайдено")
+    if day.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Немає прав")
+
+    src_res = await db.execute(
+        select(WorkoutDay)
+        .where(WorkoutDay.id == source_day_id, WorkoutDay.owner_id == current_user.id)
+        .options(selectinload(WorkoutDay.exercises).selectinload(WorkoutExercise.sets))
+    )
+    source_day = src_res.scalars().unique().one_or_none()
+    if not source_day:
+        raise HTTPException(status_code=404, detail="Шаблон не знайдено")
+
+    if len(day.exercises) == 0:
+        day.title = source_day.title
+        day.description = source_day.description
+        day.source_workout_day_id = source_day.id
+        base_pos = 0
+    else:
+        base_pos = max((e.position for e in day.exercises), default=0)
+
+    for idx, src_ex in enumerate(sorted(source_day.exercises, key=lambda x: x.position)):
+        cloned_ex = WorkoutExercise(
+            workout_day_id=day.id,
+            exercise_id=src_ex.exercise_id,
+            position=base_pos + idx + 1,
+            note=src_ex.note,
+        )
+        db.add(cloned_ex)
+        await db.flush()
+
+        for src_set in sorted(src_ex.sets, key=lambda x: x.position):
+            db.add(
+                WorkoutSetTemplate(
+                    workout_exercise_id=cloned_ex.id,
+                    position=src_set.position,
+                    target_reps=src_set.target_reps,
+                    target_reps_max=src_set.target_reps_max,
+                    target_weight=src_set.target_weight,
+                    target_duration_sec=src_set.target_duration_sec,
+                    target_rpe=src_set.target_rpe,
+                    is_warmup=src_set.is_warmup,
+                )
+            )
+
+    await db.commit()
+    refreshed = await db.execute(
+        _workout_day_detail_query()
+        .where(WorkoutDay.id == day_id)
+        .execution_options(populate_existing=True)
+    )
+    loaded = refreshed.scalars().unique().one()
+    return await serialize_workout_day_detail(db, loaded, current_user.id)
+
+
 @router.post("/{day_id}/exercises", response_model=WorkoutExerciseResponse, status_code=status.HTTP_201_CREATED)
 async def add_exercise_to_day(
     day_id: int,
@@ -207,6 +281,8 @@ async def add_exercise_to_day(
     if day.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="Немає прав")
 
+    await ensure_exercise_accessible(db, body.exercise_id, current_user)
+
     existing = await db.execute(
         select(WorkoutExercise).where(WorkoutExercise.workout_day_id == day_id)
     )
@@ -220,6 +296,15 @@ async def add_exercise_to_day(
         note=body.note,
     )
     db.add(db_we)
+    await db.flush()
+    if body.with_initial_set:
+        db.add(
+            WorkoutSetTemplate(
+                workout_exercise_id=db_we.id,
+                position=1,
+                is_warmup=False,
+            )
+        )
     await db.commit()
 
     we_res = await db.execute(
@@ -359,8 +444,10 @@ async def add_set_to_exercise(
         workout_exercise_id=we_id,
         position=position,
         target_reps=body.target_reps,
+        target_reps_max=body.target_reps_max,
         target_weight=body.target_weight,
         target_duration_sec=body.target_duration_sec,
+        target_rpe=body.target_rpe,
         is_warmup=body.is_warmup,
     )
     db.add(db_set)

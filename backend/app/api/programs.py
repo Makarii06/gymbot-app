@@ -224,8 +224,10 @@ async def add_gallery_day_to_program(
                     workout_exercise_id=cloned_ex.id,
                     position=temp_set.position,
                     target_reps=temp_set.target_reps,
+                    target_reps_max=temp_set.target_reps_max,
                     target_weight=temp_set.target_weight,
                     target_duration_sec=temp_set.target_duration_sec,
+                    target_rpe=temp_set.target_rpe,
                     is_warmup=temp_set.is_warmup,
                 )
             )

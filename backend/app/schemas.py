@@ -121,15 +121,19 @@ class ExerciseResponse(BaseModel):
 class WorkoutSetTemplateCreate(BaseModel):
     position: int = 1
     target_reps: Optional[int] = None
+    target_reps_max: Optional[int] = None
     target_weight: Optional[Decimal] = None
     target_duration_sec: Optional[int] = None
+    target_rpe: Optional[Decimal] = Field(default=None, ge=Decimal("1"), le=Decimal("10"))
     is_warmup: bool = False
 
 
 class WorkoutSetTemplateUpdate(BaseModel):
     target_reps: Optional[int] = None
+    target_reps_max: Optional[int] = None
     target_weight: Optional[Decimal] = None
     target_duration_sec: Optional[int] = None
+    target_rpe: Optional[Decimal] = Field(default=None, ge=Decimal("1"), le=Decimal("10"))
     is_warmup: Optional[bool] = None
 
 
@@ -140,14 +144,17 @@ class WorkoutSetTemplateResponse(BaseModel):
     workout_exercise_id: int
     position: int
     target_reps: Optional[int] = None
+    target_reps_max: Optional[int] = None
     target_weight: Optional[Decimal] = None
     target_duration_sec: Optional[int] = None
+    target_rpe: Optional[Decimal] = None
     is_warmup: bool
 
 
 class WorkoutExerciseAddRequest(BaseModel):
     exercise_id: int
     note: Optional[str] = None
+    with_initial_set: bool = False
 
 
 class WorkoutExerciseNoteUpdate(BaseModel):
@@ -232,18 +239,23 @@ class ProgramDayCreate(BaseModel):
 # ==========================================
 class SessionExerciseSetCreate(BaseModel):
     planned_reps: Optional[int] = None
+    planned_reps_max: Optional[int] = None
     planned_weight: Optional[Decimal] = None
     planned_duration_sec: Optional[int] = None
+    planned_rpe: Optional[Decimal] = Field(default=None, ge=Decimal("1"), le=Decimal("10"))
     is_warmup: bool = False
 
 
 class SessionExerciseSetUpdate(BaseModel):
     planned_reps: Optional[int] = None
+    planned_reps_max: Optional[int] = None
     planned_weight: Optional[Decimal] = None
     planned_duration_sec: Optional[int] = None
+    planned_rpe: Optional[Decimal] = Field(default=None, ge=Decimal("1"), le=Decimal("10"))
     actual_reps: Optional[int] = None
     actual_weight: Optional[Decimal] = None
     actual_duration_sec: Optional[int] = None
+    actual_rpe: Optional[Decimal] = Field(default=None, ge=Decimal("1"), le=Decimal("10"))
     completed: Optional[bool] = None
     is_warmup: Optional[bool] = None
 
@@ -260,11 +272,14 @@ class SessionExerciseSetResponse(BaseModel):
     session_exercise_id: int
     position: int
     planned_reps: Optional[int] = None
+    planned_reps_max: Optional[int] = None
     planned_weight: Optional[Decimal] = None
     planned_duration_sec: Optional[int] = None
+    planned_rpe: Optional[Decimal] = None
     actual_reps: Optional[int] = None
     actual_weight: Optional[Decimal] = None
     actual_duration_sec: Optional[int] = None
+    actual_rpe: Optional[Decimal] = None
     completed: bool
     is_warmup: bool
 
@@ -273,6 +288,7 @@ class LastSetInfo(BaseModel):
     reps: Optional[int] = None
     weight: Optional[float] = None
     duration_sec: Optional[int] = None
+    rpe: Optional[float] = None
     is_warmup: bool = False
     date: str
 
@@ -280,6 +296,7 @@ class LastSetInfo(BaseModel):
 class SessionExerciseAddRequest(BaseModel):
     exercise_id: int
     note: Optional[str] = None
+    with_initial_set: bool = False
 
 
 class SessionExerciseUpdate(BaseModel):
@@ -308,6 +325,7 @@ class TrainingSessionCreate(BaseModel):
     start_immediately: bool = False
     assign_to_student_id: Optional[int] = None
     is_editable_by_student: bool = True
+    notify_student: bool = True
 
 
 class TrainingSessionUpdate(BaseModel):
@@ -413,5 +431,5 @@ class BotConsumeInviteResponse(BaseModel):
 
 class BotAcceptCoachRequest(BaseModel):
     tg_id: int
-    trainer_id: int
+    code: str
     view_full_history: bool = True

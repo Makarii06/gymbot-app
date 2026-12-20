@@ -421,6 +421,7 @@ async def test_body_measurements_upsert_and_delete(db_session: AsyncSession):
     )
     assert m1.id == m2.id
     assert float(m2.weight_kg) == 82.1
+    assert float(m2.waist_cm) == 84.0
 
     items = await list_measurements(db=db_session, current_user=user)
     assert len(items) == 1

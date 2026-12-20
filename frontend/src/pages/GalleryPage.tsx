@@ -1,10 +1,12 @@
-import React, { useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '../api';
-import { Exercise, Tag, WorkoutDay, WorkoutProgram } from '../types';
+import { Exercise, MuscleGroup, Tag, WorkoutDay, WorkoutProgram } from '../types';
+import { matchesMuscleFilter } from '../utils/muscles';
+import { getNextDefaultTitle } from '../utils/naming';
 import { ExerciseFormModal } from '../components/modals/ExerciseFormModal';
 import { ExerciseInfoModal } from '../components/modals/ExerciseInfoModal';
-import { PopupModal } from '../components/modals/PopupModal';
+import { MusclePickerModal } from '../components/modals/MusclePickerModal';
 import { ProgramDetailModal } from '../components/modals/ProgramDetailModal';
 import { TagPickerModal } from '../components/modals/TagPickerModal';
 import { WorkoutDetailModal } from '../components/modals/WorkoutDetailModal';
@@ -12,28 +14,27 @@ import { WorkoutDetailModal } from '../components/modals/WorkoutDetailModal';
 type SubTab = 'exercises' | 'workouts' | 'programs';
 
 export const GalleryPage: React.FC = () => {
-  const queryClient = useQueryClient();
   const [subTab, setSubTab] = useState<SubTab>('exercises');
 
   const [search, setSearch] = useState('');
   const [filterTag, setFilterTag] = useState<Tag | null>(null);
+  const [filterMuscle, setFilterMuscle] = useState<MuscleGroup | null>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [isMuscleFilterOpen, setIsMuscleFilterOpen] = useState(false);
 
   const [isExerciseFormOpen, setIsExerciseFormOpen] = useState(false);
   const [exerciseToEdit, setExerciseToEdit] = useState<Exercise | null>(null);
   const [infoExercise, setInfoExercise] = useState<Exercise | null>(null);
 
-  const [isCreateWorkoutOpen, setIsCreateWorkoutOpen] = useState(false);
-  const [newWorkoutTitle, setNewWorkoutTitle] = useState('');
-  const [newWorkoutDesc, setNewWorkoutDesc] = useState('');
   const [activeWorkoutDay, setActiveWorkoutDay] = useState<WorkoutDay | null>(null);
+  const [workoutNewlyCreated, setWorkoutNewlyCreated] = useState(false);
+  const [workoutDefaultTitle, setWorkoutDefaultTitle] = useState('');
 
-  const [isCreateProgramOpen, setIsCreateProgramOpen] = useState(false);
-  const [newProgramTitle, setNewProgramTitle] = useState('');
-  const [newProgramDesc, setNewProgramDesc] = useState('');
   const [activeProgram, setActiveProgram] = useState<WorkoutProgram | null>(null);
+  const [programNewlyCreated, setProgramNewlyCreated] = useState(false);
+  const [programDefaultTitle, setProgramDefaultTitle] = useState('');
 
-  const [isSaving, setIsSaving] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
 
   const { data: me } = useQuery({ queryKey: ['me'], queryFn: api.getMe });
 
@@ -44,6 +45,12 @@ export const GalleryPage: React.FC = () => {
   } = useQuery({
     queryKey: ['exercises'],
     queryFn: () => api.getExercises(),
+    enabled: subTab === 'exercises',
+  });
+
+  const { data: muscleGroups = [] } = useQuery({
+    queryKey: ['muscle-groups'],
+    queryFn: api.getMuscleGroups,
     enabled: subTab === 'exercises',
   });
 
@@ -76,12 +83,14 @@ export const GalleryPage: React.FC = () => {
     setSubTab(next);
     setSearch('');
     setFilterTag(null);
+    setFilterMuscle(null);
   };
 
   const filteredExercises = exercises.filter((ex) => {
     const matchSearch = ex.name.toLowerCase().includes(search.toLowerCase());
     const matchTag = !filterTag || (ex.tags || []).some((t) => t.id === filterTag.id);
-    return matchSearch && matchTag;
+    const matchMuscle = matchesMuscleFilter(ex, filterMuscle, muscleGroups);
+    return matchSearch && matchTag && matchMuscle;
   });
 
   const myExercises = filteredExercises.filter((ex) => !ex.is_system && ex.owner_id === me?.id);
@@ -95,70 +104,41 @@ export const GalleryPage: React.FC = () => {
     p.title.toLowerCase().includes(search.toLowerCase())
   );
 
-  const handleFab = () => {
+  const handleFab = async () => {
+    if (isCreating) return;
     if (subTab === 'exercises') {
       setExerciseToEdit(null);
       setIsExerciseFormOpen(true);
-    } else if (subTab === 'workouts') {
-      setIsCreateWorkoutOpen(true);
-    } else {
-      setIsCreateProgramOpen(true);
+      return;
     }
-  };
 
-  const handleDeleteWorkout = async (id: number) => {
+    setIsCreating(true);
     try {
-      await api.deleteWorkoutDay(id);
-      queryClient.invalidateQueries({ queryKey: ['workout-days'] });
-    } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
-    }
-  };
-
-  const handleDeleteProgram = async (id: number) => {
-    try {
-      await api.deleteProgram(id);
-      queryClient.invalidateQueries({ queryKey: ['programs'] });
-    } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
-    }
-  };
-
-  const handleCreateWorkout = async () => {
-    if (!newWorkoutTitle.trim() || isSaving) return;
-    setIsSaving(true);
-    try {
-      await api.createWorkoutDay({
-        title: newWorkoutTitle.trim(),
-        description: newWorkoutDesc.trim() || null,
-      });
-      setNewWorkoutTitle('');
-      setNewWorkoutDesc('');
-      setIsCreateWorkoutOpen(false);
-      refetchWorkouts();
+      if (subTab === 'workouts') {
+        const defaultTitle = getNextDefaultTitle(
+          workoutDays.map((d) => d.title),
+          'Тренування'
+        );
+        const created = await api.createWorkoutDay({ title: defaultTitle });
+        setWorkoutDefaultTitle(defaultTitle);
+        setWorkoutNewlyCreated(true);
+        setActiveWorkoutDay(created);
+        refetchWorkouts();
+      } else {
+        const defaultTitle = getNextDefaultTitle(
+          programs.map((p) => p.title),
+          'Програма'
+        );
+        const created = await api.createProgram({ title: defaultTitle });
+        setProgramDefaultTitle(defaultTitle);
+        setProgramNewlyCreated(true);
+        setActiveProgram(created);
+        refetchPrograms();
+      }
     } catch (e: any) {
       alert(`Помилка: ${e.message}`);
     } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleCreateProgram = async () => {
-    if (!newProgramTitle.trim() || isSaving) return;
-    setIsSaving(true);
-    try {
-      await api.createProgram({
-        title: newProgramTitle.trim(),
-        description: newProgramDesc.trim() || null,
-      });
-      setNewProgramTitle('');
-      setNewProgramDesc('');
-      setIsCreateProgramOpen(false);
-      refetchPrograms();
-    } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
-    } finally {
-      setIsSaving(false);
+      setIsCreating(false);
     }
   };
 
@@ -199,11 +179,9 @@ export const GalleryPage: React.FC = () => {
               </span>
             )}
           </div>
-          {ex.personal_note ? (
-            <p className="text-xs text-amber-400/80 truncate mt-0.5">📌 {ex.personal_note}</p>
-          ) : ex.description ? (
+          {ex.description && (
             <p className="text-xs text-gray-500 truncate mt-0.5">{ex.description}</p>
-          ) : null}
+          )}
           {ex.tags && ex.tags.length > 0 && (
             <div className="flex gap-1.5 mt-1.5 flex-wrap">
               {ex.tags.slice(0, 4).map((tag) => (
@@ -271,26 +249,51 @@ export const GalleryPage: React.FC = () => {
             />
           </div>
           {subTab === 'exercises' && (
-            <button
-              onClick={() => setIsFilterOpen(true)}
-              className={`px-3 py-2.5 rounded-2xl border text-sm transition ${
-                filterTag
-                  ? 'bg-blue-500/20 border-blue-500/50 text-blue-400'
-                  : 'bg-slate-900 border-slate-800 text-gray-500 hover:text-gray-300'
-              }`}
-              title="Фільтр за тегом"
-            >
-              🏷{filterTag && <span className="ml-1 text-xs">{filterTag.name}</span>}
-            </button>
+            <>
+              <button
+                onClick={() => setIsMuscleFilterOpen(true)}
+                className={`px-3 py-2.5 rounded-2xl border text-sm transition ${
+                  filterMuscle
+                    ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400'
+                    : 'bg-slate-900 border-slate-800 text-gray-500 hover:text-gray-300'
+                }`}
+                title="Фільтр за м'язами"
+              >
+                💪
+              </button>
+              <button
+                onClick={() => setIsFilterOpen(true)}
+                className={`px-3 py-2.5 rounded-2xl border text-sm transition ${
+                  filterTag
+                    ? 'bg-blue-500/20 border-blue-500/50 text-blue-400'
+                    : 'bg-slate-900 border-slate-800 text-gray-500 hover:text-gray-300'
+                }`}
+                title="Фільтр за тегом"
+              >
+                🏷
+              </button>
+            </>
           )}
         </div>
-        {filterTag && (
-          <button
-            onClick={() => setFilterTag(null)}
-            className="text-xs text-gray-500 mt-1.5 hover:text-gray-300 flex items-center gap-1"
-          >
-            ✕ Скинути фільтр: {filterTag.name}
-          </button>
+        {(filterTag || filterMuscle) && (
+          <div className="flex flex-wrap gap-2 mt-2">
+            {filterMuscle && (
+              <button
+                onClick={() => setFilterMuscle(null)}
+                className="text-xs px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 capitalize flex items-center gap-1"
+              >
+                ✕ 💪 {filterMuscle.name}
+              </button>
+            )}
+            {filterTag && (
+              <button
+                onClick={() => setFilterTag(null)}
+                className="text-xs px-2.5 py-1 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30 flex items-center gap-1"
+              >
+                ✕ 🏷 {filterTag.name}
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -303,7 +306,7 @@ export const GalleryPage: React.FC = () => {
 
         {!loading && subTab === 'exercises' && (
           <>
-            {myExercises.length === 0 && !search && !filterTag ? (
+            {myExercises.length === 0 && !search && !filterTag && !filterMuscle ? (
               <div className="flex flex-col items-center py-8 text-center">
                 <p className="text-sm text-gray-500">Власних вправ ще немає — створіть першу кнопкою +</p>
               </div>
@@ -323,7 +326,7 @@ export const GalleryPage: React.FC = () => {
 
             {systemExercises.map((ex) => renderExerciseCard(ex, !!me?.is_admin))}
 
-            {(search || filterTag) && myExercises.length === 0 && systemExercises.length === 0 && (
+            {(search || filterTag || filterMuscle) && myExercises.length === 0 && systemExercises.length === 0 && (
               <div className="flex flex-col items-center py-16 text-center">
                 <div className="text-5xl mb-4">🔍</div>
                 <p className="text-gray-400 font-semibold">Нічого не знайдено</p>
@@ -346,7 +349,11 @@ export const GalleryPage: React.FC = () => {
               <div
                 key={day.id}
                 className="flex items-center p-3 bg-slate-900 border border-slate-800 rounded-2xl hover:border-slate-700 transition cursor-pointer"
-                onClick={() => setActiveWorkoutDay(day)}
+                onClick={() => {
+                  setWorkoutNewlyCreated(false);
+                  setWorkoutDefaultTitle('');
+                  setActiveWorkoutDay(day);
+                }}
               >
                 <div className="w-12 h-12 bg-emerald-500/10 border border-emerald-500/20 rounded-xl flex items-center justify-center text-2xl flex-shrink-0 mr-3">
                   📋
@@ -358,10 +365,8 @@ export const GalleryPage: React.FC = () => {
                   )}
                   <p className="text-[10px] text-gray-600 mt-0.5">
                     {new Date(day.created_at).toLocaleDateString('uk-UA')}
+                    {day.exercises ? ` · ${day.exercises.length} вправ` : ''}
                   </p>
-                </div>
-                <div className="flex gap-1.5 ml-2 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
-                  <DeleteButton onDelete={() => handleDeleteWorkout(day.id)} />
                 </div>
                 <span className="text-gray-600 text-sm ml-2">›</span>
               </div>
@@ -383,7 +388,11 @@ export const GalleryPage: React.FC = () => {
               <div
                 key={prog.id}
                 className="flex items-center p-3 bg-slate-900 border border-slate-800 rounded-2xl hover:border-slate-700 transition cursor-pointer"
-                onClick={() => setActiveProgram(prog)}
+                onClick={() => {
+                  setProgramNewlyCreated(false);
+                  setProgramDefaultTitle('');
+                  setActiveProgram(prog);
+                }}
               >
                 <div className="w-12 h-12 bg-purple-500/10 border border-purple-500/20 rounded-xl flex items-center justify-center text-2xl flex-shrink-0 mr-3">
                   📅
@@ -397,9 +406,6 @@ export const GalleryPage: React.FC = () => {
                     {new Date(prog.created_at).toLocaleDateString('uk-UA')}
                   </p>
                 </div>
-                <div className="flex gap-1.5 ml-2 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
-                  <DeleteButton onDelete={() => handleDeleteProgram(prog.id)} />
-                </div>
                 <span className="text-gray-600 text-sm ml-2">›</span>
               </div>
             ))}
@@ -409,10 +415,11 @@ export const GalleryPage: React.FC = () => {
 
       <button
         onClick={handleFab}
-        className="fixed bottom-24 right-4 z-40 w-14 h-14 rounded-full bg-blue-600 hover:bg-blue-500 active:bg-blue-700 shadow-lg shadow-blue-600/30 flex items-center justify-center text-2xl font-light transition"
+        disabled={isCreating}
+        className="fixed bottom-24 right-4 z-40 w-14 h-14 rounded-full bg-blue-600 hover:bg-blue-500 active:bg-blue-700 shadow-lg shadow-blue-600/30 flex items-center justify-center text-2xl font-light transition disabled:opacity-60"
         aria-label="Додати"
       >
-        +
+        {isCreating ? '…' : '+'}
       </button>
 
       <ExerciseFormModal
@@ -437,6 +444,13 @@ export const GalleryPage: React.FC = () => {
         zIndex={250}
       />
 
+      <MusclePickerModal
+        isOpen={isMuscleFilterOpen}
+        onClose={() => setIsMuscleFilterOpen(false)}
+        onPick={(group) => setFilterMuscle(group)}
+        zIndex={200}
+      />
+
       <TagPickerModal
         isOpen={isFilterOpen}
         onClose={() => setIsFilterOpen(false)}
@@ -445,107 +459,34 @@ export const GalleryPage: React.FC = () => {
         zIndex={200}
       />
 
-      <PopupModal
-        isOpen={isCreateWorkoutOpen}
-        onClose={() => setIsCreateWorkoutOpen(false)}
-        title="📋 Нове тренування"
-      >
-        <div className="space-y-3">
-          <input
-            type="text"
-            value={newWorkoutTitle}
-            onChange={(e) => setNewWorkoutTitle(e.target.value)}
-            placeholder="Назва тренування..."
-            className="w-full px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition"
-          />
-          <textarea
-            value={newWorkoutDesc}
-            onChange={(e) => setNewWorkoutDesc(e.target.value)}
-            placeholder="Опис (необов'язково)..."
-            rows={2}
-            className="w-full px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition resize-none"
-          />
-          <button
-            onClick={handleCreateWorkout}
-            disabled={!newWorkoutTitle.trim() || isSaving}
-            className="w-full py-3 rounded-2xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-gray-500 transition"
-          >
-            {isSaving ? '⏳ Створення...' : '✓ Створити тренування'}
-          </button>
-        </div>
-      </PopupModal>
-
-      <PopupModal
-        isOpen={isCreateProgramOpen}
-        onClose={() => setIsCreateProgramOpen(false)}
-        title="📅 Нова програма"
-      >
-        <div className="space-y-3">
-          <input
-            type="text"
-            value={newProgramTitle}
-            onChange={(e) => setNewProgramTitle(e.target.value)}
-            placeholder="Назва програми..."
-            className="w-full px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition"
-          />
-          <textarea
-            value={newProgramDesc}
-            onChange={(e) => setNewProgramDesc(e.target.value)}
-            placeholder="Опис (необов'язково)..."
-            rows={2}
-            className="w-full px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition resize-none"
-          />
-          <button
-            onClick={handleCreateProgram}
-            disabled={!newProgramTitle.trim() || isSaving}
-            className="w-full py-3 rounded-2xl font-bold text-sm bg-purple-600 hover:bg-purple-500 disabled:bg-slate-800 disabled:text-gray-500 transition"
-          >
-            {isSaving ? '⏳ Створення...' : '✓ Створити програму'}
-          </button>
-        </div>
-      </PopupModal>
-
       <WorkoutDetailModal
         isOpen={!!activeWorkoutDay}
-        onClose={() => setActiveWorkoutDay(null)}
+        onClose={() => {
+          setActiveWorkoutDay(null);
+          setWorkoutNewlyCreated(false);
+          setWorkoutDefaultTitle('');
+        }}
         workoutDay={activeWorkoutDay}
+        isNewlyCreated={workoutNewlyCreated}
+        initialDefaultTitle={workoutDefaultTitle}
         onUpdate={() => refetchWorkouts()}
+        onDeleted={() => refetchWorkouts()}
         zIndex={150}
       />
 
       <ProgramDetailModal
         isOpen={!!activeProgram}
-        onClose={() => setActiveProgram(null)}
+        onClose={() => {
+          setActiveProgram(null);
+          setProgramNewlyCreated(false);
+          setProgramDefaultTitle('');
+        }}
         program={activeProgram}
+        isNewlyCreated={programNewlyCreated}
+        initialDefaultTitle={programDefaultTitle}
         onUpdate={() => refetchPrograms()}
         zIndex={120}
       />
     </div>
-  );
-};
-
-const DeleteButton: React.FC<{ onDelete: () => void }> = ({ onDelete }) => {
-  const [confirm, setConfirm] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const handle = () => {
-    if (!confirm) {
-      setConfirm(true);
-      timer.current = setTimeout(() => setConfirm(false), 3000);
-    } else {
-      if (timer.current) clearTimeout(timer.current);
-      onDelete();
-    }
-  };
-
-  return (
-    <button
-      onClick={handle}
-      className={`w-8 h-8 flex items-center justify-center rounded-xl transition text-sm ${
-        confirm ? 'bg-red-600/30 text-red-400' : 'bg-slate-800 text-gray-500 hover:text-red-400'
-      }`}
-    >
-      {confirm ? '✓' : '🗑'}
-    </button>
   );
 };

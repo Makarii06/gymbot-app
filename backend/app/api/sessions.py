@@ -36,6 +36,7 @@ from app.schemas import (
 )
 from app.services.exercises import (
     build_exercise_dict,
+    ensure_exercise_accessible,
     get_personal_notes_map,
     get_saved_source_ids,
 )
@@ -51,6 +52,24 @@ from app.services.sessions import (
 )
 
 router = APIRouter(prefix="/api/sessions", tags=["Sessions"])
+
+
+async def _get_session_exercise_or_404(
+    db: AsyncSession,
+    session_id: int,
+    se_id: int,
+) -> SessionExercise:
+    """Перевіряє, що вправа se_id дійсно належить сесії session_id."""
+    res = await db.execute(
+        select(SessionExercise).where(
+            SessionExercise.id == se_id,
+            SessionExercise.session_id == session_id,
+        )
+    )
+    se = res.scalar_one_or_none()
+    if not se:
+        raise HTTPException(status_code=404, detail="Вправу в сесії не знайдено")
+    return se
 
 
 @router.get("/", response_model=List[TrainingSessionResponse])
@@ -120,6 +139,20 @@ async def create_session(
         st_res = await db.execute(select(User).where(User.id == data.assign_to_student_id))
         student_user = st_res.scalar_one_or_none()
 
+    workout_day: Optional[WorkoutDay] = None
+    if data.from_workout_day_id:
+        wd_result = await db.execute(
+            select(WorkoutDay)
+            .where(
+                WorkoutDay.id == data.from_workout_day_id,
+                WorkoutDay.owner_id == current_user.id,
+            )
+            .options(selectinload(WorkoutDay.exercises).selectinload(WorkoutExercise.sets))
+        )
+        workout_day = wd_result.scalar_one_or_none()
+        if not workout_day:
+            raise HTTPException(status_code=404, detail="Шаблон тренування не знайдено")
+
     session = TrainingSession(
         owner_id=owner_id,
         trainer_id=trainer_id,
@@ -136,40 +169,35 @@ async def create_session(
     db.add(session)
     await db.flush()
 
-    if data.from_workout_day_id:
-        wd_result = await db.execute(
-            select(WorkoutDay)
-            .where(WorkoutDay.id == data.from_workout_day_id)
-            .options(selectinload(WorkoutDay.exercises).selectinload(WorkoutExercise.sets))
-        )
-        workout_day = wd_result.scalar_one_or_none()
-        if workout_day:
-            for we in sorted(workout_day.exercises, key=lambda x: x.position):
-                se = SessionExercise(
-                    session_id=session.id,
-                    exercise_id=we.exercise_id,
-                    position=we.position,
-                    note=we.note,
-                )
-                db.add(se)
-                await db.flush()
+    if workout_day:
+        for we in sorted(workout_day.exercises, key=lambda x: x.position):
+            se = SessionExercise(
+                session_id=session.id,
+                exercise_id=we.exercise_id,
+                position=we.position,
+                note=we.note,
+            )
+            db.add(se)
+            await db.flush()
 
-                for wst in sorted(we.sets, key=lambda x: x.position):
-                    db.add(
-                        SessionExerciseSet(
-                            session_exercise_id=se.id,
-                            position=wst.position,
-                            planned_reps=wst.target_reps,
-                            planned_weight=wst.target_weight,
-                            planned_duration_sec=wst.target_duration_sec,
-                            is_warmup=wst.is_warmup,
-                            completed=False,
-                        )
+            for wst in sorted(we.sets, key=lambda x: x.position):
+                db.add(
+                    SessionExerciseSet(
+                        session_exercise_id=se.id,
+                        position=wst.position,
+                        planned_reps=wst.target_reps,
+                        planned_reps_max=wst.target_reps_max,
+                        planned_weight=wst.target_weight,
+                        planned_duration_sec=wst.target_duration_sec,
+                        planned_rpe=wst.target_rpe,
+                        is_warmup=wst.is_warmup,
+                        completed=False,
                     )
+                )
 
     await db.commit()
 
-    if student_user and student_user.tg_id:
+    if data.notify_student and student_user and student_user.tg_id:
         trainer_name = current_user.full_name or current_user.username or "Тренер"
         background_tasks.add_task(
             notify_session_assigned,
@@ -308,6 +336,105 @@ async def save_as_template(
     return await save_session_as_template(db, session, current_user)
 
 
+@router.post("/{session_id}/copy-from/{source_day_id}", response_model=TrainingSessionDetailResponse)
+async def copy_session_from_workout_day(
+    session_id: int,
+    source_day_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Копіює вправи й підходи із шаблону source_day_id у сесію session_id.
+    Якщо сесія порожня — підтягує також назву й опис; якщо вправи вже є — додає в кінець без зміни назви/опису.
+    """
+    session = await get_session_with_access(db, session_id, current_user, detail=True)
+    check_plan_edit_permission(session, current_user)
+
+    src_res = await db.execute(
+        select(WorkoutDay)
+        .where(WorkoutDay.id == source_day_id, WorkoutDay.owner_id == current_user.id)
+        .options(selectinload(WorkoutDay.exercises).selectinload(WorkoutExercise.sets))
+    )
+    source_day = src_res.scalars().unique().one_or_none()
+    if not source_day:
+        raise HTTPException(status_code=404, detail="Шаблон не знайдено")
+
+    if len(session.exercises) == 0:
+        session.title = source_day.title
+        session.description = source_day.description
+        session.source_workout_day_id = source_day.id
+        base_pos = 0
+    else:
+        base_pos = max((e.position for e in session.exercises), default=0)
+
+    for idx, src_ex in enumerate(sorted(source_day.exercises, key=lambda x: x.position)):
+        se = SessionExercise(
+            session_id=session.id,
+            exercise_id=src_ex.exercise_id,
+            position=base_pos + idx + 1,
+            note=src_ex.note,
+        )
+        db.add(se)
+        await db.flush()
+
+        for src_set in sorted(src_ex.sets, key=lambda x: x.position):
+            db.add(
+                SessionExerciseSet(
+                    session_exercise_id=se.id,
+                    position=src_set.position,
+                    planned_reps=src_set.target_reps,
+                    planned_reps_max=src_set.target_reps_max,
+                    planned_weight=src_set.target_weight,
+                    planned_duration_sec=src_set.target_duration_sec,
+                    planned_rpe=src_set.target_rpe,
+                    is_warmup=src_set.is_warmup,
+                    completed=False,
+                )
+            )
+
+    await db.commit()
+    await session_broadcaster.publish(session_id, "session_updated", current_user.id)
+
+    result = await db.execute(
+        select(TrainingSession)
+        .where(TrainingSession.id == session_id)
+        .options(*session_detail_options())
+        .execution_options(populate_existing=True)
+    )
+    loaded = result.scalars().unique().one()
+    return await serialize_session_detail(db, loaded, current_user)
+
+
+@router.post("/{session_id}/notify-student")
+async def notify_student_about_session(
+    session_id: int,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Надсилає учню Telegram-сповіщення про призначене тренування (викликається тренером явно)."""
+    session = await get_session_with_access(db, session_id, current_user)
+    if session.owner_id == current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="Лише тренер може надсилати сповіщення учню",
+        )
+
+    st_res = await db.execute(select(User).where(User.id == session.owner_id))
+    student = st_res.scalar_one_or_none()
+    if student and student.tg_id:
+        trainer_name = current_user.full_name or current_user.username or "Тренер"
+        background_tasks.add_task(
+            notify_session_assigned,
+            student.tg_id,
+            trainer_name,
+            session.title,
+            session.planned_date,
+        )
+
+    return {"status": "sent"}
+
+
 @router.post("/{session_id}/exercises", response_model=TrainingSessionDetailResponse, status_code=201)
 async def add_exercise_to_session(
     session_id: int,
@@ -317,6 +444,12 @@ async def add_exercise_to_session(
 ):
     session = await get_session_with_access(db, session_id, current_user)
     check_plan_edit_permission(session, current_user)
+    await ensure_exercise_accessible(
+        db,
+        data.exercise_id,
+        current_user,
+        extra_allowed_owner_id=session.owner_id,
+    )
 
     pos_result = await db.execute(
         select(SessionExercise).where(SessionExercise.session_id == session_id)
@@ -331,6 +464,16 @@ async def add_exercise_to_session(
         note=data.note,
     )
     db.add(se)
+    await db.flush()
+    if data.with_initial_set:
+        db.add(
+            SessionExerciseSet(
+                session_exercise_id=se.id,
+                position=1,
+                is_warmup=False,
+                completed=(session.status == "DONE"),
+            )
+        )
     await db.commit()
     await session_broadcaster.publish(session_id, "exercise_added", current_user.id)
 
@@ -435,6 +578,7 @@ async def update_session_set(
     current_user: User = Depends(get_current_user),
 ):
     session = await get_session_with_access(db, session_id, current_user)
+    await _get_session_exercise_or_404(db, session_id, se_id)
 
     result = await db.execute(
         select(SessionExerciseSet).where(
@@ -449,21 +593,29 @@ async def update_session_set(
     is_student = session.owner_id == current_user.id
     can_edit_plan = session.trainer_id is None or session.is_editable_by_student or not is_student
 
-    if data.planned_reps is not None and can_edit_plan:
-        set_obj.planned_reps = data.planned_reps
-    if data.planned_weight is not None and can_edit_plan:
-        set_obj.planned_weight = data.planned_weight
-    if data.planned_duration_sec is not None and can_edit_plan:
-        set_obj.planned_duration_sec = data.planned_duration_sec
-    if data.is_warmup is not None and can_edit_plan:
-        set_obj.is_warmup = data.is_warmup
+    fields = data.model_fields_set
+    if can_edit_plan:
+        if "planned_reps" in fields:
+            set_obj.planned_reps = data.planned_reps
+        if "planned_reps_max" in fields:
+            set_obj.planned_reps_max = data.planned_reps_max
+        if "planned_weight" in fields:
+            set_obj.planned_weight = data.planned_weight
+        if "planned_duration_sec" in fields:
+            set_obj.planned_duration_sec = data.planned_duration_sec
+        if "planned_rpe" in fields:
+            set_obj.planned_rpe = data.planned_rpe
+        if data.is_warmup is not None:
+            set_obj.is_warmup = data.is_warmup
 
-    if data.actual_reps is not None:
+    if "actual_reps" in fields:
         set_obj.actual_reps = data.actual_reps
-    if data.actual_weight is not None:
+    if "actual_weight" in fields:
         set_obj.actual_weight = data.actual_weight
-    if data.actual_duration_sec is not None:
+    if "actual_duration_sec" in fields:
         set_obj.actual_duration_sec = data.actual_duration_sec
+    if "actual_rpe" in fields:
+        set_obj.actual_rpe = data.actual_rpe
     if data.completed is not None:
         set_obj.completed = data.completed
 
@@ -487,6 +639,7 @@ async def add_set_to_session_exercise(
 ):
     session = await get_session_with_access(db, session_id, current_user)
     check_plan_edit_permission(session, current_user)
+    await _get_session_exercise_or_404(db, session_id, se_id)
 
     pos_result = await db.execute(
         select(SessionExerciseSet).where(SessionExerciseSet.session_exercise_id == se_id)
@@ -498,8 +651,10 @@ async def add_set_to_session_exercise(
         session_exercise_id=se_id,
         position=position,
         planned_reps=data.planned_reps,
+        planned_reps_max=data.planned_reps_max,
         planned_weight=data.planned_weight,
         planned_duration_sec=data.planned_duration_sec,
+        planned_rpe=data.planned_rpe,
         is_warmup=data.is_warmup,
         completed=False,
     )
@@ -527,6 +682,7 @@ async def complete_all_session_sets(
                 s.actual_duration_sec = (
                     s.actual_duration_sec if s.actual_duration_sec is not None else s.planned_duration_sec
                 )
+                s.actual_rpe = s.actual_rpe if s.actual_rpe is not None else s.planned_rpe
                 s.completed = True
 
     await db.commit()
@@ -551,6 +707,7 @@ async def delete_session_set(
 ):
     session = await get_session_with_access(db, session_id, current_user)
     check_plan_edit_permission(session, current_user)
+    await _get_session_exercise_or_404(db, session_id, se_id)
 
     result = await db.execute(
         select(SessionExerciseSet).where(

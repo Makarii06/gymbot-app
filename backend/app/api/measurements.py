@@ -40,10 +40,10 @@ async def upsert_measurement(
     )
     item = result.scalar_one_or_none()
 
-    data = payload.model_dump()
+    data = payload.model_dump(exclude_unset=True)
     if item:
         for field, value in data.items():
-            if field != "measurement_date":
+            if field != "measurement_date" and value is not None:
                 setattr(item, field, value)
     else:
         item = BodyMeasurement(user_id=current_user.id, **data)

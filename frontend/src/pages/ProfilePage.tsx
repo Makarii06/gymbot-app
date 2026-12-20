@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import { PopupModal } from '../components/modals/PopupModal';
+import { formatNum } from '../utils/format';
 
 const toTodayStr = () => {
   const d = new Date();
@@ -32,31 +33,37 @@ export const ProfilePage: React.FC = () => {
   const [calf, setCalf] = useState('');
   const [saving, setSaving] = useState(false);
 
+  const populateFormForDate = (targetDate: string) => {
+    const existing = measurements.find((m) => m.measurement_date === targetDate);
+    setWeightKg(formatNum(existing?.weight_kg));
+    setBodyFat(formatNum(existing?.body_fat_percent));
+    setChest(formatNum(existing?.chest_cm));
+    setWaist(formatNum(existing?.waist_cm));
+    setHips(formatNum(existing?.hips_cm));
+    setArm(formatNum(existing?.arm_cm));
+    setThigh(formatNum(existing?.thigh_cm));
+    setCalf(formatNum(existing?.calf_cm));
+  };
+
   const handleSaveMeasurement = async () => {
     if (!mDate || saving) return;
     setSaving(true);
     try {
-      await api.upsertMeasurement({
+      const payload: Record<string, string | number> = {
         measurement_date: mDate,
-        weight_kg: weightKg ? parseFloat(weightKg) : null,
-        body_fat_percent: bodyFat ? parseFloat(bodyFat) : null,
-        chest_cm: chest ? parseFloat(chest) : null,
-        waist_cm: waist ? parseFloat(waist) : null,
-        hips_cm: hips ? parseFloat(hips) : null,
-        arm_cm: arm ? parseFloat(arm) : null,
-        thigh_cm: thigh ? parseFloat(thigh) : null,
-        calf_cm: calf ? parseFloat(calf) : null,
-      });
+      };
+      if (weightKg !== '') payload.weight_kg = parseFloat(weightKg);
+      if (bodyFat !== '') payload.body_fat_percent = parseFloat(bodyFat);
+      if (chest !== '') payload.chest_cm = parseFloat(chest);
+      if (waist !== '') payload.waist_cm = parseFloat(waist);
+      if (hips !== '') payload.hips_cm = parseFloat(hips);
+      if (arm !== '') payload.arm_cm = parseFloat(arm);
+      if (thigh !== '') payload.thigh_cm = parseFloat(thigh);
+      if (calf !== '') payload.calf_cm = parseFloat(calf);
+
+      await api.upsertMeasurement(payload);
       queryClient.invalidateQueries({ queryKey: ['measurements'] });
       setIsAddOpen(false);
-      setWeightKg('');
-      setBodyFat('');
-      setChest('');
-      setWaist('');
-      setHips('');
-      setArm('');
-      setThigh('');
-      setCalf('');
     } catch (e: any) {
       alert(`Помилка: ${e.message}`);
     } finally {
@@ -126,7 +133,9 @@ export const ProfilePage: React.FC = () => {
           <h2 className="text-sm font-bold text-gray-300 uppercase tracking-wider">📏 Заміри тіла</h2>
           <button
             onClick={() => {
-              setMDate(toTodayStr());
+              const today = toTodayStr();
+              setMDate(today);
+              populateFormForDate(today);
               setIsAddOpen(true);
             }}
             className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold transition"
@@ -139,7 +148,7 @@ export const ProfilePage: React.FC = () => {
           <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl flex items-center justify-between">
             <div>
               <p className="text-xs text-gray-500">Актуальна вага</p>
-              <p className="text-2xl font-bold text-white">{latest.weight_kg} кг</p>
+              <p className="text-2xl font-bold text-white">{formatNum(latest.weight_kg)} кг</p>
             </div>
             {weightDelta !== null && (
               <span
@@ -177,14 +186,14 @@ export const ProfilePage: React.FC = () => {
                     {new Date(m.measurement_date + 'T00:00:00').toLocaleDateString('uk-UA')}
                   </p>
                   <div className="flex flex-wrap gap-x-3 gap-y-1 text-gray-400">
-                    {m.weight_kg != null && <span>Вага: <b className="text-gray-200">{m.weight_kg} кг</b></span>}
-                    {m.body_fat_percent != null && <span>Жир: <b className="text-gray-200">{m.body_fat_percent}%</b></span>}
-                    {m.chest_cm != null && <span>Груди: {m.chest_cm} см</span>}
-                    {m.waist_cm != null && <span>Талія: {m.waist_cm} см</span>}
-                    {m.hips_cm != null && <span>Стегна: {m.hips_cm} см</span>}
-                    {m.arm_cm != null && <span>Рука: {m.arm_cm} см</span>}
-                    {m.thigh_cm != null && <span>Стегно: {m.thigh_cm} см</span>}
-                    {m.calf_cm != null && <span>Ікра: {m.calf_cm} см</span>}
+                    {m.weight_kg != null && <span>Вага: <b className="text-gray-200">{formatNum(m.weight_kg)} кг</b></span>}
+                    {m.body_fat_percent != null && <span>Жир: <b className="text-gray-200">{formatNum(m.body_fat_percent)}%</b></span>}
+                    {m.chest_cm != null && <span>Груди: {formatNum(m.chest_cm)} см</span>}
+                    {m.waist_cm != null && <span>Талія: {formatNum(m.waist_cm)} см</span>}
+                    {m.hips_cm != null && <span>Стегна: {formatNum(m.hips_cm)} см</span>}
+                    {m.arm_cm != null && <span>Рука: {formatNum(m.arm_cm)} см</span>}
+                    {m.thigh_cm != null && <span>Стегно: {formatNum(m.thigh_cm)} см</span>}
+                    {m.calf_cm != null && <span>Ікра: {formatNum(m.calf_cm)} см</span>}
                   </div>
                 </div>
                 <button
@@ -207,7 +216,10 @@ export const ProfilePage: React.FC = () => {
             <input
               type="date"
               value={mDate}
-              onChange={(e) => setMDate(e.target.value)}
+              onChange={(e) => {
+                setMDate(e.target.value);
+                populateFormForDate(e.target.value);
+              }}
               className="w-full px-3 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-sm text-white"
             />
           </div>

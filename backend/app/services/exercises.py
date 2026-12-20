@@ -183,6 +183,57 @@ async def soft_or_hard_delete_exercise(
     return "deleted"
 
 
+async def ensure_exercise_accessible(
+    db: AsyncSession,
+    exercise_id: int,
+    current_user: User,
+    *,
+    extra_allowed_owner_id: Optional[int] = None,
+) -> Exercise:
+    """
+    Перевіряє, що користувач має право використовувати вправу у шаблоні чи сесії:
+    системна, власна, власника цільової сесії (extra_allowed_owner_id),
+    активного тренера або вже присутня в одній із сесій користувача.
+    """
+    res = await db.execute(
+        select(Exercise).where(Exercise.id == exercise_id, Exercise.archived_at.is_(None))
+    )
+    exercise = res.scalar_one_or_none()
+    if not exercise:
+        raise HTTPException(status_code=404, detail="Вправу не знайдено")
+
+    if exercise.is_system or exercise.owner_id == current_user.id:
+        return exercise
+    if extra_allowed_owner_id is not None and exercise.owner_id == extra_allowed_owner_id:
+        return exercise
+
+    is_from_trainer = await db.execute(
+        select(TrainerRelationship.id)
+        .where(
+            TrainerRelationship.trainer_id == exercise.owner_id,
+            TrainerRelationship.student_id == current_user.id,
+            TrainerRelationship.status == "ACTIVE",
+        )
+        .limit(1)
+    )
+    if is_from_trainer.scalar_one_or_none() is not None:
+        return exercise
+
+    in_my_session = await db.execute(
+        select(SessionExercise.id)
+        .join(TrainingSession, SessionExercise.session_id == TrainingSession.id)
+        .where(
+            TrainingSession.owner_id == current_user.id,
+            SessionExercise.exercise_id == exercise.id,
+        )
+        .limit(1)
+    )
+    if in_my_session.scalar_one_or_none() is not None:
+        return exercise
+
+    raise HTTPException(status_code=403, detail="Немає доступу до цієї вправи")
+
+
 async def save_foreign_exercise(
     db: AsyncSession,
     source_id: int,

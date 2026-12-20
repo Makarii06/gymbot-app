@@ -2,10 +2,17 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
 import { Exercise, ExerciseMedia, MuscleGroup, Tag } from '../../types';
+import { FullscreenModal } from './FullscreenModal';
 import { MediaLightboxModal } from './MediaLightboxModal';
 import { MusclePickerModal } from './MusclePickerModal';
-import { PopupModal } from './PopupModal';
 import { TagPickerModal } from './TagPickerModal';
+
+interface PendingMediaItem {
+  id: string;
+  file: File;
+  previewUrl: string;
+  mediaType: 'image' | 'video';
+}
 
 interface SaveConfirmDialogProps {
   onSave: () => void;
@@ -85,19 +92,23 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [personalNote, setPersonalNote] = useState('');
   const [tags, setTags] = useState<Tag[]>([]);
   const [muscles, setMuscles] = useState<MuscleGroup[]>([]);
   const [isSystem, setIsSystem] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
   const [media, setMedia] = useState<ExerciseMedia[]>([]);
+  const [pendingMedia, setPendingMedia] = useState<PendingMediaItem[]>([]);
+  const pendingMediaRef = useRef<PendingMediaItem[]>([]);
+  pendingMediaRef.current = pendingMedia;
+
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [confirmDeleteMedia, setConfirmDeleteMedia] = useState<Set<number>>(new Set());
   const confirmTimers = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [localExercise, setLocalExercise] = useState<Exercise | null>(null);
   const [confirmDeleteEx, setConfirmDeleteEx] = useState(false);
   const confirmDeleteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -108,21 +119,32 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
   const originalRef = useRef<{
     name: string;
     description: string;
+    personalNote: string;
     tagIds: number[];
     muscleIds: number[];
     isSystem: boolean;
   } | null>(null);
 
-  const isEdit = !!(exerciseToEdit || localExercise);
-  const activeExercise = localExercise || exerciseToEdit;
-  const isPostCreate = !!localExercise && !exerciseToEdit;
+  const isEdit = !!exerciseToEdit;
   const canMakeSystem = !!me?.is_admin;
 
+  const revokeAllPending = () => {
+    for (const item of pendingMediaRef.current) {
+      URL.revokeObjectURL(item.previewUrl);
+    }
+  };
+
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      revokeAllPending();
+      setPendingMedia([]);
+      return;
+    }
+
     if (exerciseToEdit) {
       const nm = exerciseToEdit.name || '';
       const desc = exerciseToEdit.description || '';
+      const note = exerciseToEdit.personal_note || '';
       const tgs = exerciseToEdit.tags || [];
       const sys = !!exerciseToEdit.is_system;
       const msc: MuscleGroup[] = (exerciseToEdit.muscles || [])
@@ -131,15 +153,17 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
 
       setName(nm);
       setDescription(desc);
+      setPersonalNote(note);
       setIsSystem(sys);
       setTags(tgs);
       setMedia(exerciseToEdit.media || []);
-      setLocalExercise(null);
+      setPendingMedia([]);
       setMuscles(msc);
 
       originalRef.current = {
         name: nm,
         description: desc,
+        personalNote: note,
         tagIds: tgs.map((t) => t.id).sort(),
         muscleIds: msc.map((m) => m.id).sort(),
         isSystem: sys,
@@ -147,11 +171,12 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
     } else {
       setName('');
       setDescription('');
+      setPersonalNote('');
       setTags([]);
       setMedia([]);
+      setPendingMedia([]);
       setMuscles([]);
       setIsSystem(false);
-      setLocalExercise(null);
       originalRef.current = null;
     }
     setConfirmDeleteEx(false);
@@ -160,24 +185,30 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
   }, [isOpen, exerciseToEdit]);
 
   const hasUnsavedChanges = (): boolean => {
-    if (!exerciseToEdit || !originalRef.current) return false;
-    const orig = originalRef.current;
-    if (name !== orig.name) return true;
-    if (description !== orig.description) return true;
-    if (isSystem !== orig.isSystem) return true;
-    const curTagIds = tags.map((t) => t.id).sort();
-    const curMuscleIds = muscles.map((m) => m.id).sort();
-    if (JSON.stringify(curTagIds) !== JSON.stringify(orig.tagIds)) return true;
-    if (JSON.stringify(curMuscleIds) !== JSON.stringify(orig.muscleIds)) return true;
-    return false;
+    if (isEdit && originalRef.current) {
+      const orig = originalRef.current;
+      if (name !== orig.name) return true;
+      if (description !== orig.description) return true;
+      if (personalNote !== orig.personalNote) return true;
+      if (isSystem !== orig.isSystem) return true;
+      const curTagIds = tags.map((t) => t.id).sort();
+      const curMuscleIds = muscles.map((m) => m.id).sort();
+      if (JSON.stringify(curTagIds) !== JSON.stringify(orig.tagIds)) return true;
+      if (JSON.stringify(curMuscleIds) !== JSON.stringify(orig.muscleIds)) return true;
+      return false;
+    }
+    return !!(
+      name.trim() ||
+      description.trim() ||
+      personalNote.trim() ||
+      tags.length > 0 ||
+      muscles.length > 0 ||
+      pendingMedia.length > 0
+    );
   };
 
   const handleCloseRequest = () => {
-    if (isPostCreate) {
-      handleDone();
-      return;
-    }
-    if (exerciseToEdit && hasUnsavedChanges()) {
+    if (hasUnsavedChanges()) {
       setShowSaveConfirm(true);
     } else {
       onClose();
@@ -197,19 +228,41 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
     };
 
     try {
-      if (isEdit && activeExercise?.id) {
-        const updated = await api.updateExercise(activeExercise.id, payload);
+      if (isEdit && exerciseToEdit?.id) {
+        const updated = await api.updateExercise(exerciseToEdit.id, payload);
+        if (personalNote.trim() !== (originalRef.current?.personalNote || '').trim()) {
+          await api.updateExerciseNote(exerciseToEdit.id, personalNote);
+        }
         queryClient.invalidateQueries({ queryKey: ['exercises'] });
-        onSave(updated);
+        queryClient.invalidateQueries({ queryKey: ['session'] });
+        onSave({ ...updated, personal_note: personalNote.trim() || null });
         setShowSaveConfirm(false);
         onClose();
       } else {
         const created = await api.createExercise(payload);
+        if (personalNote.trim()) {
+          await api.updateExerciseNote(created.id, personalNote);
+        }
+        const uploadedMedia: ExerciseMedia[] = [];
+        for (const item of pendingMedia) {
+          try {
+            const m = await api.uploadExerciseMedia(created.id, item.file);
+            uploadedMedia.push(m);
+          } catch (uploadErr: any) {
+            alert(`Не вдалося завантажити ${item.file.name}: ${uploadErr.message}`);
+          }
+        }
+        revokeAllPending();
+        setPendingMedia([]);
         queryClient.invalidateQueries({ queryKey: ['exercises'] });
-        setLocalExercise(created);
-        setMedia(created.media || []);
-        setTags(created.tags || []);
-        originalRef.current = null;
+        queryClient.invalidateQueries({ queryKey: ['session'] });
+        onSave({
+          ...created,
+          personal_note: personalNote.trim() || null,
+          media: [...(created.media || []), ...uploadedMedia],
+        });
+        setShowSaveConfirm(false);
+        onClose();
       }
     } catch (e: any) {
       alert(`Помилка: ${e.message}`);
@@ -218,27 +271,42 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
     }
   };
 
-  const handleDone = () => {
-    queryClient.invalidateQueries({ queryKey: ['exercises'] });
-    onSave(localExercise);
-    onClose();
-    setLocalExercise(null);
-  };
+  const handleMediaInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
 
-  const handleMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !activeExercise?.id) return;
-    setUploadingMedia(true);
-    try {
-      const newMedia = await api.uploadExerciseMedia(activeExercise.id, file);
-      setMedia((prev) => [...prev, newMedia]);
-      queryClient.invalidateQueries({ queryKey: ['exercises'] });
-    } catch (ex: any) {
-      alert(`Помилка завантаження: ${ex.message}`);
-    } finally {
-      setUploadingMedia(false);
+    if (isEdit && exerciseToEdit?.id) {
+      setUploadingMedia(true);
+      try {
+        for (const file of files) {
+          const newMedia = await api.uploadExerciseMedia(exerciseToEdit.id, file);
+          setMedia((prev) => [...prev, newMedia]);
+        }
+        queryClient.invalidateQueries({ queryKey: ['exercises'] });
+      } catch (ex: any) {
+        alert(`Помилка завантаження: ${ex.message}`);
+      } finally {
+        setUploadingMedia(false);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+      }
+    } else {
+      const additions: PendingMediaItem[] = files.map((file) => ({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        file,
+        previewUrl: URL.createObjectURL(file),
+        mediaType: file.type.startsWith('video/') ? 'video' : 'image',
+      }));
+      setPendingMedia((prev) => [...prev, ...additions]);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
+  };
+
+  const handleRemovePendingMedia = (id: string) => {
+    setPendingMedia((prev) => {
+      const target = prev.find((p) => p.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((p) => p.id !== id);
+    });
   };
 
   const handleDeleteMediaClick = (mediaId: number) => {
@@ -266,9 +334,9 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
   };
 
   const doDeleteMedia = async (mediaId: number) => {
-    if (!activeExercise?.id) return;
+    if (!exerciseToEdit?.id) return;
     try {
-      await api.deleteExerciseMedia(activeExercise.id, mediaId);
+      await api.deleteExerciseMedia(exerciseToEdit.id, mediaId);
       setMedia((prev) => prev.filter((m) => m.id !== mediaId));
       queryClient.invalidateQueries({ queryKey: ['exercises'] });
     } catch (ex: any) {
@@ -277,7 +345,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
   };
 
   const handleDeleteExercise = async () => {
-    if (!activeExercise?.id) return;
+    if (!exerciseToEdit?.id) return;
     if (!confirmDeleteEx) {
       setConfirmDeleteEx(true);
       confirmDeleteTimer.current = setTimeout(() => setConfirmDeleteEx(false), 3500);
@@ -285,7 +353,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
     }
     if (confirmDeleteTimer.current) clearTimeout(confirmDeleteTimer.current);
     try {
-      await api.deleteExercise(activeExercise.id);
+      await api.deleteExercise(exerciseToEdit.id);
       queryClient.invalidateQueries({ queryKey: ['exercises'] });
       onDelete?.();
       onClose();
@@ -294,87 +362,113 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
     }
   };
 
-  const hasId = !!activeExercise?.id;
-  const title = exerciseToEdit
-    ? '✏️ Редагування вправи'
-    : localExercise
-    ? '✨ Вправа збережена!'
-    : '✨ Нова вправа';
+  const title = isEdit ? '✏️ Редагування вправи' : '✨ Нова вправа';
 
   return (
     <>
-      <PopupModal isOpen={isOpen} onClose={handleCloseRequest} title={title} zIndex={zIndex}>
-        <div className="space-y-4">
-          {/* Медіа */}
+      <FullscreenModal
+        isOpen={isOpen}
+        onClose={handleCloseRequest}
+        title={title}
+        zIndex={zIndex}
+        footer={
+          <button
+            onClick={handleSubmit}
+            disabled={!name.trim() || isLoading}
+            className="w-full py-3.5 rounded-2xl font-bold text-sm bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 disabled:text-gray-500 transition"
+          >
+            {isLoading
+              ? '⏳ Збереження...'
+              : isEdit
+              ? '✓ Зберегти зміни'
+              : '✓ Зберегти вправу'}
+          </button>
+        }
+      >
+        <div className="p-4 space-y-4 pb-8">
+          {/* Медіа — доступно одразу і при створенні, і при редагуванні */}
           <div>
             <label className="block text-xs font-semibold text-gray-400 mb-2 uppercase tracking-wider">
               Фото / Відео
             </label>
-            {!hasId ? (
-              <div className="flex items-center gap-3 p-3 bg-slate-900 border border-dashed border-slate-700 rounded-2xl">
-                <span className="text-2xl">📷</span>
-                <p className="text-xs text-gray-500">Спочатку збережіть вправу, щоб додати фото або відео</p>
-              </div>
-            ) : (
-              <div className="flex gap-2 overflow-x-auto pb-1">
-                {media.map((m, i) => {
-                  const isConfirm = confirmDeleteMedia.has(m.id);
-                  return (
-                    <div key={m.id} className="relative flex-shrink-0 w-24 h-24 rounded-2xl overflow-hidden">
-                      {m.media_type === 'image' ? (
-                        <img
-                          src={m.url}
-                          alt=""
-                          className="w-full h-full object-cover cursor-pointer"
-                          onClick={() => setLightboxIdx(i)}
-                        />
-                      ) : (
-                        <div
-                          className="w-full h-full bg-slate-800 flex flex-col items-center justify-center text-2xl cursor-pointer"
-                          onClick={() => setLightboxIdx(i)}
-                        >
-                          🎥
-                          <span className="text-[9px] text-gray-500 mt-1">Відео</span>
-                        </div>
-                      )}
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteMediaClick(m.id);
-                        }}
-                        className={`absolute top-1 right-1 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition ${
-                          isConfirm ? 'bg-red-600 text-white scale-110' : 'bg-black/60 text-white'
-                        }`}
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {media.map((m, i) => {
+                const isConfirm = confirmDeleteMedia.has(m.id);
+                return (
+                  <div key={m.id} className="relative flex-shrink-0 w-24 h-24 rounded-2xl overflow-hidden">
+                    {m.media_type === 'image' ? (
+                      <img
+                        src={m.url}
+                        alt=""
+                        className="w-full h-full object-cover cursor-pointer"
+                        onClick={() => setLightboxIdx(i)}
+                      />
+                    ) : (
+                      <div
+                        className="w-full h-full bg-slate-800 flex flex-col items-center justify-center text-2xl cursor-pointer"
+                        onClick={() => setLightboxIdx(i)}
                       >
-                        ✕
-                      </button>
-                    </div>
-                  );
-                })}
+                        🎥
+                        <span className="text-[9px] text-gray-500 mt-1">Відео</span>
+                      </div>
+                    )}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteMediaClick(m.id);
+                      }}
+                      className={`absolute top-1 right-1 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition ${
+                        isConfirm ? 'bg-red-600 text-white scale-110' : 'bg-black/60 text-white'
+                      }`}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                );
+              })}
 
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={uploadingMedia}
-                  className="flex-shrink-0 w-24 h-24 rounded-2xl border-2 border-dashed border-slate-700 hover:border-blue-500 flex flex-col items-center justify-center gap-1 text-gray-500 hover:text-blue-400 transition"
-                >
-                  {uploadingMedia ? (
-                    <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+              {pendingMedia.map((pm) => (
+                <div key={pm.id} className="relative flex-shrink-0 w-24 h-24 rounded-2xl overflow-hidden border border-blue-500/40">
+                  {pm.mediaType === 'image' ? (
+                    <img src={pm.previewUrl} alt="" className="w-full h-full object-cover" />
                   ) : (
-                    <>
-                      <span className="text-xl">📷</span>
-                      <span className="text-[10px]">Додати</span>
-                    </>
+                    <div className="w-full h-full bg-slate-800 flex flex-col items-center justify-center text-2xl">
+                      🎥
+                      <span className="text-[9px] text-blue-300 mt-1">Готово</span>
+                    </div>
                   )}
-                </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
-                  className="hidden"
-                  onChange={handleMediaUpload}
-                />
-              </div>
-            )}
+                  <button
+                    onClick={() => handleRemovePendingMedia(pm.id)}
+                    className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 text-white flex items-center justify-center text-xs font-bold"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploadingMedia}
+                className="flex-shrink-0 w-24 h-24 rounded-2xl border-2 border-dashed border-slate-700 hover:border-blue-500 flex flex-col items-center justify-center gap-1 text-gray-500 hover:text-blue-400 transition"
+              >
+                {uploadingMedia ? (
+                  <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <>
+                    <span className="text-xl">📷</span>
+                    <span className="text-[10px]">Додати</span>
+                  </>
+                )}
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
+                className="hidden"
+                onChange={handleMediaInputChange}
+              />
+            </div>
           </div>
 
           {/* Назва */}
@@ -400,6 +494,20 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Техніка виконання, нюанси..."
+              rows={3}
+              className="w-full px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white text-sm placeholder-gray-500 focus:outline-none focus:border-blue-500 transition resize-none"
+            />
+          </div>
+
+          {/* Особиста нотатка (user_exercise_notes) */}
+          <div>
+            <label className="block text-xs font-semibold text-gray-400 mb-1.5 uppercase tracking-wider">
+              Особиста нотатка
+            </label>
+            <textarea
+              value={personalNote}
+              onChange={(e) => setPersonalNote(e.target.value)}
+              placeholder="Налаштування тренажера, хват, власні підказки..."
               rows={2}
               className="w-full px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white text-sm placeholder-gray-500 focus:outline-none focus:border-blue-500 transition resize-none"
             />
@@ -434,7 +542,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
             </div>
           </div>
 
-          {/* Групи м'язів (без коефіцієнтів) */}
+          {/* Групи м'язів */}
           <div>
             <label className="block text-xs font-semibold text-gray-400 mb-1.5 uppercase tracking-wider">
               Групи м'язів
@@ -485,33 +593,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
             </label>
           )}
 
-          {/* Головна кнопка */}
-          {isPostCreate ? (
-            <button
-              onClick={handleDone}
-              className="w-full py-3.5 rounded-2xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 transition"
-            >
-              ✓ Готово
-            </button>
-          ) : !exerciseToEdit ? (
-            <button
-              onClick={handleSubmit}
-              disabled={!name.trim() || isLoading}
-              className="w-full py-3.5 rounded-2xl font-bold text-sm bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 disabled:text-gray-500 transition"
-            >
-              {isLoading ? '⏳ Збереження...' : '✓ Зберегти вправу'}
-            </button>
-          ) : (
-            <button
-              onClick={handleSubmit}
-              disabled={!name.trim() || isLoading}
-              className="w-full py-3.5 rounded-2xl font-bold text-sm bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 disabled:text-gray-500 transition"
-            >
-              {isLoading ? '⏳ Збереження...' : '✓ Зберегти зміни'}
-            </button>
-          )}
-
-          {isEdit && !isPostCreate && (
+          {isEdit && (
             <button
               onClick={handleDeleteExercise}
               className={`w-full py-2.5 rounded-2xl font-bold text-xs transition border ${
@@ -524,7 +606,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
             </button>
           )}
         </div>
-      </PopupModal>
+      </FullscreenModal>
 
       {showSaveConfirm && (
         <SaveConfirmDialog

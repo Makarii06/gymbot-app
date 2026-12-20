@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
-import { CreateSessionModal } from '../components/sessions/CreateSessionModal';
+import { CalendarPickerModal, getDayStatusStyle } from '../components/modals/CalendarPickerModal';
 import { SessionDetailModal } from '../components/sessions/SessionDetailModal';
 import { TrainingSession } from '../types';
+import { getNextDefaultTitle } from '../utils/naming';
 
 const toDateStr = (d: Date) => {
   const y = d.getFullYear();
@@ -31,10 +32,6 @@ const getWeekDays = (base: Date, weekOffset: number): Date[] => {
 };
 
 const DAYS_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
-const MONTHS_UA = [
-  'Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень',
-  'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень',
-];
 const MONTHS_SHORT = ['Січ', 'Лют', 'Бер', 'Кві', 'Тра', 'Чер', 'Лип', 'Сер', 'Вер', 'Жов', 'Лис', 'Гру'];
 
 const statusColor = (status: string) => {
@@ -61,100 +58,6 @@ const statusLabel = (status: string) => {
   return 'Заплановано';
 };
 
-interface MonthPickerModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  selected: Date;
-  onSelect: (d: Date) => void;
-}
-
-const MonthPickerModal: React.FC<MonthPickerModalProps> = ({ isOpen, onClose, selected, onSelect }) => {
-  const [viewDate, setViewDate] = useState(() => new Date(selected.getFullYear(), selected.getMonth(), 1));
-
-  useEffect(() => {
-    if (isOpen) setViewDate(new Date(selected.getFullYear(), selected.getMonth(), 1));
-  }, [isOpen, selected]);
-
-  if (!isOpen) return null;
-
-  const year = viewDate.getFullYear();
-  const month = viewDate.getMonth();
-  const firstDow = new Date(year, month, 1).getDay();
-  const prefixDays = firstDow === 0 ? 6 : firstDow - 1;
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const today = toDateStr(new Date());
-  const selectedStr = toDateStr(selected);
-
-  const cells: (number | null)[] = [
-    ...Array(prefixDays).fill(null),
-    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
-  ];
-  while (cells.length % 7 !== 0) cells.push(null);
-
-  return (
-    <div
-      className="fixed inset-0 bg-black/70 flex items-center justify-center z-[500] p-4"
-      onClick={onClose}
-    >
-      <div
-        className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-xs shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between p-4 border-b border-slate-800">
-          <button
-            onClick={() => setViewDate(new Date(year, month - 1, 1))}
-            className="w-9 h-9 rounded-xl bg-slate-800 text-gray-400 hover:text-white transition flex items-center justify-center"
-          >
-            ‹
-          </button>
-          <span className="font-bold text-sm text-white">
-            {MONTHS_UA[month]} {year}
-          </span>
-          <button
-            onClick={() => setViewDate(new Date(year, month + 1, 1))}
-            className="w-9 h-9 rounded-xl bg-slate-800 text-gray-400 hover:text-white transition flex items-center justify-center"
-          >
-            ›
-          </button>
-        </div>
-
-        <div className="grid grid-cols-7 text-center text-[10px] text-gray-600 font-bold pt-3 px-3">
-          {DAYS_SHORT.map((d) => (
-            <div key={d}>{d}</div>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-7 gap-1 p-3">
-          {cells.map((day, i) => {
-            if (!day) return <div key={i} />;
-            const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-            const isToday = dateStr === today;
-            const isSel = dateStr === selectedStr;
-            return (
-              <button
-                key={i}
-                onClick={() => {
-                  onSelect(new Date(year, month, day));
-                  onClose();
-                }}
-                className={`h-9 rounded-xl text-sm font-semibold transition ${
-                  isSel
-                    ? 'bg-blue-600 text-white'
-                    : isToday
-                    ? 'bg-amber-900/40 text-amber-400'
-                    : 'text-gray-300 hover:bg-slate-800'
-                }`}
-              >
-                {day}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-};
-
 interface TrainingPageProps {
   studentId?: number;
 }
@@ -171,8 +74,10 @@ export const TrainingPage: React.FC<TrainingPageProps> = ({ studentId }) => {
   const [weekOffset, setWeekOffset] = useState(0);
 
   const [isMonthPickerOpen, setIsMonthPickerOpen] = useState(false);
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isCreatingSession, setIsCreatingSession] = useState(false);
   const [openSessionId, setOpenSessionId] = useState<number | null>(null);
+  const [sessionNewlyCreated, setSessionNewlyCreated] = useState(false);
+  const [sessionDefaultTitle, setSessionDefaultTitle] = useState('');
 
   const weekDays = getWeekDays(today, weekOffset);
   const weekStart = toDateStr(weekDays[0]);
@@ -214,6 +119,35 @@ export const TrainingPage: React.FC<TrainingPageProps> = ({ studentId }) => {
   const selectedSessions = sessionsMap[toDateStr(selectedDate)] || [];
   const activeSession = sessions.find((s) => s.status === 'IN_PROGRESS');
 
+  const handleCreateSessionInstant = async () => {
+    if (isCreatingSession) return;
+    setIsCreatingSession(true);
+    try {
+      const defaultTitle = getNextDefaultTitle(
+        selectedSessions.map((s) => s.title),
+        'Тренування'
+      );
+      const created = await api.createSession({
+        title: defaultTitle,
+        planned_date: toDateStr(selectedDate),
+        rest_duration_seconds: 90,
+        assign_to_student_id: studentId,
+        is_editable_by_student: !studentId,
+        start_immediately: false,
+        notify_student: false,
+      });
+      queryClient.setQueryData(['session', created.id], created);
+      invalidateSessions();
+      setSessionDefaultTitle(defaultTitle);
+      setSessionNewlyCreated(true);
+      setOpenSessionId(created.id);
+    } catch (e: any) {
+      alert(`Помилка: ${e.message}`);
+    } finally {
+      setIsCreatingSession(false);
+    }
+  };
+
   const isSameMonth = weekDays[0].getMonth() === weekDays[6].getMonth();
   const weekLabel = isSameMonth
     ? `${weekDays[0].getDate()}–${weekDays[6].getDate()} ${MONTHS_SHORT[weekDays[0].getMonth()]}`
@@ -251,35 +185,30 @@ export const TrainingPage: React.FC<TrainingPageProps> = ({ studentId }) => {
             const dateStr = toDateStr(d);
             const isSelected = dateStr === toDateStr(selectedDate);
             const isToday = dateStr === toDateStr(today);
-            const hasSessions = (sessionsMap[dateStr] || []).length > 0;
-            const hasActive = (sessionsMap[dateStr] || []).some((s) => s.status === 'IN_PROGRESS');
+            const statuses = (sessionsMap[dateStr] || []).map((s) => s.status);
+            const { cellClass, dots } = getDayStatusStyle({ isSelected, isToday, statuses });
 
             return (
               <button
                 key={i}
                 onClick={() => setSelectedDate(new Date(d))}
-                className={`flex flex-col items-center py-1.5 rounded-xl transition ${
-                  isSelected
-                    ? 'bg-blue-600'
-                    : isToday
-                    ? 'bg-slate-800 border border-blue-500/30'
-                    : 'hover:bg-slate-800'
-                }`}
+                className={`flex flex-col items-center py-1.5 rounded-xl transition ${cellClass}`}
               >
-                <span className={`text-[9px] font-bold uppercase ${isSelected ? 'text-blue-200' : 'text-gray-500'}`}>
+                <span
+                  className={`text-[9px] font-bold uppercase ${
+                    isSelected ? 'text-blue-100' : 'text-current opacity-70'
+                  }`}
+                >
                   {DAYS_SHORT[i]}
                 </span>
-                <span className={`text-sm font-bold ${isSelected ? 'text-white' : isToday ? 'text-blue-400' : 'text-gray-300'}`}>
-                  {d.getDate()}
-                </span>
+                <span className="text-sm font-bold leading-snug">{d.getDate()}</span>
                 <div className="h-1 flex gap-0.5 mt-0.5">
-                  {hasSessions && (
+                  {dots.slice(0, 3).map((dotClass, di) => (
                     <div
-                      className={`w-1 h-1 rounded-full ${
-                        hasActive ? 'bg-amber-400' : isSelected ? 'bg-white/60' : 'bg-blue-400'
-                      }`}
+                      key={di}
+                      className={`w-1 h-1 rounded-full ${isSelected ? 'bg-white/90' : dotClass}`}
                     />
-                  )}
+                  ))}
                 </div>
               </button>
             );
@@ -319,10 +248,11 @@ export const TrainingPage: React.FC<TrainingPageProps> = ({ studentId }) => {
             <div className="text-5xl mb-4 opacity-20">🏋️</div>
             <p className="text-gray-600 text-sm">Тренувань немає на цей день</p>
             <button
-              onClick={() => setIsCreateOpen(true)}
-              className="mt-4 px-5 py-2.5 bg-amber-600 hover:bg-amber-500 rounded-2xl text-sm font-bold transition"
+              onClick={handleCreateSessionInstant}
+              disabled={isCreatingSession}
+              className="mt-4 px-5 py-2.5 bg-amber-600 hover:bg-amber-500 rounded-2xl text-sm font-bold transition disabled:opacity-60"
             >
-              + Додати тренування
+              {isCreatingSession ? '⏳ Створення...' : '+ Додати тренування'}
             </button>
           </div>
         )}
@@ -330,7 +260,11 @@ export const TrainingPage: React.FC<TrainingPageProps> = ({ studentId }) => {
         {selectedSessions.map((session) => (
           <button
             key={session.id}
-            onClick={() => setOpenSessionId(session.id)}
+            onClick={() => {
+              setSessionNewlyCreated(false);
+              setSessionDefaultTitle('');
+              setOpenSessionId(session.id);
+            }}
             className={`w-full flex items-center gap-3 p-3.5 rounded-2xl border text-left transition hover:brightness-110 ${statusBg(
               session.status
             )}`}
@@ -392,32 +326,32 @@ export const TrainingPage: React.FC<TrainingPageProps> = ({ studentId }) => {
       </div>
 
       <button
-        onClick={() => setIsCreateOpen(true)}
-        className="fixed bottom-24 right-4 w-14 h-14 rounded-full bg-amber-600 hover:bg-amber-500 shadow-lg shadow-amber-900/40 flex items-center justify-center text-2xl font-light transition z-30"
+        onClick={handleCreateSessionInstant}
+        disabled={isCreatingSession}
+        className="fixed bottom-24 right-4 w-14 h-14 rounded-full bg-amber-600 hover:bg-amber-500 shadow-lg shadow-amber-900/40 flex items-center justify-center text-2xl font-light transition z-30 disabled:opacity-60"
         aria-label="Нове тренування"
       >
-        +
+        {isCreatingSession ? '…' : '+'}
       </button>
 
-      <MonthPickerModal
+      <CalendarPickerModal
         isOpen={isMonthPickerOpen}
         onClose={() => setIsMonthPickerOpen(false)}
         selected={selectedDate}
         onSelect={(d) => setSelectedDate(d)}
-      />
-
-      <CreateSessionModal
-        isOpen={isCreateOpen}
-        onClose={() => setIsCreateOpen(false)}
-        defaultDate={toDateStr(selectedDate)}
         studentId={studentId}
-        onCreated={invalidateSessions}
       />
 
       <SessionDetailModal
         isOpen={!!openSessionId}
-        onClose={() => setOpenSessionId(null)}
+        onClose={() => {
+          setOpenSessionId(null);
+          setSessionNewlyCreated(false);
+          setSessionDefaultTitle('');
+        }}
         sessionId={openSessionId}
+        isNewlyCreated={sessionNewlyCreated}
+        initialDefaultTitle={sessionDefaultTitle}
         onUpdate={invalidateSessions}
       />
     </div>

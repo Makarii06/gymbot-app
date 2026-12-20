@@ -188,6 +188,33 @@ async def get_stats_overview(
     }
 
 
+@router.get("/performed-exercises")
+async def get_performed_exercises(
+    student_id: Optional[int] = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Повертає унікальні вправи з виконаних тренувань користувача (або учня з урахуванням cutoff)."""
+    target_user_id, cutoff_date = await _resolve_target_user_and_cutoff(db, current_user, student_id)
+
+    query = (
+        select(Exercise.id, Exercise.name)
+        .join(SessionExercise, SessionExercise.exercise_id == Exercise.id)
+        .join(TrainingSession, SessionExercise.session_id == TrainingSession.id)
+        .where(
+            TrainingSession.owner_id == target_user_id,
+            TrainingSession.status == "DONE",
+        )
+        .distinct()
+        .order_by(Exercise.name.asc())
+    )
+    if cutoff_date:
+        query = query.where(TrainingSession.planned_date >= cutoff_date)
+
+    res = await db.execute(query)
+    return [{"id": row[0], "name": row[1]} for row in res.all()]
+
+
 @router.get("/exercise-progress/{exercise_id}")
 async def get_exercise_progress(
     exercise_id: int,

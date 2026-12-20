@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { getEffectiveInitData } from '../utils/devAuth';
 
 export function useSessionRealtime(sessionId: number | null, enabled: boolean = true) {
   const queryClient = useQueryClient();
@@ -12,8 +13,7 @@ export function useSessionRealtime(sessionId: number | null, enabled: boolean = 
       return;
     }
 
-    const tg = (window as any).Telegram?.WebApp;
-    const initData: string = tg?.initData || '';
+    const initData: string = getEffectiveInitData();
     if (!initData) return;
 
     let closedByEffect = false;
@@ -23,12 +23,12 @@ export function useSessionRealtime(sessionId: number | null, enabled: boolean = 
     const connect = () => {
       if (closedByEffect) return;
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const url = `${proto}//${window.location.host}/api/ws/sessions/${sessionId}?init_data=${encodeURIComponent(initData)}`;
+      const url = `${proto}//${window.location.host}/api/ws/sessions/${sessionId}`;
 
       ws = new WebSocket(url);
 
       ws.onopen = () => {
-        setIsConnected(true);
+        ws?.send(JSON.stringify({ type: 'auth', init_data: initData }));
         pingTimer = setInterval(() => {
           if (ws && ws.readyState === WebSocket.OPEN) {
             ws.send('ping');
@@ -39,7 +39,11 @@ export function useSessionRealtime(sessionId: number | null, enabled: boolean = 
       ws.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
-          if (data?.type && data.type !== 'connected') {
+          if (data?.type === 'connected') {
+            setIsConnected(true);
+            return;
+          }
+          if (data?.type) {
             queryClient.invalidateQueries({ queryKey: ['session', sessionId] });
             queryClient.invalidateQueries({ queryKey: ['sessions'] });
           }

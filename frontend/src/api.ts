@@ -17,8 +17,9 @@ import type {
   WorkoutProgram,
   WorkoutSetTemplate,
 } from './types';
+import { getEffectiveInitData } from './utils/devAuth';
 
-const getInitData = (): string => (window as any).Telegram?.WebApp?.initData || '';
+const getInitData = (): string => getEffectiveInitData();
 const BASE_URL = '/api';
 
 async function request<T = any>(endpoint: string, method = 'GET', body?: any): Promise<T> {
@@ -81,6 +82,10 @@ export const api = {
   },
   getStatsOverview: (studentId?: number) =>
     request<StatsOverview>(`/stats/overview${studentId ? `?student_id=${studentId}` : ''}`),
+  getPerformedExercises: (studentId?: number) =>
+    request<{ id: number; name: string }[]>(
+      `/stats/performed-exercises${studentId ? `?student_id=${studentId}` : ''}`
+    ),
   getExerciseProgress: (exerciseId: number, studentId?: number) =>
     request<ExerciseProgressPoint[]>(
       `/stats/exercise-progress/${exerciseId}${studentId ? `?student_id=${studentId}` : ''}`
@@ -116,8 +121,10 @@ export const api = {
   getWorkoutDay: (id: number) => request<WorkoutDay>(`/workout-days/${id}`),
   updateWorkoutDay: (id: number, data: any) => request<WorkoutDay>(`/workout-days/${id}`, 'PUT', data),
   deleteWorkoutDay: (id: number) => request<void>(`/workout-days/${id}`, 'DELETE'),
+  copyWorkoutDayFrom: (dayId: number, sourceDayId: number) =>
+    request<WorkoutDay>(`/workout-days/${dayId}/copy-from/${sourceDayId}`, 'POST'),
 
-  addExerciseToDay: (dayId: number, data: { exercise_id: number; note?: string }) =>
+  addExerciseToDay: (dayId: number, data: { exercise_id: number; note?: string; with_initial_set?: boolean }) =>
     request<WorkoutExercise>(`/workout-days/${dayId}/exercises`, 'POST', data),
   removeExerciseFromDay: (dayId: number, weId: number) =>
     request<void>(`/workout-days/${dayId}/exercises/${weId}`, 'DELETE'),
@@ -165,6 +172,10 @@ export const api = {
   resumeSession: (id: number) => request<TrainingSession>(`/sessions/${id}/resume`, 'PATCH'),
   saveSessionAsTemplate: (id: number) =>
     request<WorkoutDay>(`/sessions/${id}/save-as-template`, 'POST'),
+  copySessionFromDay: (sessionId: number, sourceDayId: number) =>
+    request<TrainingSession>(`/sessions/${sessionId}/copy-from/${sourceDayId}`, 'POST'),
+  notifyStudentSession: (sessionId: number) =>
+    request<{ status: string }>(`/sessions/${sessionId}/notify-student`, 'POST'),
   addExerciseToSession: (sessionId: number, data: any) =>
     request<TrainingSession>(`/sessions/${sessionId}/exercises`, 'POST', data),
   removeExerciseFromSession: (sessionId: number, seId: number) =>

@@ -149,6 +149,9 @@ async def get_last_sets_map(
                 "duration_sec": s.actual_duration_sec
                 if s.actual_duration_sec is not None
                 else s.planned_duration_sec,
+                "rpe": float(s.actual_rpe)
+                if s.actual_rpe is not None
+                else (float(s.planned_rpe) if s.planned_rpe is not None else None),
                 "is_warmup": s.is_warmup,
                 "date": planned_dt.isoformat(),
             }
@@ -243,8 +246,10 @@ async def save_session_as_template(
                     workout_exercise_id=we.id,
                     position=s.position,
                     target_reps=s.planned_reps,
+                    target_reps_max=s.planned_reps_max,
                     target_weight=s.planned_weight,
                     target_duration_sec=s.planned_duration_sec,
+                    target_rpe=s.planned_rpe,
                     is_warmup=s.is_warmup,
                 )
             )

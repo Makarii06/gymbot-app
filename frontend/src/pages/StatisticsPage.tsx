@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api';
 import { ExerciseProgressPoint } from '../types';
@@ -92,6 +92,10 @@ export const StatisticsPage: React.FC<{ studentId?: number }> = ({ studentId }) 
   const [groupByParent, setGroupByParent] = useState(false);
   const [selectedExerciseId, setSelectedExerciseId] = useState<number | null>(null);
 
+  useEffect(() => {
+    setSelectedExerciseId(null);
+  }, [studentId]);
+
   const { data: overview } = useQuery({
     queryKey: ['stats', 'overview', studentId ?? 'me'],
     queryFn: () => api.getStatsOverview(studentId),
@@ -103,13 +107,13 @@ export const StatisticsPage: React.FC<{ studentId?: number }> = ({ studentId }) 
     enabled: subTab === 'muscles',
   });
 
-  const { data: exercises = [] } = useQuery({
-    queryKey: ['exercises'],
-    queryFn: () => api.getExercises(),
+  const { data: performedExercises = [], isLoading: loadingExercises } = useQuery({
+    queryKey: ['stats', 'performed-exercises', studentId ?? 'me'],
+    queryFn: () => api.getPerformedExercises(studentId),
     enabled: subTab === 'progress',
   });
 
-  const effectiveExerciseId = selectedExerciseId ?? exercises[0]?.id ?? null;
+  const effectiveExerciseId = selectedExerciseId ?? performedExercises[0]?.id ?? null;
 
   const { data: progress = [], isLoading: loadingProgress } = useQuery({
     queryKey: ['stats', 'exercise-progress', effectiveExerciseId, studentId ?? 'me'],
@@ -254,50 +258,62 @@ export const StatisticsPage: React.FC<{ studentId?: number }> = ({ studentId }) 
 
       {subTab === 'progress' && (
         <div className="space-y-3">
-          <select
-            value={effectiveExerciseId ?? ''}
-            onChange={(e) => setSelectedExerciseId(Number(e.target.value))}
-            className="w-full px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-sm text-white focus:outline-none focus:border-teal-500"
-          >
-            {exercises.map((ex) => (
-              <option key={ex.id} value={ex.id}>
-                {ex.name}
-              </option>
-            ))}
-          </select>
-
-          {loadingProgress ? (
+          {loadingExercises ? (
             <div className="flex justify-center py-8">
               <div className="w-6 h-6 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
             </div>
-          ) : progress.length === 0 ? (
+          ) : performedExercises.length === 0 ? (
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center">
-              <p className="text-sm text-gray-500">Ще немає виконаних сесій з цією вправою</p>
+              <p className="text-sm text-gray-500">Ще немає виконаних тренувань із вправами</p>
             </div>
           ) : (
             <>
-              <ProgressChart points={progress} />
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl divide-y divide-slate-800">
-                {[...progress].reverse().map((p) => (
-                  <div key={p.date} className="p-3 flex items-center justify-between text-xs">
-                    <div>
-                      <p className="font-semibold text-white">
-                        {new Date(p.date + 'T00:00:00').toLocaleDateString('uk-UA')}
-                      </p>
-                      <p className="text-gray-500 truncate max-w-[160px]">{p.session_title}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-bold text-teal-400">
-                        {p.max_weight > 0 ? `${p.max_weight} кг` : `${p.best_reps} повт`}
-                      </p>
-                      <p className="text-gray-500">
-                        {p.set_count} підх.
-                        {p.total_volume > 0 ? ` · ${Math.round(p.total_volume)} кг` : ''}
-                      </p>
-                    </div>
-                  </div>
+              <select
+                value={effectiveExerciseId ?? ''}
+                onChange={(e) => setSelectedExerciseId(Number(e.target.value))}
+                className="w-full px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-sm text-white focus:outline-none focus:border-teal-500"
+              >
+                {performedExercises.map((ex) => (
+                  <option key={ex.id} value={ex.id}>
+                    {ex.name}
+                  </option>
                 ))}
-              </div>
+              </select>
+
+              {loadingProgress ? (
+                <div className="flex justify-center py-8">
+                  <div className="w-6 h-6 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+                </div>
+              ) : progress.length === 0 ? (
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center">
+                  <p className="text-sm text-gray-500">Ще немає виконаних сесій з цією вправою</p>
+                </div>
+              ) : (
+                <>
+                  <ProgressChart points={progress} />
+                  <div className="bg-slate-900 border border-slate-800 rounded-2xl divide-y divide-slate-800">
+                    {[...progress].reverse().map((p) => (
+                      <div key={p.date} className="p-3 flex items-center justify-between text-xs">
+                        <div>
+                          <p className="font-semibold text-white">
+                            {new Date(p.date + 'T00:00:00').toLocaleDateString('uk-UA')}
+                          </p>
+                          <p className="text-gray-500 truncate max-w-[160px]">{p.session_title}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-bold text-teal-400">
+                            {p.max_weight > 0 ? `${p.max_weight} кг` : `${p.best_reps} повт`}
+                          </p>
+                          <p className="text-gray-500">
+                            {p.set_count} підх.
+                            {p.total_volume > 0 ? ` · ${Math.round(p.total_volume)} кг` : ''}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
             </>
           )}
         </div>

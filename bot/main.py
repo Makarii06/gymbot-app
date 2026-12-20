@@ -1,4 +1,5 @@
 import asyncio
+import html
 import os
 
 import httpx
@@ -36,6 +37,7 @@ async def cmd_start(message: types.Message, command: CommandObject):
     last_name = message.from_user.last_name or ""
     username = message.from_user.username
     full_name = f"{first_name} {last_name}".strip() or f"User_{tg_id}"
+    safe_first_name = html.escape(first_name or "атлете")
 
     args = command.args
     url_with_params = WEBAPP_URL
@@ -54,7 +56,7 @@ async def cmd_start(message: types.Message, command: CommandObject):
     if args and args.startswith("coach_"):
         try:
             inv_res = await _call_backend(
-                "/api/internal/bot/consume-invite",
+                "/api/internal/bot/check-invite",
                 {"tg_id": tg_id, "code": args},
             )
         except Exception as exc:
@@ -66,32 +68,31 @@ async def cmd_start(message: types.Message, command: CommandObject):
             await message.answer(inv_res.get("reason") or "Запрошення недійсне.")
             return
 
-        trainer_id = inv_res["trainer_id"]
-        trainer_name = inv_res.get("trainer_name") or "Тренер"
+        safe_trainer_name = html.escape(inv_res.get("trainer_name") or "Тренер")
         kb = InlineKeyboardMarkup(
             inline_keyboard=[
                 [
                     InlineKeyboardButton(
                         text="✅ Дозволити всю історію",
-                        callback_data=f"accept_coach_all_{trainer_id}",
+                        callback_data=f"accept_all:{args}",
                     )
                 ],
                 [
                     InlineKeyboardButton(
                         text="📅 Лише нові тренування",
-                        callback_data=f"accept_coach_future_{trainer_id}",
+                        callback_data=f"accept_future:{args}",
                     )
                 ],
                 [
                     InlineKeyboardButton(
                         text="❌ Відхилити",
-                        callback_data=f"decline_coach_{trainer_id}",
+                        callback_data="decline_coach",
                     )
                 ],
             ]
         )
         await message.answer(
-            f"🏋️‍♂️ <b>{trainer_name}</b> хоче стати вашим тренером.\n\n"
+            f"🏋️‍♂️ <b>{safe_trainer_name}</b> хоче стати вашим тренером.\n\n"
             f"Оберіть рівень доступу до вашої історії тренувань:",
             reply_markup=kb,
             parse_mode="HTML",
@@ -109,38 +110,31 @@ async def cmd_start(message: types.Message, command: CommandObject):
 
     if is_new_user:
         welcome_text = (
-            f"Вітаю, {first_name or 'атлете'}! 👋\n\n"
+            f"Вітаю, {safe_first_name}! 👋\n\n"
             f"💪 Радий бачити тебе у <b>GymBot</b>! Ти тут вперше, і це чудовий початок твоєї нової фітнес-історії.\n\n"
             f"Я допоможу тобі планувати тренування, відстежувати прогрес та працювати з тренером.\n"
             f"Тисни кнопку нижче, щоб відкрити застосунок!"
         )
     else:
         welcome_text = (
-            f"Радий знову бачити тебе, {first_name or 'атлете'}! 🏋️‍♂️🔥\n\n"
+            f"Радий знову бачити тебе, {safe_first_name}! 🏋️‍♂️🔥\n\n"
             f"Тисни кнопку нижче і до справи!"
         )
 
     await message.answer(welcome_text, reply_markup=keyboard, parse_mode="HTML")
 
 
-@dp.callback_query(F.data.startswith("accept_coach_"))
+@dp.callback_query(F.data.startswith("accept_all:") | F.data.startswith("accept_future:"))
 async def accept_coach(callback: CallbackQuery):
-    parts = callback.data.split("_")
-    # accept_coach_all_<id> або accept_coach_future_<id>
-    if len(parts) < 4:
-        await callback.answer("Некоректні дані", show_alert=True)
-        return
-
-    mode = parts[2]
-    trainer_id = int(parts[3])
-    view_full_history = mode == "all"
+    prefix, code = callback.data.split(":", 1)
+    view_full_history = prefix == "accept_all"
 
     try:
         res = await _call_backend(
             "/api/internal/bot/accept-coach",
             {
                 "tg_id": callback.from_user.id,
-                "trainer_id": trainer_id,
+                "code": code,
                 "view_full_history": view_full_history,
             },
         )
@@ -149,20 +143,27 @@ async def accept_coach(callback: CallbackQuery):
         await callback.answer("Помилка сервера. Спробуйте ще раз.", show_alert=True)
         return
 
-    trainer_name = res.get("trainer_name") or "Тренер"
+    if res.get("status") != "ok":
+        await callback.message.edit_text(
+            res.get("reason") or "Запрошення недійсне або вже використане."
+        )
+        await callback.answer()
+        return
+
+    safe_trainer_name = html.escape(res.get("trainer_name") or "Тренер")
     scope_note = (
         "повний доступ до історії"
         if view_full_history
         else "доступ лише до тренувань від сьогодні"
     )
     await callback.message.edit_text(
-        f"✅ Ви прийняли запит. Тепер <b>{trainer_name}</b> ваш тренер ({scope_note})!",
+        f"✅ Ви прийняли запит. Тепер <b>{safe_trainer_name}</b> ваш тренер ({scope_note})!",
         parse_mode="HTML",
     )
     await callback.answer()
 
 
-@dp.callback_query(F.data.startswith("decline_coach_"))
+@dp.callback_query(F.data.startswith("decline_coach"))
 async def decline_coach(callback: CallbackQuery):
     await callback.message.edit_text("Ви відхилили запит від тренера.")
     await callback.answer()

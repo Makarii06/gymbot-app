@@ -67,6 +67,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             className={`flex-1 overflow-y-auto ${
               fullHeight ? 'pb-24' : 'px-5 pt-4 pb-8 space-y-4'
             }`}
+            style={{ paddingBottom: 'calc(2rem + var(--kb-inset, 0px))' }}
           >
             {children}
           </div>

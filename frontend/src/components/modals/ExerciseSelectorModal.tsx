@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api';
-import { Exercise, Tag } from '../../types';
+import { Exercise, MuscleGroup, Tag } from '../../types';
+import { matchesMuscleFilter } from '../../utils/muscles';
 import { ExerciseFormModal } from './ExerciseFormModal';
 import { ExerciseInfoModal } from './ExerciseInfoModal';
 import { FullscreenModal } from './FullscreenModal';
+import { MusclePickerModal } from './MusclePickerModal';
 import { TagPickerModal } from './TagPickerModal';
 
 interface ExerciseSelectorModalProps {
@@ -23,16 +25,23 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [search, setSearch] = useState('');
   const [filterTag, setFilterTag] = useState<Tag | null>(null);
+  const [filterMuscle, setFilterMuscle] = useState<MuscleGroup | null>(null);
   const [isAdding, setIsAdding] = useState(false);
 
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const [exerciseToEdit, setExerciseToEdit] = useState<Exercise | null>(null);
   const [infoExercise, setInfoExercise] = useState<Exercise | null>(null);
   const [isTagFilterOpen, setIsTagFilterOpen] = useState(false);
+  const [isMuscleFilterOpen, setIsMuscleFilterOpen] = useState(false);
 
   const { data: exercises = [], refetch } = useQuery({
     queryKey: ['exercises'],
     queryFn: () => api.getExercises(),
+    enabled: isOpen,
+  });
+
+  const { data: muscleGroups = [] } = useQuery({
+    queryKey: ['muscle-groups'],
+    queryFn: api.getMuscleGroups,
     enabled: isOpen,
   });
 
@@ -47,13 +56,15 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
       setSelectedIds([]);
       setSearch('');
       setFilterTag(null);
+      setFilterMuscle(null);
     }
   }, [isOpen]);
 
   const filtered = exercises.filter((ex) => {
     const matchSearch = ex.name.toLowerCase().includes(search.toLowerCase());
     const matchTag = !filterTag || (ex.tags || []).some((t) => t.id === filterTag.id);
-    return matchSearch && matchTag;
+    const matchMuscle = matchesMuscleFilter(ex, filterMuscle, muscleGroups);
+    return matchSearch && matchTag && matchMuscle;
   });
 
   const myExercises = filtered.filter((ex) => !ex.is_system && ex.owner_id === me?.id);
@@ -83,20 +94,23 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
         {list.map((ex) => {
           const isChecked = selectedIds.includes(ex.id);
           const firstImg = (ex.media || []).find((m) => m.media_type === 'image');
-          const canEdit = ex.is_system ? !!me?.is_admin : ex.owner_id === me?.id;
 
           return (
             <div
               key={ex.id}
-              className={`flex items-center p-3 rounded-2xl border transition ${
+              onClick={() => toggleSelect(ex.id)}
+              className={`flex items-center p-3 rounded-2xl border transition cursor-pointer ${
                 isChecked
                   ? 'bg-blue-500/10 border-blue-500/40'
                   : 'bg-slate-900 border-slate-800 hover:border-slate-700'
               }`}
             >
               <div
-                className="w-12 h-12 rounded-xl overflow-hidden flex-shrink-0 mr-3 bg-slate-800 flex items-center justify-center cursor-pointer"
-                onClick={() => setInfoExercise(ex)}
+                className="w-12 h-12 rounded-xl overflow-hidden flex-shrink-0 mr-3 bg-slate-800 flex items-center justify-center"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setInfoExercise(ex);
+                }}
               >
                 {firstImg ? (
                   <img src={firstImg.url} alt="" className="w-full h-full object-cover" />
@@ -105,7 +119,7 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
                 )}
               </div>
 
-              <div className="flex-1 min-w-0 cursor-pointer" onClick={() => setInfoExercise(ex)}>
+              <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
                   <p className="text-sm font-bold text-white truncate">{ex.name}</p>
                   {ex.is_system && (
@@ -132,32 +146,15 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
               </div>
 
               <div className="flex items-center gap-2 ml-2 flex-shrink-0">
-                {canEdit && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setExerciseToEdit(ex);
-                      setIsFormOpen(true);
-                    }}
-                    className="w-8 h-8 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-amber-500/20 text-gray-500 hover:text-amber-400 transition text-sm"
-                  >
-                    ✏️
-                  </button>
-                )}
-
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toggleSelect(ex.id);
-                  }}
+                <div
                   className={`w-7 h-7 rounded-lg border-2 flex items-center justify-center transition flex-shrink-0 ${
                     isChecked
                       ? 'bg-blue-500 border-blue-500 text-white'
-                      : 'border-slate-600 hover:border-blue-400'
+                      : 'border-slate-600'
                   }`}
                 >
                   {isChecked && <span className="text-xs font-bold">✓</span>}
-                </button>
+                </div>
               </div>
             </div>
           );
@@ -168,8 +165,32 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
 
   return (
     <>
-      <FullscreenModal isOpen={isOpen} onClose={onClose} title="🎯 Виберіть вправи" zIndex={zIndex}>
-        <div className="p-4 space-y-3 pb-32">
+      <FullscreenModal
+        isOpen={isOpen}
+        onClose={onClose}
+        title="🎯 Виберіть вправи"
+        zIndex={zIndex}
+        headerCenter={
+          <button
+            onClick={() => setIsFormOpen(true)}
+            className="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition"
+          >
+            + Нова
+          </button>
+        }
+        footer={
+          selectedIds.length > 0 ? (
+            <button
+              onClick={handleAdd}
+              disabled={isAdding}
+              className="w-full py-3.5 rounded-2xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-gray-500 transition"
+            >
+              {isAdding ? '⏳ Додавання...' : `✓ Додати виділені (${selectedIds.length})`}
+            </button>
+          ) : undefined
+        }
+      >
+        <div className="p-4 space-y-3 pb-10">
           <div className="flex gap-2">
             <div className="relative flex-1">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">🔍</span>
@@ -182,31 +203,55 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
               />
             </div>
             <button
+              onClick={() => setIsMuscleFilterOpen(true)}
+              className={`px-3 py-2.5 rounded-2xl border text-sm transition ${
+                filterMuscle
+                  ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400'
+                  : 'bg-slate-900 border-slate-800 text-gray-500 hover:text-gray-300'
+              }`}
+              title="Фільтр за м'язами"
+            >
+              💪
+            </button>
+            <button
               onClick={() => setIsTagFilterOpen(true)}
               className={`px-3 py-2.5 rounded-2xl border text-sm transition ${
                 filterTag
                   ? 'bg-blue-500/20 border-blue-500/50 text-blue-400'
                   : 'bg-slate-900 border-slate-800 text-gray-500 hover:text-gray-300'
               }`}
+              title="Фільтр за тегом"
             >
               🏷
             </button>
           </div>
 
-          {filterTag && (
-            <button
-              onClick={() => setFilterTag(null)}
-              className="text-xs text-gray-500 hover:text-gray-300 flex items-center gap-1"
-            >
-              ✕ Фільтр: {filterTag.name}
-            </button>
+          {(filterTag || filterMuscle) && (
+            <div className="flex flex-wrap gap-2">
+              {filterMuscle && (
+                <button
+                  onClick={() => setFilterMuscle(null)}
+                  className="text-xs px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 capitalize flex items-center gap-1"
+                >
+                  ✕ 💪 {filterMuscle.name}
+                </button>
+              )}
+              {filterTag && (
+                <button
+                  onClick={() => setFilterTag(null)}
+                  className="text-xs px-2.5 py-1 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30 flex items-center gap-1"
+                >
+                  ✕ 🏷 {filterTag.name}
+                </button>
+              )}
+            </div>
           )}
 
           {filtered.length === 0 ? (
             <div className="flex flex-col items-center py-14 text-center">
               <div className="text-5xl mb-4">💪</div>
               <p className="text-gray-400 font-semibold">
-                {search || filterTag ? 'Нічого не знайдено' : 'Вправ ще немає'}
+                {search || filterTag || filterMuscle ? 'Нічого не знайдено' : 'Вправ ще немає'}
               </p>
             </div>
           ) : (
@@ -230,34 +275,12 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
         </div>
       </FullscreenModal>
 
-      {isOpen && (
-        <button
-          onClick={() => {
-            setExerciseToEdit(null);
-            setIsFormOpen(true);
-          }}
-          className="fixed w-12 h-12 rounded-full bg-blue-600 hover:bg-blue-500 shadow-lg shadow-blue-600/30 flex items-center justify-center text-xl font-light transition"
-          style={{ bottom: selectedIds.length > 0 ? '88px' : '24px', right: '16px', zIndex: zIndex + 5 }}
-          aria-label="Нова вправа"
-        >
-          +
-        </button>
-      )}
-
-      {isOpen && selectedIds.length > 0 && (
-        <div
-          className="fixed bottom-0 left-0 right-0 max-w-md mx-auto p-4 bg-slate-950/95 backdrop-blur-sm border-t border-slate-800"
-          style={{ zIndex: zIndex + 4 }}
-        >
-          <button
-            onClick={handleAdd}
-            disabled={isAdding}
-            className="w-full py-3.5 rounded-2xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-gray-500 transition"
-          >
-            {isAdding ? '⏳ Додавання...' : `✓ Додати виділені (${selectedIds.length})`}
-          </button>
-        </div>
-      )}
+      <MusclePickerModal
+        isOpen={isMuscleFilterOpen}
+        onClose={() => setIsMuscleFilterOpen(false)}
+        onPick={(group) => setFilterMuscle(group)}
+        zIndex={zIndex + 10}
+      />
 
       <TagPickerModal
         isOpen={isTagFilterOpen}
@@ -280,9 +303,12 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
       <ExerciseFormModal
         isOpen={isFormOpen}
         onClose={() => setIsFormOpen(false)}
-        exerciseToEdit={exerciseToEdit}
-        onSave={() => {
+        exerciseToEdit={null}
+        onSave={(created) => {
           refetch();
+          if (created) {
+            setSelectedIds((prev) => (prev.includes(created.id) ? prev : [...prev, created.id]));
+          }
           setIsFormOpen(false);
         }}
         zIndex={zIndex + 50}

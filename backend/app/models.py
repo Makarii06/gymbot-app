@@ -271,8 +271,10 @@ class WorkoutSetTemplate(Base):
     )
     position: Mapped[int] = mapped_column(Integer)
     target_reps: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    target_reps_max: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     target_weight: Mapped[Optional[Decimal]] = mapped_column(Numeric(6, 2), nullable=True)
     target_duration_sec: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    target_rpe: Mapped[Optional[Decimal]] = mapped_column(Numeric(3, 1), nullable=True)
     is_warmup: Mapped[bool] = mapped_column(Boolean, default=False)
 
     workout_exercise: Mapped["WorkoutExercise"] = relationship("WorkoutExercise", back_populates="sets")
@@ -344,12 +346,15 @@ class SessionExerciseSet(Base):
     position: Mapped[int] = mapped_column(Integer)
 
     planned_reps: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    planned_reps_max: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     planned_weight: Mapped[Optional[Decimal]] = mapped_column(Numeric(6, 2), nullable=True)
     planned_duration_sec: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    planned_rpe: Mapped[Optional[Decimal]] = mapped_column(Numeric(3, 1), nullable=True)
 
     actual_reps: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     actual_weight: Mapped[Optional[Decimal]] = mapped_column(Numeric(6, 2), nullable=True)
     actual_duration_sec: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    actual_rpe: Mapped[Optional[Decimal]] = mapped_column(Numeric(3, 1), nullable=True)
 
     completed: Mapped[bool] = mapped_column(Boolean, default=False)
     is_warmup: Mapped[bool] = mapped_column(Boolean, default=False)

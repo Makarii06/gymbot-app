@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     INTERNAL_API_SECRET: str = "gymbot-internal-dev-secret"
     INIT_DATA_MAX_AGE_SECONDS: int = 86400
     SYSTEM_ADMIN_TG_IDS: str = "572430509"
+    DEV_AUTH_BYPASS: bool = False
     SQL_ECHO: bool = False
 
     @computed_field

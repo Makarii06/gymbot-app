@@ -54,8 +54,10 @@ export interface WorkoutSetTemplate {
   workout_exercise_id: number;
   position: number;
   target_reps?: number | null;
+  target_reps_max?: number | null;
   target_weight?: number | string | null;
   target_duration_sec?: number | null;
+  target_rpe?: number | string | null;
   is_warmup: boolean;
 }
 
@@ -95,11 +97,14 @@ export interface SessionExerciseSet {
   session_exercise_id: number;
   position: number;
   planned_reps?: number | null;
+  planned_reps_max?: number | null;
   planned_weight?: number | string | null;
   planned_duration_sec?: number | null;
+  planned_rpe?: number | string | null;
   actual_reps?: number | null;
   actual_weight?: number | string | null;
   actual_duration_sec?: number | null;
+  actual_rpe?: number | string | null;
   completed: boolean;
   is_warmup: boolean;
 }
@@ -108,6 +113,7 @@ export interface LastSetInfo {
   reps?: number | null;
   weight?: number | null;
   duration_sec?: number | null;
+  rpe?: number | null;
   is_warmup: boolean;
   date: string;
 }

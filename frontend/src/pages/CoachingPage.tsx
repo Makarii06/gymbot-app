@@ -11,7 +11,8 @@ export const CoachingPage: React.FC = () => {
   const [selectedStudent, setSelectedStudent] = useState<TrainerRelationship | null>(null);
   const [studentView, setStudentView] = useState<'training' | 'stats'>('training');
   const [searchQuery, setSearchQuery] = useState('');
-  const [showCopied, setShowCopied] = useState(false);
+  const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
+  const [regeneratingInvite, setRegeneratingInvite] = useState(false);
 
   const { data: user, isLoading: loadingMe } = useQuery({
     queryKey: ['me'],
@@ -50,11 +51,32 @@ export const CoachingPage: React.FC = () => {
     }
   };
 
+  const showToast = (msg: string) => {
+    setCopiedMsg(msg);
+    setTimeout(() => setCopiedMsg(null), 2000);
+  };
+
   const handleCopyLink = () => {
     if (!inviteData?.url) return;
     navigator.clipboard.writeText(inviteData.url);
-    setShowCopied(true);
-    setTimeout(() => setShowCopied(false), 1800);
+    showToast('✓ Посилання скопійовано!');
+  };
+
+  const handleRegenerateInvite = async () => {
+    if (regeneratingInvite) return;
+    setRegeneratingInvite(true);
+    try {
+      const newLink = await api.getInviteLink(true);
+      queryClient.setQueryData(['invite-link'], newLink);
+      if (newLink?.url) {
+        navigator.clipboard.writeText(newLink.url).catch(() => {});
+      }
+      showToast('✓ Нове посилання скопійовано!');
+    } catch {
+      alert('Помилка генерації нового посилання.');
+    } finally {
+      setRegeneratingInvite(false);
+    }
   };
 
   const handleRemoveTrainer = async (trainerId: number) => {
@@ -237,9 +259,17 @@ export const CoachingPage: React.FC = () => {
                   >
                     + Інвайт
                   </button>
-                  {showCopied && (
+                  <button
+                    onClick={handleRegenerateInvite}
+                    disabled={regeneratingInvite}
+                    className="w-10 h-10 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl flex items-center justify-center text-sm transition shrink-0 disabled:opacity-50"
+                    title="Згенерувати нове посилання"
+                  >
+                    {regeneratingInvite ? '⏳' : '🔄'}
+                  </button>
+                  {copiedMsg && (
                     <div className="absolute -top-8 right-0 bg-slate-800 text-emerald-400 text-xs px-2.5 py-1 rounded-lg border border-slate-700 shadow-lg">
-                      ✓ Посилання скопійовано!
+                      {copiedMsg}
                     </div>
                   )}
                 </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
 import { WorkoutDay, WorkoutExercise, WorkoutProgram } from '../../types';
+import { getNextDefaultTitle } from '../../utils/naming';
 import { ExerciseSelectorModal } from './ExerciseSelectorModal';
 import { FullscreenModal } from './FullscreenModal';
 import { InlineSetsEditor } from './InlineSetsEditor';
@@ -11,6 +12,8 @@ interface ProgramDetailModalProps {
   onClose: () => void;
   program: WorkoutProgram | null;
   onUpdate?: () => void;
+  isNewlyCreated?: boolean;
+  initialDefaultTitle?: string;
   zIndex?: number;
 }
 
@@ -19,23 +22,31 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
   onClose,
   program,
   onUpdate,
+  isNewlyCreated = false,
+  initialDefaultTitle = '',
   zIndex = 120,
 }) => {
+  const [programTitle, setProgramTitle] = useState('');
+  const [programDesc, setProgramDesc] = useState('');
   const [programDays, setProgramDays] = useState<WorkoutDay[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeTabIdx, setActiveTabIdx] = useState(0);
   const tabScrollRef = useRef<HTMLDivElement>(null);
 
-  const [isAddDayOpen, setIsAddDayOpen] = useState(false);
-  const [addMode, setAddMode] = useState<'new' | 'gallery'>('new');
-  const [newDayTitle, setNewDayTitle] = useState('');
-  const [newDayDesc, setNewDayDesc] = useState('');
+  const [dayTitle, setDayTitle] = useState('');
+  const [dayDesc, setDayDesc] = useState('');
+
+  const [isGalleryPickerOpen, setIsGalleryPickerOpen] = useState(false);
   const [galleryDays, setGalleryDays] = useState<WorkoutDay[]>([]);
   const [loadingGallery, setLoadingGallery] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const [isCopying, setIsCopying] = useState(false);
+  const [isAddingDay, setIsAddingDay] = useState(false);
 
   const [confirmRemoveTabId, setConfirmRemoveTabId] = useState<number | null>(null);
   const confirmTabTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [confirmDeleteProgram, setConfirmDeleteProgram] = useState(false);
+  const deleteProgramTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [isExerciseSelectorOpen, setIsExerciseSelectorOpen] = useState(false);
   const dragSource = useRef<WorkoutExercise | null>(null);
@@ -56,14 +67,126 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
 
   useEffect(() => {
     if (isOpen && program) {
-      loadProgramDays();
+      setProgramTitle(program.title || '');
+      setProgramDesc(program.description || '');
+      setConfirmDeleteProgram(false);
       setActiveTabIdx(0);
+      loadProgramDays();
     } else {
       setProgramDays([]);
+      setConfirmDeleteProgram(false);
     }
-  }, [isOpen, program]);
+  }, [isOpen, program?.id]);
 
-  const loadGallery = async () => {
+  const activeDay = programDays[activeTabIdx];
+  const activeDayId = activeDay?.id;
+  const exercises = activeDay?.exercises || [];
+
+  useEffect(() => {
+    setDayTitle(activeDay?.title || '');
+    setDayDesc(activeDay?.description || '');
+  }, [activeDay?.id, activeDay?.title, activeDay?.description]);
+
+  const handleSaveProgramMeta = async () => {
+    if (!program) return;
+    const trimmed = programTitle.trim();
+    if (!trimmed) {
+      setProgramTitle(program.title);
+      return;
+    }
+    const nextDesc = programDesc.trim() || null;
+    if (trimmed === program.title && nextDesc === (program.description || null)) return;
+    try {
+      await api.updateProgram(program.id, { title: trimmed, description: nextDesc });
+      onUpdate?.();
+    } catch (e: any) {
+      alert(`Помилка: ${e.message}`);
+    }
+  };
+
+  const handleSaveDayMeta = async () => {
+    if (!activeDay) return;
+    const trimmed = dayTitle.trim();
+    if (!trimmed) {
+      setDayTitle(activeDay.title);
+      return;
+    }
+    const nextDesc = dayDesc.trim() || null;
+    if (trimmed === activeDay.title && nextDesc === (activeDay.description || null)) return;
+    try {
+      await api.updateWorkoutDay(activeDay.id, { title: trimmed, description: nextDesc });
+      setProgramDays((prev) =>
+        prev.map((d) =>
+          d.id === activeDay.id ? { ...d, title: trimmed, description: nextDesc } : d
+        )
+      );
+      onUpdate?.();
+    } catch (e: any) {
+      alert(`Помилка: ${e.message}`);
+    }
+  };
+
+  const handleClose = async () => {
+    if (program && isNewlyCreated) {
+      const unchangedTitle = programTitle.trim() === (initialDefaultTitle || program.title).trim();
+      const emptyDesc = !programDesc.trim();
+      if (programDays.length === 0 && unchangedTitle && emptyDesc) {
+        try {
+          await api.deleteProgram(program.id);
+          onUpdate?.();
+        } catch {
+          /* ignore */
+        }
+        onClose();
+        return;
+      }
+    }
+    await handleSaveProgramMeta();
+    await handleSaveDayMeta();
+    onClose();
+  };
+
+  const handleDeleteProgram = async () => {
+    if (!program) return;
+    if (!confirmDeleteProgram) {
+      setConfirmDeleteProgram(true);
+      deleteProgramTimer.current = setTimeout(() => setConfirmDeleteProgram(false), 3500);
+      return;
+    }
+    if (deleteProgramTimer.current) clearTimeout(deleteProgramTimer.current);
+    try {
+      await api.deleteProgram(program.id);
+      onUpdate?.();
+      onClose();
+    } catch (e: any) {
+      alert(`Помилка: ${e.message}`);
+    }
+  };
+
+  const handleAddDayInstant = async () => {
+    if (!program || isAddingDay) return;
+    setIsAddingDay(true);
+    try {
+      const defaultTitle = getNextDefaultTitle(
+        programDays.map((d) => d.title),
+        'Тренування'
+      );
+      const created = await api.addNewDayToProgram(program.id, { title: defaultTitle });
+      setProgramDays((prev) => {
+        const next = [...prev, created];
+        setActiveTabIdx(next.length - 1);
+        return next;
+      });
+      onUpdate?.();
+    } catch (e: any) {
+      alert(`Помилка: ${e.message}`);
+    } finally {
+      setIsAddingDay(false);
+    }
+  };
+
+  const openGalleryPicker = async () => {
+    setIsGalleryPickerOpen(true);
     setLoadingGallery(true);
     try {
       const data = await api.getWorkoutDays(false);
@@ -75,50 +198,18 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
     }
   };
 
-  const openAddDay = () => {
-    setAddMode('new');
-    setNewDayTitle('');
-    setNewDayDesc('');
-    setIsAddDayOpen(true);
-  };
-
-  const handleSwitchToGallery = () => {
-    setAddMode('gallery');
-    loadGallery();
-  };
-
-  const handleCreateNewDay = async () => {
-    if (!program || !newDayTitle.trim() || isSaving) return;
-    setIsSaving(true);
+  const handleCopyFromGallery = async (galleryDayId: number) => {
+    if (!activeDayId || isCopying) return;
+    setIsCopying(true);
     try {
-      await api.addNewDayToProgram(program.id, {
-        title: newDayTitle.trim(),
-        description: newDayDesc.trim() || undefined,
-      });
-      setIsAddDayOpen(false);
-      await loadProgramDays(true);
-      setActiveTabIdx(programDays.length);
+      const updated = await api.copyWorkoutDayFrom(activeDayId, galleryDayId);
+      setProgramDays((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+      setIsGalleryPickerOpen(false);
       onUpdate?.();
     } catch (e: any) {
       alert(`Помилка: ${e.message}`);
     } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleAddFromGallery = async (galleryDayId: number) => {
-    if (!program || isSaving) return;
-    setIsSaving(true);
-    try {
-      await api.addGalleryDayToProgram(program.id, galleryDayId);
-      setIsAddDayOpen(false);
-      await loadProgramDays(true);
-      setActiveTabIdx(programDays.length);
-      onUpdate?.();
-    } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
-    } finally {
-      setIsSaving(false);
+      setIsCopying(false);
     }
   };
 
@@ -134,22 +225,19 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
     setConfirmRemoveTabId(null);
     try {
       await api.removeDayFromProgram(program.id, dayId);
-      await loadProgramDays(true);
-      setActiveTabIdx(0);
+      const remaining = programDays.filter((d) => d.id !== dayId);
+      setProgramDays(remaining);
+      setActiveTabIdx((prev) => Math.max(0, Math.min(prev, remaining.length - 1)));
       onUpdate?.();
     } catch (e: any) {
       alert(`Помилка: ${e.message}`);
     }
   };
 
-  const activeDay = programDays[activeTabIdx];
-  const activeDayId = activeDay?.id;
-  const exercises = activeDay?.exercises || [];
-
   const handleAddExercises = async (exerciseIds: number[]) => {
     if (!activeDayId) return;
     for (const exId of exerciseIds) {
-      await api.addExerciseToDay(activeDayId, { exercise_id: exId });
+      await api.addExerciseToDay(activeDayId, { exercise_id: exId, with_initial_set: true });
     }
     await loadProgramDays(true);
     onUpdate?.();
@@ -206,12 +294,32 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
     <>
       <FullscreenModal
         isOpen={isOpen}
-        onClose={onClose}
-        title={program?.title || 'Програма'}
+        onClose={handleClose}
+        titleNode={
+          <input
+            type="text"
+            value={programTitle}
+            onChange={(e) => setProgramTitle(e.target.value)}
+            onBlur={handleSaveProgramMeta}
+            placeholder="Назва програми..."
+            className="w-full bg-transparent text-base font-bold text-white placeholder-gray-500 focus:outline-none border-b border-transparent focus:border-purple-500 pb-0.5 transition"
+          />
+        }
         zIndex={zIndex}
       >
-        <div className="border-b border-slate-800 bg-slate-950">
-          <div ref={tabScrollRef} className="flex overflow-x-auto scrollbar-none px-4 pt-2 pb-0 gap-1">
+        <div className="px-4 pt-3 pb-2 bg-slate-950">
+          <textarea
+            value={programDesc}
+            onChange={(e) => setProgramDesc(e.target.value)}
+            onBlur={handleSaveProgramMeta}
+            placeholder="Опис програми (необов'язково)..."
+            rows={1}
+            className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-purple-500 transition resize-none"
+          />
+        </div>
+
+        <div className="border-b border-slate-800 bg-slate-950 sticky top-0 z-10">
+          <div ref={tabScrollRef} className="flex overflow-x-auto scrollbar-none px-4 pt-1 pb-0 gap-1">
             {programDays.map((day, idx) => {
               const isActive = activeTabIdx === idx;
               const isConfirm = confirmRemoveTabId === day.id;
@@ -228,7 +336,7 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
                   }`}
                 >
                   <button onClick={() => setActiveTabIdx(idx)}>
-                    {day.title || `День ${idx + 1}`}
+                    {day.title || `Тренування ${idx + 1}`}
                   </button>
                   {isActive && (
                     <button
@@ -250,15 +358,16 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
             })}
 
             <button
-              onClick={openAddDay}
-              className="flex-shrink-0 px-3 py-2 rounded-t-xl text-xs font-bold whitespace-nowrap border-b-2 border-transparent text-emerald-400 hover:bg-slate-800 transition"
+              onClick={handleAddDayInstant}
+              disabled={isAddingDay}
+              className="flex-shrink-0 px-3 py-2 rounded-t-xl text-xs font-bold whitespace-nowrap border-b-2 border-transparent text-emerald-400 hover:bg-slate-800 transition disabled:opacity-50"
             >
-              + Тренування
+              {isAddingDay ? '…' : '+ Тренування'}
             </button>
           </div>
         </div>
 
-        <div className="p-4 space-y-3 pb-4">
+        <div className="p-4 space-y-3 pb-10">
           {loading && (
             <div className="flex justify-center py-16">
               <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
@@ -266,12 +375,13 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
           )}
 
           {!loading && programDays.length === 0 && (
-            <div className="flex flex-col items-center py-16 text-center">
-              <div className="text-5xl mb-4">📅</div>
+            <div className="flex flex-col items-center py-12 text-center">
+              <div className="text-5xl mb-3">📅</div>
               <p className="text-gray-400 font-semibold mb-1">Тренувань ще немає</p>
               <button
-                onClick={openAddDay}
-                className="mt-4 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 rounded-2xl text-sm font-bold transition"
+                onClick={handleAddDayInstant}
+                disabled={isAddingDay}
+                className="mt-3 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 rounded-2xl text-sm font-bold transition"
               >
                 + Додати тренування
               </button>
@@ -280,21 +390,43 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
 
           {!loading && activeDay && (
             <>
-              {activeDay.description && (
-                <p className="text-sm text-gray-400 bg-slate-900 p-3 rounded-2xl border border-slate-800">
-                  {activeDay.description}
-                </p>
-              )}
-
               {confirmRemoveTabId === activeDay.id && (
                 <div className="bg-red-900/20 border border-red-800 rounded-2xl p-3 text-center text-xs text-red-400">
                   ⚠️ Натисніть × ще раз щоб видалити тренування
                 </div>
               )}
 
+              {/* Редагована назва/опис дня + кнопка «З галереї» */}
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={dayTitle}
+                    onChange={(e) => setDayTitle(e.target.value)}
+                    onBlur={handleSaveDayMeta}
+                    placeholder="Назва тренування..."
+                    className="flex-1 min-w-0 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm font-semibold text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition"
+                  />
+                  <button
+                    onClick={openGalleryPicker}
+                    className="flex-shrink-0 px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-semibold text-blue-300 transition whitespace-nowrap"
+                  >
+                    📚 З галереї
+                  </button>
+                </div>
+                <textarea
+                  value={dayDesc}
+                  onChange={(e) => setDayDesc(e.target.value)}
+                  onBlur={handleSaveDayMeta}
+                  placeholder="Опис дня (необов'язково)..."
+                  rows={2}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-gray-300 placeholder-gray-600 focus:outline-none focus:border-blue-500 transition resize-none"
+                />
+              </div>
+
               {exercises.length === 0 ? (
                 <div className="border border-dashed border-slate-700 rounded-2xl p-6 text-center">
-                  <p className="text-gray-600 text-sm">Вправ немає в цьому тренуванні</p>
+                  <p className="text-gray-500 text-sm">Вправ немає — додайте нижче або скопіюйте з галереї</p>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -327,92 +459,60 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
               </button>
             </>
           )}
+
+          <button
+            onClick={handleDeleteProgram}
+            className={`w-full py-2.5 rounded-2xl font-bold text-xs transition border mt-4 ${
+              confirmDeleteProgram
+                ? 'bg-red-600 border-red-500 text-white'
+                : 'bg-transparent border-slate-800 text-gray-500 hover:border-red-900 hover:text-red-400'
+            }`}
+          >
+            {confirmDeleteProgram ? '⚠️ Підтвердити видалення програми' : '🗑 Видалити програму'}
+          </button>
         </div>
       </FullscreenModal>
 
       <PopupModal
-        isOpen={isAddDayOpen}
-        onClose={() => setIsAddDayOpen(false)}
-        title="Додати тренування"
+        isOpen={isGalleryPickerOpen}
+        onClose={() => setIsGalleryPickerOpen(false)}
+        title="📚 Копіювати з галереї"
         zIndex={zIndex + 50}
       >
-        <div className="space-y-4">
-          <div className="flex bg-slate-800 p-1 rounded-xl">
-            <button
-              onClick={() => setAddMode('new')}
-              className={`flex-1 py-2 rounded-lg text-xs font-bold transition ${
-                addMode === 'new' ? 'bg-slate-700 text-white' : 'text-gray-500'
-              }`}
-            >
-              ✨ Нове
-            </button>
-            <button
-              onClick={handleSwitchToGallery}
-              className={`flex-1 py-2 rounded-lg text-xs font-bold transition ${
-                addMode === 'gallery' ? 'bg-slate-700 text-white' : 'text-gray-500'
-              }`}
-            >
-              📚 З галереї
-            </button>
-          </div>
-
-          {addMode === 'new' && (
-            <>
-              <input
-                type="text"
-                value={newDayTitle}
-                onChange={(e) => setNewDayTitle(e.target.value)}
-                placeholder="Назва тренування..."
-                className="w-full px-4 py-3 bg-slate-800 border border-slate-700 rounded-2xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition"
-              />
-              <textarea
-                value={newDayDesc}
-                onChange={(e) => setNewDayDesc(e.target.value)}
-                placeholder="Опис (необов'язково)..."
-                rows={2}
-                className="w-full px-4 py-3 bg-slate-800 border border-slate-700 rounded-2xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition resize-none"
-              />
-              <button
-                onClick={handleCreateNewDay}
-                disabled={!newDayTitle.trim() || isSaving}
-                className="w-full py-3 rounded-2xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-gray-500 transition"
-              >
-                {isSaving ? '⏳ Створення...' : '+ Створити тренування'}
-              </button>
-            </>
-          )}
-
-          {addMode === 'gallery' && (
-            <div className="space-y-2 max-h-60 overflow-y-auto">
-              {loadingGallery && (
-                <div className="flex justify-center py-6">
-                  <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
-                </div>
-              )}
-              {!loadingGallery && galleryDays.length === 0 && (
-                <p className="text-center text-gray-500 text-sm py-4">У галереї немає тренувань</p>
-              )}
-              {!loadingGallery &&
-                galleryDays.map((day) => (
-                  <button
-                    key={day.id}
-                    onClick={() => handleAddFromGallery(day.id)}
-                    disabled={isSaving}
-                    className="w-full flex items-center p-3 bg-slate-800 hover:bg-slate-700 rounded-2xl text-left transition disabled:opacity-50"
-                  >
-                    <div className="w-9 h-9 bg-slate-700 rounded-xl flex items-center justify-center text-base mr-3">
-                      📋
-                    </div>
-                    <div>
-                      <p className="text-sm font-semibold text-white">{day.title}</p>
-                      {day.description && (
-                        <p className="text-xs text-gray-500 truncate">{day.description}</p>
-                      )}
-                    </div>
-                  </button>
-                ))}
+        <div className="space-y-2 max-h-72 overflow-y-auto">
+          <p className="text-xs text-gray-500">
+            {exercises.length === 0
+              ? 'Дані шаблону (вправи, назва та опис) будуть скопійовані у цю вкладку.'
+              : 'Вправи з обраного шаблону буде додано в кінець списку без зміни назви/опису.'}
+          </p>
+          {loadingGallery && (
+            <div className="flex justify-center py-6">
+              <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
             </div>
           )}
+          {!loadingGallery && galleryDays.length === 0 && (
+            <p className="text-center text-gray-500 text-sm py-4">У галереї немає тренувань</p>
+          )}
+          {!loadingGallery &&
+            galleryDays.map((day) => (
+              <button
+                key={day.id}
+                onClick={() => handleCopyFromGallery(day.id)}
+                disabled={isCopying}
+                className="w-full flex items-center p-3 bg-slate-900 border border-slate-800 hover:bg-slate-800 rounded-2xl text-left transition disabled:opacity-50"
+              >
+                <div className="w-9 h-9 bg-slate-800 rounded-xl flex items-center justify-center text-base mr-3">
+                  📋
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-white truncate">{day.title}</p>
+                  <p className="text-xs text-gray-500 truncate">
+                    {day.exercises?.length || 0} вправ
+                    {day.description ? ` · ${day.description}` : ''}
+                  </p>
+                </div>
+              </button>
+            ))}
         </div>
       </PopupModal>
 
