@@ -19,7 +19,9 @@ import { CalendarPickerModal } from '../modals/CalendarPickerModal';
 import { ExerciseInfoModal } from '../modals/ExerciseInfoModal';
 import { ExerciseSelectorModal } from '../modals/ExerciseSelectorModal';
 import { FullscreenModal } from '../modals/FullscreenModal';
+import { PopupModal } from '../modals/PopupModal';
 import { TemplateSelectorModal } from '../modals/TemplateSelectorModal';
+import { analyzeSetPlanVsActual, computeSessionComparison } from '../../utils/planVsActual';
 import { AddSetDragBar } from '../sets/AddSetDragBar';
 import { ColumnConfigButton } from '../sets/ColumnConfigButton';
 import { SetIndexBadge } from '../sets/SetIndexBadge';
@@ -255,7 +257,7 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
   };
 
   const handleSetWarmup = async (nextWarmup: boolean) => {
-    if (!canEditPlan) return;
+    if (!canEditPlan && !set.is_extra) return;
     setWarmupSaving(true);
     try {
       const updated = await api.updateSessionSet(sessionId, seId, set.id, {
@@ -269,8 +271,10 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
     }
   };
 
+  const canDeleteRow = canEditPlan || !!set.is_extra;
+
   const handleDeleteClick = () => {
-    if (!canEditPlan) return;
+    if (!canDeleteRow) return;
     onDelete(set.id);
   };
 
@@ -278,6 +282,7 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
   const isCompleted = set.completed;
   const showComplete = isActive || isDone;
   const inputDisabled = (isCompleted && isActive) || (isPlanned && !canEditPlan);
+  const diff = isDone ? analyzeSetPlanVsActual(set) : null;
 
   const hasRangeTarget = !isPlanned && set.planned_reps_max != null;
   const repsPlaceholder = hasRangeTarget
@@ -300,24 +305,31 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
   const rpePlaceholder = !isPlanned && set.planned_rpe != null ? formatNum(set.planned_rpe) : 'RPE';
   const rpePlaceholderClass = !isPlanned && set.planned_rpe != null ? 'placeholder-violet-300/60' : 'placeholder-gray-500';
 
+  const canToggleBadge = canEditPlan || !!set.is_extra;
+
   return (
     <div
-      className={`flex items-center gap-1.5 px-2 py-2 rounded-xl transition-all ${
-        isCompleted
+      className={`px-2 py-2 rounded-xl transition-all space-y-1 ${
+        set.is_extra
+          ? 'bg-cyan-950/25 border border-cyan-800/35'
+          : isCompleted
           ? 'bg-emerald-900/20 border border-emerald-800/30'
+          : isDone && !isCompleted
+          ? 'bg-rose-950/20 border border-rose-900/35 opacity-80'
           : isWarmup
           ? 'bg-amber-900/10 border border-amber-800/20'
           : 'bg-slate-800/60 border border-slate-700/50'
       }`}
     >
-      <SetIndexBadge
-        isWarmup={isWarmup}
-        workIndex={workIndex}
-        disabled={!canEditPlan}
-        saving={warmupSaving}
-        onSetWarmup={handleSetWarmup}
-        onDuplicate={canEditPlan ? () => onDuplicate(set) : undefined}
-      />
+      <div className="flex items-center gap-1.5">
+        <SetIndexBadge
+          isWarmup={isWarmup}
+          workIndex={workIndex}
+          disabled={!canToggleBadge}
+          saving={warmupSaving}
+          onSetWarmup={handleSetWarmup}
+          onDuplicate={canEditPlan ? () => onDuplicate(set) : undefined}
+        />
 
       {cols.reps && (
         <input
@@ -416,15 +428,91 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
         </button>
       )}
 
-      {canEditPlan && (
+      {canDeleteRow && (
         <button
           type="button"
           onClick={handleDeleteClick}
-          title="Видалити підхід"
+          title={set.is_extra ? 'Видалити додатковий підхід' : 'Видалити підхід'}
           className="w-7 h-7 flex-shrink-0 rounded-lg flex items-center justify-center text-xs text-gray-600 hover:text-red-400 hover:bg-red-900/20 transition"
         >
           ✕
         </button>
+      )}
+      {!canDeleteRow && canEditPlan && <span className="w-7 flex-shrink-0" />}
+      </div>
+
+      {/* Компактна мітка "+ дод." під час тренування */}
+      {!isDone && set.is_extra && (
+        <div className="pl-8 flex items-center gap-1.5 text-[10px]">
+          <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/25 font-semibold">
+            + дод. підхід
+          </span>
+        </div>
+      )}
+
+      {/* Рядковий розбір План vs Факт у DONE-сесіях */}
+      {isDone && diff && (diff.status === 'extra' || diff.status === 'missed' || diff.planSummary) && (
+        <div className="pl-8 flex flex-wrap items-center gap-1 text-[10px]">
+          {diff.status === 'extra' && (
+            <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/25 font-semibold">
+              + дод.
+            </span>
+          )}
+          {diff.status === 'missed' && (
+            <span className="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/25 font-semibold">
+              Пропущено
+            </span>
+          )}
+          {diff.planSummary && (
+            <span className="text-gray-500">План: {diff.planSummary}</span>
+          )}
+          {diff.repsDiff != null && diff.repsDiff !== 0 && (
+            <span
+              className={`px-1.5 py-0.5 rounded font-semibold ${
+                diff.repsDiff > 0
+                  ? 'bg-emerald-500/15 text-emerald-300'
+                  : 'bg-amber-500/15 text-amber-300'
+              }`}
+            >
+              {diff.repsDiff > 0 ? `+${diff.repsDiff}` : diff.repsDiff} повт
+            </span>
+          )}
+          {diff.weightDiff != null && diff.weightDiff !== 0 && (
+            <span
+              className={`px-1.5 py-0.5 rounded font-semibold ${
+                diff.weightDiff > 0
+                  ? 'bg-emerald-500/15 text-emerald-300'
+                  : 'bg-amber-500/15 text-amber-300'
+              }`}
+            >
+              {diff.weightDiff > 0 ? `+${formatNum(diff.weightDiff)}` : formatNum(diff.weightDiff)} кг
+            </span>
+          )}
+          {diff.durationDiff != null && diff.durationDiff !== 0 && (
+            <span
+              className={`px-1.5 py-0.5 rounded font-semibold ${
+                diff.durationDiff > 0
+                  ? 'bg-emerald-500/15 text-emerald-300'
+                  : 'bg-amber-500/15 text-amber-300'
+              }`}
+            >
+              {diff.durationDiff > 0 ? `+${diff.durationDiff}` : diff.durationDiff} с
+            </span>
+          )}
+          {diff.rpeDiff != null && diff.rpeDiff !== 0 && (
+            <span
+              className={`px-1.5 py-0.5 rounded font-semibold ${
+                diff.rpeDiff >= 1
+                  ? 'bg-rose-500/15 text-rose-300'
+                  : diff.rpeDiff <= -1
+                  ? 'bg-sky-500/15 text-sky-300'
+                  : 'bg-slate-800 text-gray-400'
+              }`}
+            >
+              ΔRPE {diff.rpeDiff > 0 ? `+${formatNum(diff.rpeDiff)}` : formatNum(diff.rpeDiff)}
+            </span>
+          )}
+        </div>
       )}
     </div>
   );
@@ -434,6 +522,7 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
 
 interface SessionExerciseBlockProps {
   canEditPlan: boolean;
+  canAddExtraSet: boolean;
   se: SessionExercise;
   sessionId: number;
   sessionStatus: string;
@@ -455,6 +544,7 @@ interface SessionExerciseBlockProps {
 
 const SessionExerciseBlock: React.FC<SessionExerciseBlockProps> = ({
   canEditPlan,
+  canAddExtraSet,
   se,
   sessionId,
   sessionStatus,
@@ -561,7 +651,9 @@ const SessionExerciseBlock: React.FC<SessionExerciseBlockProps> = ({
     }
   };
 
-  const [cols, setCols] = useState<SetColumns>(() => detectSessionColumns(se.sets, se.last_sets));
+  const [cols, setCols] = useState<SetColumns>(() =>
+    detectSessionColumns(se.sets, se.last_sets, se.exercise?.tracking_type)
+  );
 
   // Лише вмикаємо колонки, якщо в підходах з'явились відповідні дані
   useEffect(() => {
@@ -865,6 +957,25 @@ const SessionExerciseBlock: React.FC<SessionExerciseBlockProps> = ({
             adding={addingSets}
           />
         )}
+
+        {!canEditPlan && canAddExtraSet && (
+          <button
+            type="button"
+            disabled={addingSets}
+            onClick={async () => {
+              if (addingSets) return;
+              setAddingSets(true);
+              try {
+                await onAddSets(1);
+              } finally {
+                setAddingSets(false);
+              }
+            }}
+            className="w-full py-2 rounded-xl border border-dashed border-cyan-700/60 bg-cyan-950/20 hover:bg-cyan-950/40 text-xs font-semibold text-cyan-300 transition disabled:opacity-50"
+          >
+            {addingSets ? 'Додавання...' : '+ Додатковий підхід'}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -877,6 +988,7 @@ interface SessionDetailModalProps {
   onClose: () => void;
   sessionId: number | null;
   onUpdate: () => void;
+  onSwitchSession?: (nextSessionId: number) => void;
   isNewlyCreated?: boolean;
   initialDefaultTitle?: string;
   zIndex?: number;
@@ -887,6 +999,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
   onClose,
   sessionId,
   onUpdate,
+  onSwitchSession,
   isNewlyCreated = false,
   initialDefaultTitle = '',
   zIndex = 150,
@@ -911,6 +1024,13 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
 
   const { isConnected } = useSessionRealtime(sessionId, shouldConnectRealtime);
 
+  const { data: liveSessions = [] } = useQuery({
+    queryKey: ['coaching', 'live-sessions'],
+    queryFn: api.getLiveSessions,
+    enabled: isOpen && !!user?.is_trainer && isViewingAsTrainerPreview,
+    refetchInterval: isOpen && !!user?.is_trainer && isViewingAsTrainerPreview ? 15000 : false,
+  });
+
   const [timer, setTimer] = useState('00:00:00');
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -923,6 +1043,20 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
   const [isTemplateSelectorOpen, setIsTemplateSelectorOpen] = useState(false);
   const [notifyingStudent, setNotifyingStudent] = useState(false);
   const [studentNotified, setStudentNotified] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+
+  // Фідбек учня при завершенні сесії
+  const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
+  const [feedbackRating, setFeedbackRating] = useState<number | null>(null);
+  const [feedbackComment, setFeedbackComment] = useState('');
+  const [finishingWithFeedback, setFinishingWithFeedback] = useState(false);
+
+  // Дублювання / копіювання сесії на іншу дату
+  const [isDuplicateOpen, setIsDuplicateOpen] = useState(false);
+  const [dupDate, setDupDate] = useState<Date>(() => new Date());
+  const [dupMode, setDupMode] = useState<'plan' | 'actual'>('plan');
+  const [isDupDatePickerOpen, setIsDupDatePickerOpen] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
 
   const [confirmFinish, setConfirmFinish] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -980,11 +1114,8 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
 
   const isOwner = !!(session && user && session.owner_id === user.id);
   const isViewingAsTrainer = !!(session && user && session.owner_id !== user.id);
-  const canEditPlan = session
-    ? isOwner
-      ? session.trainer_id == null || session.is_editable_by_student !== false
-      : true
-    : true;
+  const canEditPlan = session ? (isOwner ? session.trainer_id == null : true) : true;
+  const canAddExtraSet = !canEditPlan && (isActive || isDone);
 
   const canStart = isPlanned && (session?.planned_date || '') <= todayStr;
   const canResume = isDone;
@@ -992,6 +1123,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
   const exercises = session?.exercises || [];
   const completedSets = exercises.flatMap((se) => se.sets).filter((s) => s.completed).length;
   const totalSets = exercises.flatMap((se) => se.sets).length;
+  const comparison = session && isDone ? computeSessionComparison(session) : null;
 
   const statusLabel = isActive ? `⏱ ${timer}` : isDone ? '✓ Виконано' : '📅 Заплановано';
 
@@ -1095,19 +1227,6 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
     onClose();
   };
 
-  const handleToggleLock = async () => {
-    if (!session) return;
-    try {
-      const updated = await api.updateSession(session.id, {
-        is_editable_by_student: !session.is_editable_by_student,
-      });
-      patchLocalSession((prev) => ({ ...prev, is_editable_by_student: updated.is_editable_by_student }));
-      onUpdate();
-    } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
-    }
-  };
-
   const handleStart = async () => {
     if (!session) return;
     try {
@@ -1138,6 +1257,12 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
 
   const handleFinish = async () => {
     if (!session) return;
+    if (isOwner) {
+      setFeedbackRating(session.student_feedback_rating ?? null);
+      setFeedbackComment(session.student_feedback_comment ?? '');
+      setIsFeedbackModalOpen(true);
+      return;
+    }
     if (!confirmFinish) {
       setConfirmFinish(true);
       finishTimerRef.current = setTimeout(() => setConfirmFinish(false), 4000);
@@ -1148,10 +1273,86 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
       await api.finishSession(session.id);
       haptic.success();
       queryClient.invalidateQueries({ queryKey: ['stats'] });
+      queryClient.invalidateQueries({ queryKey: ['coaching'] });
       onUpdate();
       onClose();
     } catch (e: any) {
       alert(`Помилка: ${e.message}`);
+    }
+  };
+
+  const handleConfirmFinishWithFeedback = async () => {
+    if (!session || finishingWithFeedback) return;
+    setFinishingWithFeedback(true);
+    try {
+      await api.finishSession(session.id, {
+        feedback_rating: feedbackRating,
+        feedback_comment: feedbackComment.trim() || null,
+      });
+      haptic.success();
+      setIsFeedbackModalOpen(false);
+      queryClient.invalidateQueries({ queryKey: ['stats'] });
+      queryClient.invalidateQueries({ queryKey: ['coaching'] });
+      onUpdate();
+      onClose();
+    } catch (e: any) {
+      alert(`Помилка: ${e.message}`);
+    } finally {
+      setFinishingWithFeedback(false);
+    }
+  };
+
+  const handleMarkReviewed = async () => {
+    if (!session || reviewing) return;
+    setReviewing(true);
+    try {
+      const updated = await api.reviewSession(session.id);
+      patchLocalSession((prev) => ({ ...prev, ...updated }));
+      queryClient.invalidateQueries({ queryKey: ['coaching'] });
+      haptic.success();
+      onUpdate();
+    } catch (e: any) {
+      alert(`Помилка: ${e.message}`);
+    } finally {
+      setReviewing(false);
+    }
+  };
+
+  const openDuplicateModal = () => {
+    const tomorrow = new Date();
+    tomorrow.setHours(0, 0, 0, 0);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    setDupDate(tomorrow);
+    setDupMode(isDone ? 'actual' : 'plan');
+    setIsDuplicateOpen(true);
+  };
+
+  const handleDuplicateConfirm = async () => {
+    if (!session || duplicating) return;
+    setDuplicating(true);
+    try {
+      const iso = `${dupDate.getFullYear()}-${String(dupDate.getMonth() + 1).padStart(2, '0')}-${String(
+        dupDate.getDate()
+      ).padStart(2, '0')}`;
+      const created = await api.duplicateSession(session.id, {
+        planned_date: iso,
+        source_mode: dupMode,
+        notify_student: false,
+      });
+      queryClient.setQueryData(['session', created.id], created);
+      queryClient.invalidateQueries({ queryKey: ['sessions'] });
+      setIsDuplicateOpen(false);
+      haptic.success();
+      onUpdate();
+      if (onSwitchSession) {
+        onSwitchSession(created.id);
+      } else {
+        onClose();
+      }
+    } catch (e: any) {
+      alert(`Помилка: ${e.message}`);
+    } finally {
+      setDuplicating(false);
     }
   };
 
@@ -1228,7 +1429,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
   };
 
   const handleSetDeleted = async (seId: number, setId: number) => {
-    if (!session || !canEditPlan) return;
+    if (!session) return;
     try {
       await api.deleteSessionSet(session.id, seId, setId);
       patchLocalSession((prev) => ({
@@ -1247,7 +1448,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
     count: number,
     source?: { reps?: number; repsMax?: number; weight?: number; dur?: number; rpe?: number; isWarmup?: boolean }
   ) => {
-    if (!session || !canEditPlan || count <= 0) return;
+    if (!session || (!canEditPlan && !canAddExtraSet) || count <= 0) return;
     const lastSet = se.sets[se.sets.length - 1];
     const reps = source?.reps ?? lastSet?.planned_reps ?? undefined;
     const repsMax = source?.repsMax ?? lastSet?.planned_reps_max ?? undefined;
@@ -1269,16 +1470,28 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
     try {
       const created: SessionExerciseSet[] = [];
       for (let i = 0; i < count; i++) {
-        let newSet = await api.addSetToSessionExercise(session.id, se.id, {
-          planned_reps: reps,
-          planned_reps_max: repsMax,
-          planned_weight: weight,
-          planned_duration_sec: dur,
-          planned_rpe: rpe,
-          is_warmup: isWarmup,
-        });
+        let newSet = canEditPlan
+          ? await api.addSetToSessionExercise(session.id, se.id, {
+              planned_reps: reps,
+              planned_reps_max: repsMax,
+              planned_weight: weight,
+              planned_duration_sec: dur,
+              planned_rpe: rpe,
+              is_warmup: isWarmup,
+            })
+          : await api.addSetToSessionExercise(session.id, se.id, {
+              actual_reps: lastSet?.actual_reps ?? lastSet?.planned_reps ?? undefined,
+              actual_weight:
+                lastSet?.actual_weight != null
+                  ? parseFloat(String(lastSet.actual_weight))
+                  : lastSet?.planned_weight != null
+                  ? parseFloat(String(lastSet.planned_weight))
+                  : undefined,
+              is_warmup: false,
+              completed: isDone,
+            });
 
-        if (isDone) {
+        if (canEditPlan && isDone) {
           newSet = await api.updateSessionSet(session.id, se.id, newSet.id, {
             actual_reps: newSet.planned_reps,
             actual_weight: newSet.planned_weight,
@@ -1389,29 +1602,41 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
 
         {!loading && session && (
           <div className="p-4 space-y-3">
-            {/* Статус блокування для учня / перемикач для тренера */}
-            {isViewingAsTrainer && (
-              <button
-                onClick={handleToggleLock}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl border text-xs font-semibold transition ${
-                  session.is_editable_by_student
-                    ? 'bg-slate-900 border-slate-800 text-gray-300'
-                    : 'bg-amber-900/20 border-amber-800/40 text-amber-300'
-                }`}
-              >
-                <span>
-                  {session.is_editable_by_student
-                    ? '🔓 Учень може редагувати план'
-                    : '🔒 Редагування плану учнем заблоковано'}
-                </span>
-                <span className="text-blue-400">Змінити</span>
-              </button>
+            {/* Стрічка швидкого перемикання між активними учнями (LIVE) */}
+            {isViewingAsTrainer && onSwitchSession && liveSessions.length >= 2 && (
+              <div className="flex gap-1.5 overflow-x-auto scrollbar-none pb-1">
+                {liveSessions.map((ls) => {
+                  const isCurrent = ls.session_id === session.id;
+                  return (
+                    <button
+                      key={ls.session_id}
+                      type="button"
+                      onClick={() => !isCurrent && onSwitchSession(ls.session_id)}
+                      className={`flex-shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${
+                        isCurrent
+                          ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
+                          : 'bg-slate-900 border-slate-800 text-gray-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          isCurrent ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400'
+                        }`}
+                      />
+                      <span className="max-w-[90px] truncate">{ls.student_name.split(' ')[0]}</span>
+                      <span className="text-[10px] text-gray-400 font-mono">
+                        {ls.completed_sets}/{ls.total_sets}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             )}
 
             {!canEditPlan && (
               <div className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-gray-400 flex items-center gap-2">
-                <span>🔒</span>
-                <span>План закріплено тренером. Ви можете записувати фактичні результати й завершувати підходи.</span>
+                <span>📋</span>
+                <span>План веде тренер. Записуйте фактичні результати; за потреби можна додати додатковий підхід.</span>
               </div>
             )}
 
@@ -1544,21 +1769,95 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
               </button>
             )}
 
-            {isDone && session.started_at && (
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex items-center gap-4">
-                <span className="text-2xl">⏱</span>
-                <div>
-                  <p className="text-xs text-gray-400">Тривалість</p>
-                  <p className="text-sm font-bold text-white">
-                    {formatDuration(session.started_at, session.finished_at)}
-                  </p>
+            {isDone && comparison && (
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-xl">📊</span>
+                    <div>
+                      <p className="text-xs font-bold text-white">План vs Факт</p>
+                      <p className="text-[11px] text-gray-400">
+                        {session.started_at
+                          ? `Тривалість: ${formatDuration(session.started_at, session.finished_at)}`
+                          : 'Завершене тренування'}
+                      </p>
+                    </div>
+                  </div>
+                  {isViewingAsTrainer && !session.reviewed_at && (
+                    <button
+                      type="button"
+                      onClick={handleMarkReviewed}
+                      disabled={reviewing}
+                      className="px-2.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-[11px] font-bold transition disabled:opacity-50"
+                    >
+                      {reviewing ? '…' : '✓ Перевірено'}
+                    </button>
+                  )}
+                  {isViewingAsTrainer && session.reviewed_at && (
+                    <span className="text-[10px] px-2 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                      Перевірено ✓
+                    </span>
+                  )}
                 </div>
-                <div>
-                  <p className="text-xs text-gray-400">Підходів</p>
-                  <p className="text-sm font-bold text-emerald-400">
-                    {completedSets} / {totalSets}
-                  </p>
+
+                <div className="grid grid-cols-3 gap-1.5 text-center">
+                  <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2">
+                    <p className="text-sm font-bold text-emerald-400">
+                      {comparison.completedPlannedCount}/{comparison.plannedCount}
+                    </p>
+                    <p className="text-[9px] text-gray-500 uppercase">
+                      {comparison.plannedCount > 0 ? `${comparison.completionPct}% виконано` : 'Підходів'}
+                    </p>
+                  </div>
+                  <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2">
+                    <p
+                      className={`text-sm font-bold ${
+                        comparison.avgRpeDelta == null
+                          ? 'text-gray-400'
+                          : comparison.avgRpeDelta >= 0.8
+                          ? 'text-rose-300'
+                          : comparison.avgRpeDelta <= -0.8
+                          ? 'text-sky-300'
+                          : 'text-white'
+                      }`}
+                    >
+                      {comparison.avgRpeDelta == null
+                        ? '—'
+                        : `${comparison.avgRpeDelta > 0 ? '+' : ''}${formatNum(comparison.avgRpeDelta)}`}
+                    </p>
+                    <p className="text-[9px] text-gray-500 uppercase">Сер. Δ RPE</p>
+                  </div>
+                  <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2">
+                    <p className="text-sm font-bold text-cyan-300">
+                      {comparison.extraCount > 0
+                        ? `+${comparison.extraCount}`
+                        : comparison.missedCount > 0
+                        ? `-${comparison.missedCount}`
+                        : '0'}
+                    </p>
+                    <p className="text-[9px] text-gray-500 uppercase">
+                      {comparison.extraCount > 0 ? 'Дод. підх.' : 'Пропущено'}
+                    </p>
+                  </div>
                 </div>
+
+                {(session.student_feedback_rating != null || session.student_feedback_comment) && (
+                  <div className="pt-2 border-t border-slate-800/80 space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-gray-500 font-semibold">Відгук учня</span>
+                      {session.student_feedback_rating != null && (
+                        <span className="font-bold text-amber-300">
+                          Самопочуття: {session.student_feedback_rating}/5
+                        </span>
+                      )}
+                    </div>
+                    {session.student_feedback_comment && (
+                      <p className="text-xs text-gray-300 leading-relaxed whitespace-pre-wrap">
+                        {session.student_feedback_comment}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
@@ -1573,6 +1872,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
               <SessionExerciseBlock
                 key={se.id}
                 canEditPlan={canEditPlan}
+                canAddExtraSet={canAddExtraSet}
                 se={se}
                 sessionId={session.id}
                 sessionStatus={session.status}
@@ -1669,6 +1969,13 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
               )}
 
               <button
+                onClick={openDuplicateModal}
+                className="w-full py-2.5 rounded-2xl font-bold text-xs border bg-slate-900 border-slate-800 text-teal-300 hover:border-teal-700 transition"
+              >
+                {isDone ? '📑 Запланувати на основі цієї' : '📑 Копіювати на іншу дату'}
+              </button>
+
+              <button
                 onClick={handleSaveAsTemplate}
                 disabled={savingTemplate}
                 className={`w-full py-2.5 rounded-2xl font-bold text-xs border transition ${
@@ -1708,6 +2015,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
         onClose={() => setIsDatePickerOpen(false)}
         selected={dateInput ? new Date(dateInput + 'T00:00:00') : new Date()}
         studentId={isViewingAsTrainer ? session?.owner_id : undefined}
+        maxDate={isDone ? new Date() : undefined}
         onSelect={(d) => {
           const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
             d.getDate()
@@ -1718,10 +2026,133 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
         zIndex={zIndex + 65}
       />
 
+      <CalendarPickerModal
+        isOpen={isDupDatePickerOpen}
+        onClose={() => setIsDupDatePickerOpen(false)}
+        selected={dupDate}
+        studentId={isViewingAsTrainer ? session?.owner_id : undefined}
+        onSelect={(d) => setDupDate(d)}
+        zIndex={zIndex + 85}
+      />
+
+      <PopupModal
+        isOpen={isDuplicateOpen}
+        onClose={() => setIsDuplicateOpen(false)}
+        title={isDone ? '📑 Запланувати на основі цієї' : '📑 Копіювати на дату'}
+        zIndex={zIndex + 75}
+      >
+        <div className="space-y-3">
+          <div>
+            <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+              Дата
+            </p>
+            <button
+              type="button"
+              onClick={() => setIsDupDatePickerOpen(true)}
+              className="w-full flex items-center justify-between px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-sm text-white hover:border-teal-500/50 transition"
+            >
+              <span>
+                {dupDate.toLocaleDateString('uk-UA', {
+                  weekday: 'short',
+                  day: 'numeric',
+                  month: 'long',
+                })}
+              </span>
+              <span className="text-gray-400">📅</span>
+            </button>
+          </div>
+
+          <div>
+            <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+              Що скопіювати в план
+            </p>
+            <div className="flex bg-slate-900 border border-slate-800 p-1 rounded-xl gap-1">
+              <button
+                type="button"
+                onClick={() => setDupMode('plan')}
+                className={`flex-1 py-2 rounded-lg text-xs font-bold transition ${
+                  dupMode === 'plan' ? 'bg-teal-600 text-white' : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                За планом
+              </button>
+              <button
+                type="button"
+                onClick={() => setDupMode('actual')}
+                className={`flex-1 py-2 rounded-lg text-xs font-bold transition ${
+                  dupMode === 'actual' ? 'bg-teal-600 text-white' : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                За фактом
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleDuplicateConfirm}
+            disabled={duplicating}
+            className="w-full py-3 rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-sm transition disabled:opacity-50"
+          >
+            {duplicating ? '⏳ Копіювання...' : '✓ Створити копію'}
+          </button>
+        </div>
+      </PopupModal>
+
+      <PopupModal
+        isOpen={isFeedbackModalOpen}
+        onClose={() => setIsFeedbackModalOpen(false)}
+        title="✓ Завершити тренування"
+        zIndex={zIndex + 80}
+      >
+        <div className="space-y-3">
+          <p className="text-xs text-gray-400">
+            За бажанням оцініть самопочуття та залиште короткий коментар (видно тренеру).
+          </p>
+          <div>
+            <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+              Самопочуття (1–5)
+            </p>
+            <div className="grid grid-cols-5 gap-1.5">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setFeedbackRating((prev) => (prev === n ? null : n))}
+                  className={`py-2.5 rounded-xl border text-sm font-bold transition ${
+                    feedbackRating === n
+                      ? 'bg-amber-500/25 border-amber-500 text-amber-200'
+                      : 'bg-slate-900 border-slate-800 text-gray-400 hover:text-white'
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </div>
+          <textarea
+            value={feedbackComment}
+            onChange={(e) => setFeedbackComment(e.target.value)}
+            placeholder="Напр.: трохи тягнуло плече, останній підхід дався важко..."
+            rows={3}
+            className="w-full px-3 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-sm text-white placeholder-gray-600 focus:outline-none focus:border-emerald-500 resize-none"
+          />
+          <button
+            type="button"
+            onClick={handleConfirmFinishWithFeedback}
+            disabled={finishingWithFeedback}
+            className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition disabled:opacity-50"
+          >
+            {finishingWithFeedback ? '⏳ Завершення...' : '✓ Завершити тренування'}
+          </button>
+        </div>
+      </PopupModal>
+
       <TemplateSelectorModal
         isOpen={isTemplateSelectorOpen}
         onClose={() => setIsTemplateSelectorOpen(false)}
         onSelect={handleCopyFromTemplate}
+        studentId={isViewingAsTrainer ? session?.owner_id : undefined}
         zIndex={zIndex + 55}
       />
 
@@ -1737,6 +2168,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
         onClose={() => setInfoExercise(null)}
         exercise={infoExercise}
         myUserId={user?.id}
+        studentId={isViewingAsTrainer ? session?.owner_id : undefined}
         zIndex={zIndex + 60}
       />
 

@@ -73,6 +73,7 @@ interface CalendarPickerModalProps {
   selected: Date;
   onSelect: (d: Date) => void;
   studentId?: number;
+  maxDate?: Date;
   zIndex?: number;
 }
 
@@ -82,6 +83,7 @@ export const CalendarPickerModal: React.FC<CalendarPickerModalProps> = ({
   selected,
   onSelect,
   studentId,
+  maxDate,
   zIndex = 500,
 }) => {
   const [viewDate, setViewDate] = useState(
@@ -128,6 +130,7 @@ export const CalendarPickerModal: React.FC<CalendarPickerModalProps> = ({
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const todayStr = toDateStr(new Date());
   const selectedStr = toDateStr(selected);
+  const maxDateStr = maxDate ? toDateStr(maxDate) : null;
 
   const cells: (number | null)[] = [
     ...Array(prefixDays).fill(null),
@@ -137,8 +140,10 @@ export const CalendarPickerModal: React.FC<CalendarPickerModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 pointer-events-auto"
       style={{ zIndex }}
+      data-modal-layer=""
+      data-modal-z={zIndex}
       onClick={onClose}
     >
       <div
@@ -180,6 +185,7 @@ export const CalendarPickerModal: React.FC<CalendarPickerModalProps> = ({
             )}`;
             const isToday = dateStr === todayStr;
             const isSelected = dateStr === selectedStr;
+            const isDisabled = maxDateStr !== null && dateStr > maxDateStr;
             const statuses = statusesByDate[dateStr] || [];
             const { cellClass, dots } = getDayStatusStyle({ isSelected, isToday, statuses });
 
@@ -187,11 +193,15 @@ export const CalendarPickerModal: React.FC<CalendarPickerModalProps> = ({
               <button
                 key={i}
                 type="button"
+                disabled={isDisabled}
                 onClick={() => {
+                  if (isDisabled) return;
                   onSelect(new Date(year, month, day));
                   onClose();
                 }}
-                className={`h-10 rounded-xl text-sm font-semibold transition flex flex-col items-center justify-center gap-0.5 ${cellClass}`}
+                className={`h-10 rounded-xl text-sm font-semibold transition flex flex-col items-center justify-center gap-0.5 ${
+                  isDisabled ? 'opacity-25 cursor-not-allowed text-gray-500 border border-transparent' : cellClass
+                }`}
               >
                 <span className="leading-none">{day}</span>
                 {dots.length > 0 && (

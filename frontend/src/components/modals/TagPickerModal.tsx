@@ -95,10 +95,11 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
       onClose={onClose}
       title="🏷 Вибір тегів"
       zIndex={zIndex}
+      expandable
     >
-      <div className="space-y-3">
+      <div className="flex flex-col flex-1 min-h-0 space-y-3">
         {/* Пошук */}
-        <div className="relative">
+        <div className="relative flex-shrink-0">
           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">🔍</span>
           <input
             type="text"
@@ -110,7 +111,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
         </div>
 
         {/* Список тегів */}
-        <div className="max-h-52 overflow-y-auto space-y-1 pr-1">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-1 pr-1">
           {isLoading && (
             <div className="flex justify-center py-4">
               <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
@@ -154,7 +155,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
         </div>
 
         {/* Створити новий тег */}
-        <div className="border-t border-slate-700 pt-3">
+        <div className="border-t border-slate-700 pt-3 flex-shrink-0">
           <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-2">
             Новий тег
           </p>
@@ -185,7 +186,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
         {/* Підтвердження */}
         <button
           onClick={handleConfirm}
-          className="w-full py-3 rounded-2xl font-bold text-sm bg-blue-600 hover:bg-blue-500 transition"
+          className="flex-shrink-0 w-full py-3 rounded-2xl font-bold text-sm bg-blue-600 hover:bg-blue-500 transition"
         >
           ✓ Застосувати {selected.size > 0 ? `(${selected.size})` : ''}
         </button>

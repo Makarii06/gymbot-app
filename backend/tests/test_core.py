@@ -237,11 +237,11 @@ async def test_program_cascade_deletes_days_no_orphans(db_session: AsyncSession)
 
     prog = await create_program(WorkoutProgramCreate(title="PPL"), db=db_session, current_user=user)
     day_in_prog = await add_new_day_to_program(
-        prog.id, ProgramDayCreate(title="Push"), db=db_session, current_user=user
+        prog["id"], ProgramDayCreate(title="Push"), db=db_session, current_user=user
     )
-    assert day_in_prog["program_id"] == prog.id
+    assert day_in_prog["program_id"] == prog["id"]
 
-    await delete_program(prog.id, db=db_session, current_user=user)
+    await delete_program(prog["id"], db=db_session, current_user=user)
 
     days_res = await db_session.execute(select(WorkoutDay).where(WorkoutDay.owner_id == user.id))
     remaining = days_res.scalars().all()
@@ -342,6 +342,7 @@ async def test_session_permissions_and_history_cutoff(db_session: AsyncSession):
     finished = await finish_session(
         assigned["id"],
         background_tasks=BackgroundTasks(),
+        data=None,
         db=db_session,
         current_user=student,
     )
@@ -356,12 +357,13 @@ async def test_stats_parent_grouping_and_exercise_progress(db_session: AsyncSess
     mg_res = await db_session.execute(select(MuscleGroup))
     mg_by_name = {g.name: g for g in mg_res.scalars().all()}
 
-    # Вправа зачіпає 2 підгрупи одного кореня "груди" -> у group_by_parent=True має рахуватись 1 раз на підхід!
+    # Вправа зачіпає 2 підгрупи одного кореня "chest" -> у group_by_parent=True має рахуватись 1 раз на підхід!
     ex = Exercise(owner_id=user.id, name="Incline + Flat", is_system=False)
     db_session.add(ex)
     await db_session.flush()
-    db_session.add(ExerciseMuscle(exercise_id=ex.id, muscle_group_id=mg_by_name["верх грудей"].id))
-    db_session.add(ExerciseMuscle(exercise_id=ex.id, muscle_group_id=mg_by_name["середина грудей"].id))
+    mg_by_slug = {g.slug: g for g in mg_by_name.values()}
+    db_session.add(ExerciseMuscle(exercise_id=ex.id, muscle_group_id=mg_by_slug["upper_chest"].id, role="primary", activation_weight=Decimal("1.00")))
+    db_session.add(ExerciseMuscle(exercise_id=ex.id, muscle_group_id=mg_by_slug["mid_lower_chest"].id, role="secondary", activation_weight=Decimal("0.50")))
 
     # Минуле тренування (20 днів тому) -> не повинно потрапляти у 7-денну статистику!
     old_sess = TrainingSession(
@@ -394,8 +396,8 @@ async def test_stats_parent_grouping_and_exercise_progress(db_session: AsyncSess
     stats_7d = await get_muscle_load(days=7, group_by_parent=True, db=db_session, current_user=user)
     assert stats_7d["session_count"] == 1
     assert len(stats_7d["muscle_loads"]) == 1
-    assert stats_7d["muscle_loads"][0]["muscle_name"] == "груди"
-    assert stats_7d["muscle_loads"][0]["set_count"] == 1
+    assert stats_7d["muscle_loads"][0]["slug"] == "chest"
+    assert stats_7d["muscle_loads"][0]["set_count"] == 1.0
 
     progress = await get_exercise_progress(ex.id, db=db_session, current_user=user)
     assert len(progress) == 2
@@ -429,3 +431,88 @@ async def test_body_measurements_upsert_and_delete(db_session: AsyncSession):
     await delete_measurement(m1.id, db=db_session, current_user=user)
     items_after = await list_measurements(db=db_session, current_user=user)
     assert len(items_after) == 0
+
+
+@pytest.mark.asyncio
+async def test_muscle_hierarchy_seed_44_nodes_31_leaves(db_session: AsyncSession):
+    added = await seed_muscle_groups(db_session)
+    assert len(added) == 44
+
+    # Ідемпотентність
+    added_again = await seed_muscle_groups(db_session)
+    assert added_again == []
+
+    all_groups = (await db_session.execute(select(MuscleGroup))).scalars().all()
+    assert len(all_groups) == 44
+
+    parent_ids = {g.parent_group_id for g in all_groups if g.parent_group_id is not None}
+    leaves = [g for g in all_groups if g.id not in parent_ids]
+    roots = [g for g in all_groups if g.parent_group_id is None]
+
+    assert len(roots) == 7
+    assert {g.slug for g in roots} == {"chest", "back", "shoulders", "arms", "core", "glutes", "legs"}
+    assert len(leaves) == 31
+
+    expected_leaves = {
+        "upper_chest", "mid_lower_chest",
+        "latissimus_dorsi", "upper_trapezius", "mid_lower_trapezius", "rhomboids", "erector_spinae",
+        "front_deltoid", "side_deltoid", "rear_deltoid", "rotator_cuff",
+        "biceps_brachii", "brachialis", "triceps_long_head", "triceps_lateral_medial",
+        "brachioradialis", "wrist_flexors", "wrist_extensors",
+        "rectus_abdominis", "obliques", "transverse_abdominis", "serratus_anterior",
+        "gluteus_maximus", "gluteus_medius_minimus",
+        "quadriceps", "hamstrings", "adductors", "hip_flexors",
+        "gastrocnemius", "soleus", "tibialis_anterior",
+    }
+    assert {g.slug for g in leaves} == expected_leaves
+    for g in all_groups:
+        assert g.body_region in ("upper", "lower", "core")
+        assert g.view_side in ("front", "back", "both")
+
+
+@pytest.mark.asyncio
+async def test_save_foreign_exercise_copies_v12_fields(db_session: AsyncSession, tmp_storage: LocalStorageService):
+    await seed_muscle_groups(db_session)
+    mg_by_slug = {g.slug: g for g in (await db_session.execute(select(MuscleGroup))).scalars().all()}
+
+    trainer = await _create_user(db_session, 8001, "Тренер", is_trainer=True)
+    student = await _create_user(db_session, 8002, "Учень")
+    db_session.add(TrainerRelationship(trainer_id=trainer.id, student_id=student.id, status="ACTIVE"))
+    await db_session.commit()
+
+    src_ex = Exercise(
+        owner_id=trainer.id,
+        name="Plank Hold",
+        description="Core isometric",
+        details="Keep glutes squeezed and ribs down",
+        tracking_type="duration",
+        is_system=False,
+    )
+    db_session.add(src_ex)
+    await db_session.flush()
+    db_session.add(
+        ExerciseMuscle(
+            exercise_id=src_ex.id,
+            muscle_group_id=mg_by_slug["rectus_abdominis"].id,
+            role="primary",
+            activation_weight=Decimal("0.90"),
+        )
+    )
+    db_session.add(
+        ExerciseMuscle(
+            exercise_id=src_ex.id,
+            muscle_group_id=mg_by_slug["transverse_abdominis"].id,
+            role="stabilizer",
+            activation_weight=Decimal("0.35"),
+        )
+    )
+    await db_session.commit()
+
+    copied = await save_exercise_to_gallery(src_ex.id, current_user=student, db=db_session, storage=tmp_storage)
+    assert copied["details"] == "Keep glutes squeezed and ribs down"
+    assert copied["tracking_type"] == "duration"
+    muscles_by_id = {m.muscle_group_id: m for m in copied["muscles"]}
+    assert muscles_by_id[mg_by_slug["rectus_abdominis"].id].role == "primary"
+    assert muscles_by_id[mg_by_slug["rectus_abdominis"].id].activation_weight == Decimal("0.90")
+    assert muscles_by_id[mg_by_slug["transverse_abdominis"].id].role == "stabilizer"
+    assert muscles_by_id[mg_by_slug["transverse_abdominis"].id].activation_weight == Decimal("0.35")

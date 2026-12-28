@@ -33,6 +33,7 @@ export const GalleryPage: React.FC = () => {
   const [activeProgram, setActiveProgram] = useState<WorkoutProgram | null>(null);
   const [programNewlyCreated, setProgramNewlyCreated] = useState(false);
   const [programDefaultTitle, setProgramDefaultTitle] = useState('');
+  const [programFilter, setProgramFilter] = useState<'all' | 'mine' | 'students'>('all');
 
   const [isCreating, setIsCreating] = useState(false);
 
@@ -100,9 +101,13 @@ export const GalleryPage: React.FC = () => {
     d.title.toLowerCase().includes(search.toLowerCase())
   );
 
-  const filteredPrograms = programs.filter((p) =>
-    p.title.toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredPrograms = programs.filter((p) => {
+    const matchSearch = p.title.toLowerCase().includes(search.toLowerCase());
+    if (!matchSearch) return false;
+    if (programFilter === 'mine') return p.assigned_student_id == null;
+    if (programFilter === 'students') return p.assigned_student_id != null;
+    return true;
+  });
 
   const handleFab = async () => {
     if (isCreating) return;
@@ -376,6 +381,29 @@ export const GalleryPage: React.FC = () => {
 
         {!loading && subTab === 'programs' && (
           <>
+            {me?.is_trainer && programs.length > 0 && (
+              <div className="flex bg-slate-900 border border-slate-800 p-1 rounded-2xl gap-1 mb-1">
+                {(
+                  [
+                    { key: 'all', label: 'Усі' },
+                    { key: 'mine', label: 'Мої / шаблони' },
+                    { key: 'students', label: 'Учнів' },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.key}
+                    onClick={() => setProgramFilter(item.key)}
+                    className={`flex-1 py-1.5 rounded-xl text-[11px] font-semibold transition ${
+                      programFilter === item.key
+                        ? 'bg-purple-600/25 text-purple-200 border border-purple-500/35'
+                        : 'text-gray-400 border border-transparent hover:text-white'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            )}
             {filteredPrograms.length === 0 && (
               <div className="flex flex-col items-center py-16 text-center">
                 <div className="text-5xl mb-4">📅</div>
@@ -398,7 +426,14 @@ export const GalleryPage: React.FC = () => {
                   📅
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-purple-400 truncate">{prog.title}</p>
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-sm font-bold text-purple-400 truncate">{prog.title}</p>
+                    {prog.assigned_student_name && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/25 flex-shrink-0">
+                        👤 {prog.assigned_student_name}
+                      </span>
+                    )}
+                  </div>
                   {prog.description && (
                     <p className="text-xs text-gray-500 truncate mt-0.5">{prog.description}</p>
                   )}

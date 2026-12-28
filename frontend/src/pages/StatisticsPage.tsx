@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api';
-import { ExerciseProgressPoint } from '../types';
+import type { ExerciseProgressPoint, MuscleLoadMode, MuscleLoadNode } from '../types';
+import { formatNum } from '../utils/format';
+import { RadialRingsChart } from '../components/stats/RadialRingsChart';
 
 const PERIODS = [
   { label: '7 днів', value: 7 },
@@ -9,23 +11,7 @@ const PERIODS = [
   { label: '30 днів', value: 30 },
 ];
 
-const MUSCLE_COLORS: Record<string, string> = {
-  груди: 'bg-rose-500',
-  спина: 'bg-blue-500',
-  плечі: 'bg-violet-500',
-  руки: 'bg-amber-500',
-  біцепс: 'bg-amber-500',
-  трицепс: 'bg-orange-500',
-  передпліччя: 'bg-yellow-500',
-  ноги: 'bg-emerald-500',
-  квадрицепс: 'bg-emerald-500',
-  ікри: 'bg-teal-500',
-  сідниці: 'bg-pink-500',
-  'біцепс стегна': 'bg-cyan-500',
-  прес: 'bg-indigo-500',
-};
-
-const getMuscleColor = (name: string) => MUSCLE_COLORS[name.toLowerCase()] || 'bg-teal-500';
+const formatVal = (v: number) => formatNum(Math.round(v * 10) / 10) || '0';
 
 const ProgressChart: React.FC<{ points: ExerciseProgressPoint[] }> = ({ points }) => {
   if (points.length === 0) return null;
@@ -86,10 +72,198 @@ const ProgressChart: React.FC<{ points: ExerciseProgressPoint[] }> = ({ points }
   );
 };
 
+interface MuscleDetailPanelProps {
+  group: MuscleLoadNode;
+  maxL1Load: number;
+  mode: MuscleLoadMode;
+}
+
+const MuscleDetailPanel: React.FC<MuscleDetailPanelProps> = ({ group, maxL1Load, mode }) => {
+  const [expandedL2, setExpandedL2] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    setExpandedL2(new Set());
+  }, [group.slug]);
+
+  const toggleL2 = (slug: string) => {
+    setExpandedL2((prev) => {
+      const next = new Set(prev);
+      if (next.has(slug)) next.delete(slug);
+      else next.add(slug);
+      return next;
+    });
+  };
+
+  const totalForBar = Math.max(group.total, 0.0001);
+  const pPct = (group.primary / totalForBar) * 100;
+  const sPct = (group.secondary / totalForBar) * 100;
+  const stPct = (group.stabilizer / totalForBar) * 100;
+  const barRef = Math.max(group.total, maxL1Load, 1);
+
+  return (
+    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+      {/* Заголовок L1 */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-base font-bold text-white">{group.name}</h3>
+          <p className="text-[11px] text-gray-500">
+            {mode === 'weighted' ? 'Ефективний обсяг (MAX на підхід)' : 'Тільки прямі підходи (Primary)'}
+          </p>
+        </div>
+        <span className="text-lg font-extrabold text-teal-400">{formatVal(group.total)}</span>
+      </div>
+
+      {/* KPI L1 */}
+      <div className="grid grid-cols-4 gap-1.5">
+        <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2 text-center">
+          <p className="text-sm font-bold text-white">{formatVal(group.total)}</p>
+          <p className="text-[9px] text-gray-500 uppercase tracking-wide">Всього</p>
+        </div>
+        <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2 text-center">
+          <p className="text-sm font-bold text-teal-400">{formatVal(group.primary)}</p>
+          <p className="text-[9px] text-gray-500 uppercase tracking-wide">Primary</p>
+        </div>
+        <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2 text-center">
+          <p className="text-sm font-bold text-teal-300/75">{formatVal(group.secondary)}</p>
+          <p className="text-[9px] text-gray-500 uppercase tracking-wide">Secondary</p>
+        </div>
+        <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2 text-center">
+          <p className="text-sm font-bold text-slate-300">{formatVal(group.stabilizer)}</p>
+          <p className="text-[9px] text-gray-500 uppercase tracking-wide">Stabilizer</p>
+        </div>
+      </div>
+
+      {/* Stacked progress bar */}
+      <div className="space-y-1.5">
+        <div className="h-2.5 bg-slate-800 rounded-full overflow-hidden flex">
+          {group.total > 0 && (
+            <>
+              {group.primary > 0 && (
+                <div
+                  className="h-full bg-teal-400 transition-all duration-500"
+                  style={{ width: `${pPct}%` }}
+                />
+              )}
+              {group.secondary > 0 && (
+                <div
+                  className="h-full bg-teal-600/80 transition-all duration-500"
+                  style={{ width: `${sPct}%` }}
+                />
+              )}
+              {group.stabilizer > 0 && (
+                <div
+                  className="h-full bg-slate-500 transition-all duration-500"
+                  style={{ width: `${stPct}%` }}
+                />
+              )}
+            </>
+          )}
+        </div>
+        <div className="flex items-center gap-3 text-[10px] text-gray-500">
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-teal-400" /> Primary
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-teal-600/80" /> Secondary
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-slate-500" /> Stabilizer
+          </span>
+        </div>
+      </div>
+
+      {/* Список L2 з акордеоном для L3 */}
+      <div className="space-y-2 pt-1 border-t border-slate-800">
+        {group.children.map((l2) => {
+          const hasL3 = l2.children && l2.children.length > 0;
+          const isOpen = expandedL2.has(l2.slug);
+          const rowPct = l2.total > 0 ? Math.min(100, (l2.total / barRef) * 100) : 0;
+
+          if (!hasL3) {
+            return (
+              <div key={l2.slug} className="space-y-1 py-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-gray-200 font-medium">{l2.name}</span>
+                  <span className={`font-bold ${l2.total > 0 ? 'text-teal-400' : 'text-gray-600'}`}>
+                    {formatVal(l2.total)}
+                  </span>
+                </div>
+                <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-teal-500/90 rounded-full transition-all duration-500"
+                    style={{ width: `${rowPct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div key={l2.slug} className="rounded-xl border border-slate-800/80 bg-slate-950/40 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => toggleL2(l2.slug)}
+                className="w-full px-3 py-2.5 text-left space-y-1.5 hover:bg-slate-800/40 transition"
+              >
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-white font-semibold flex items-center gap-1.5">
+                    <span
+                      className={`text-gray-500 text-[10px] transition-transform inline-block ${
+                        isOpen ? 'rotate-90' : ''
+                      }`}
+                    >
+                      ▸
+                    </span>
+                    {l2.name}
+                  </span>
+                  <span className={`font-bold ${l2.total > 0 ? 'text-teal-400' : 'text-gray-600'}`}>
+                    {formatVal(l2.total)}
+                  </span>
+                </div>
+                <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-teal-500/90 rounded-full transition-all duration-500"
+                    style={{ width: `${rowPct}%` }}
+                  />
+                </div>
+              </button>
+
+              {isOpen && (
+                <div className="px-3 pb-2.5 pt-1 pl-6 space-y-2 border-t border-slate-800/60">
+                  {l2.children.map((l3) => {
+                    const l3Pct = l3.total > 0 ? Math.min(100, (l3.total / barRef) * 100) : 0;
+                    return (
+                      <div key={l3.slug} className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-gray-300">{l3.name}</span>
+                          <span className={`font-semibold ${l3.total > 0 ? 'text-teal-300' : 'text-gray-600'}`}>
+                            {formatVal(l3.total)}
+                          </span>
+                        </div>
+                        <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-teal-400/75 rounded-full transition-all duration-500"
+                            style={{ width: `${l3Pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
 export const StatisticsPage: React.FC<{ studentId?: number }> = ({ studentId }) => {
   const [subTab, setSubTab] = useState<'muscles' | 'progress'>('muscles');
   const [days, setDays] = useState(7);
-  const [groupByParent, setGroupByParent] = useState(false);
+  const [mode, setMode] = useState<MuscleLoadMode>('weighted');
+  const [selectedL1Slug, setSelectedL1Slug] = useState<string>('');
   const [selectedExerciseId, setSelectedExerciseId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -102,8 +276,8 @@ export const StatisticsPage: React.FC<{ studentId?: number }> = ({ studentId }) 
   });
 
   const { data: muscleData, isLoading: loadingMuscles } = useQuery({
-    queryKey: ['stats', 'muscle-load', days, studentId ?? 'me', groupByParent],
-    queryFn: () => api.getMuscleLoad(days, studentId, groupByParent),
+    queryKey: ['stats', 'muscle-load', days, studentId ?? 'me', mode],
+    queryFn: () => api.getMuscleLoad(days, studentId, mode),
     enabled: subTab === 'muscles',
   });
 
@@ -121,10 +295,17 @@ export const StatisticsPage: React.FC<{ studentId?: number }> = ({ studentId }) 
     enabled: subTab === 'progress' && !!effectiveExerciseId,
   });
 
-  const maxLoad = useMemo(() => {
-    if (!muscleData?.muscle_loads?.length) return 1;
-    return Math.max(...muscleData.muscle_loads.map((m) => m.set_count), 1);
-  }, [muscleData]);
+  const l1Groups = muscleData?.groups || [];
+
+  const activeL1Group = useMemo(() => {
+    if (l1Groups.length === 0) return null;
+    if (selectedL1Slug) {
+      const found = l1Groups.find((g) => g.slug === selectedL1Slug);
+      if (found) return found;
+    }
+    const sorted = [...l1Groups].sort((a, b) => b.total - a.total);
+    return sorted[0]?.total > 0 ? sorted[0] : l1Groups[0];
+  }, [l1Groups, selectedL1Slug]);
 
   return (
     <div className="p-4 text-white space-y-4 pb-24">
@@ -185,74 +366,72 @@ export const StatisticsPage: React.FC<{ studentId?: number }> = ({ studentId }) 
             ))}
           </div>
 
-          <div className="flex items-center justify-between px-1">
-            {muscleData ? (
-              <p className="text-xs text-gray-500">
-                За {days} днів: <span className="text-white font-bold">{muscleData.session_count}</span> тр.
-              </p>
-            ) : (
-              <span />
-            )}
+          {/* Перемикач режиму розрахунку */}
+          <div className="flex bg-slate-900 border border-slate-800 p-1 rounded-2xl gap-1">
             <button
-              onClick={() => setGroupByParent((v) => !v)}
-              className={`text-xs px-3 py-1 rounded-xl border transition ${
-                groupByParent
-                  ? 'bg-teal-500/15 border-teal-500/40 text-teal-300 font-semibold'
-                  : 'bg-slate-900 border-slate-800 text-gray-400'
+              onClick={() => setMode('weighted')}
+              className={`flex-1 py-1.5 rounded-xl text-[11px] font-semibold transition ${
+                mode === 'weighted'
+                  ? 'bg-teal-500/20 text-teal-300 border border-teal-500/30'
+                  : 'text-gray-400 border border-transparent hover:text-white'
               }`}
             >
-              {groupByParent ? '✓ По основних групах' : 'По основних групах'}
+              Із коефіцієнтами
+            </button>
+            <button
+              onClick={() => setMode('primary_only')}
+              className={`flex-1 py-1.5 rounded-xl text-[11px] font-semibold transition ${
+                mode === 'primary_only'
+                  ? 'bg-teal-500/20 text-teal-300 border border-teal-500/30'
+                  : 'text-gray-400 border border-transparent hover:text-white'
+              }`}
+            >
+              Тільки Primary
             </button>
           </div>
 
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">
-              Робочих підходів на м'язи
-            </p>
+          {muscleData && (
+            <div className="flex items-center justify-between px-1 text-xs text-gray-500">
+              <span>
+                За {days} днів:{' '}
+                <span className="text-white font-bold">{muscleData.session_count}</span> тр.
+              </span>
+              <span>
+                Робочих підходів:{' '}
+                <span className="text-white font-bold">{muscleData.total_working_sets}</span>
+              </span>
+            </div>
+          )}
 
-            {loadingMuscles && (
-              <div className="flex justify-center py-8">
-                <div className="w-6 h-6 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
-              </div>
-            )}
+          {loadingMuscles ? (
+            <div className="flex justify-center py-12">
+              <div className="w-6 h-6 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : l1Groups.length > 0 && activeL1Group ? (
+            <>
+              <RadialRingsChart
+                groups={l1Groups}
+                leafLoads={muscleData?.leaf_loads || {}}
+                maxL1Load={muscleData?.max_l1_load || 0}
+                selectedSlug={activeL1Group.slug}
+                onSelectGroup={setSelectedL1Slug}
+              />
 
-            {!loadingMuscles && !muscleData?.muscle_loads?.length && (
-              <div className="text-center py-8 space-y-2">
-                <p className="text-4xl">🏋️</p>
-                <p className="text-sm text-gray-500">Немає даних за цей період</p>
-                <p className="text-xs text-gray-600">
-                  Виконайте тренування та прив'яжіть групи м'язів до вправ
-                </p>
-              </div>
-            )}
-
-            {!loadingMuscles && muscleData && muscleData.muscle_loads.length > 0 && (
-              <div className="space-y-3.5">
-                {muscleData.muscle_loads.map((item) => {
-                  const pct = maxLoad > 0 ? (item.set_count / maxLoad) * 100 : 0;
-                  const color = getMuscleColor(item.muscle_name);
-                  return (
-                    <div key={item.muscle_group_id}>
-                      <div className="flex justify-between items-center mb-1">
-                        <span className="text-sm font-semibold text-white capitalize">
-                          {item.muscle_name}
-                        </span>
-                        <span className="text-xs font-bold text-gray-300">
-                          {item.set_count} підх.
-                        </span>
-                      </div>
-                      <div className="h-2.5 bg-slate-800 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full ${color} rounded-full transition-all duration-700`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+              <MuscleDetailPanel
+                group={activeL1Group}
+                maxL1Load={muscleData?.max_l1_load || 0}
+                mode={mode}
+              />
+            </>
+          ) : (
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center space-y-2">
+              <p className="text-4xl">🏋️</p>
+              <p className="text-sm text-gray-500">Немає даних за цей період</p>
+              <p className="text-xs text-gray-600">
+                Виконайте тренування та прив'яжіть групи м'язів до вправ
+              </p>
+            </div>
+          )}
         </>
       )}
 

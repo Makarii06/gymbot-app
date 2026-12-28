@@ -32,13 +32,14 @@ from app.services.exercises import (
     save_foreign_exercise,
     seed_muscle_groups as seed_muscle_groups_service,
     soft_or_hard_delete_exercise,
+    validate_and_normalize_exercise_muscles,
 )
 from app.services.realtime import cache_service
 from app.services.storage import StorageService, get_storage
 
 router = APIRouter(prefix="/api/exercises", tags=["Exercises"])
 
-CACHE_KEY_MUSCLE_GROUPS = "muscle_groups:all"
+CACHE_KEY_MUSCLE_GROUPS = "muscle_groups:all:v2"
 
 
 def _can_manage_exercise(exercise: Exercise, user: User) -> bool:
@@ -63,7 +64,17 @@ async def get_muscle_groups(
 
     result = await db.execute(select(MuscleGroup).order_by(MuscleGroup.id))
     groups = result.scalars().all()
-    payload = [{"id": g.id, "name": g.name, "parent_group_id": g.parent_group_id} for g in groups]
+    payload = [
+        {
+            "id": g.id,
+            "slug": g.slug,
+            "name": g.name,
+            "parent_group_id": g.parent_group_id,
+            "body_region": g.body_region,
+            "view_side": g.view_side,
+        }
+        for g in groups
+    ]
     await cache_service.set_json(CACHE_KEY_MUSCLE_GROUPS, payload, ttl_seconds=3600)
     return payload
 
@@ -98,7 +109,20 @@ async def get_exercises(
         .order_by(Exercise.is_system.desc(), Exercise.name.asc())
     )
     if muscle_group_id:
-        query = query.join(ExerciseMuscle).where(ExerciseMuscle.muscle_group_id == muscle_group_id)
+        all_groups_res = await db.execute(select(MuscleGroup.id, MuscleGroup.parent_group_id))
+        children_by_parent: dict[int, list[int]] = {}
+        for gid, pid in all_groups_res.all():
+            if pid is not None:
+                children_by_parent.setdefault(pid, []).append(gid)
+        matching_ids: set[int] = set()
+        stack = [muscle_group_id]
+        while stack:
+            cur = stack.pop()
+            if cur in matching_ids:
+                continue
+            matching_ids.add(cur)
+            stack.extend(children_by_parent.get(cur, []))
+        query = query.join(ExerciseMuscle).where(ExerciseMuscle.muscle_group_id.in_(matching_ids))
 
     result = await db.execute(query)
     exercises = result.scalars().unique().all()
@@ -119,17 +143,30 @@ async def create_exercise(
     if payload.is_system and not is_system:
         raise HTTPException(status_code=403, detail="Тільки адміністратор може створювати системні вправи")
 
+    normalized_muscles = await validate_and_normalize_exercise_muscles(
+        db, payload.muscles, payload.muscle_group_ids
+    )
+
     new_exercise = Exercise(
         owner_id=None if is_system else current_user.id,
         name=payload.name,
         description=payload.description,
+        details=payload.details,
+        tracking_type=payload.tracking_type,
         is_system=is_system,
     )
     db.add(new_exercise)
     await db.flush()
 
-    for mg_id in dict.fromkeys(payload.muscle_group_ids):
-        db.add(ExerciseMuscle(exercise_id=new_exercise.id, muscle_group_id=mg_id))
+    for mg_id, role, weight in normalized_muscles:
+        db.add(
+            ExerciseMuscle(
+                exercise_id=new_exercise.id,
+                muscle_group_id=mg_id,
+                role=role,
+                activation_weight=weight,
+            )
+        )
 
     await apply_tags_to_exercise(
         db,
@@ -164,6 +201,10 @@ async def update_exercise(
         exercise.name = update_data["name"]
     if "description" in update_data:
         exercise.description = update_data["description"]
+    if "details" in update_data:
+        exercise.details = update_data["details"]
+    if "tracking_type" in update_data and update_data["tracking_type"] is not None:
+        exercise.tracking_type = update_data["tracking_type"]
     if "is_system" in update_data and update_data["is_system"] is not None:
         if current_user.tg_id in settings.admin_tg_ids:
             new_sys = bool(update_data["is_system"])
@@ -182,12 +223,22 @@ async def update_exercise(
             is_system_exercise=exercise.is_system,
         )
 
-    if payload.muscle_group_ids is not None:
+    if payload.muscles is not None or payload.muscle_group_ids is not None:
+        normalized_muscles = await validate_and_normalize_exercise_muscles(
+            db, payload.muscles, payload.muscle_group_ids
+        )
         for m in list(exercise.muscles):
             await db.delete(m)
         await db.flush()
-        for mg_id in dict.fromkeys(payload.muscle_group_ids):
-            db.add(ExerciseMuscle(exercise_id=exercise.id, muscle_group_id=mg_id))
+        for mg_id, role, weight in normalized_muscles:
+            db.add(
+                ExerciseMuscle(
+                    exercise_id=exercise.id,
+                    muscle_group_id=mg_id,
+                    role=role,
+                    activation_weight=weight,
+                )
+            )
 
     await db.commit()
     result = await db.execute(exercise_detail_query().where(Exercise.id == exercise_id))

@@ -108,7 +108,7 @@ export const ColumnConfigButton: React.FC<ColumnConfigButtonProps> = ({
       {menuPos &&
         createPortal(
           <div
-            className="fixed inset-0 z-[9999]"
+            className="fixed inset-0 z-[9999] pointer-events-auto"
             onClick={(e) => {
               e.stopPropagation();
               closeMenu();

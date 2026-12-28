@@ -9,7 +9,15 @@ interface MusclePickerModalProps {
   onClose: () => void;
   excludeIds?: number[];
   onPick: (muscleGroup: MuscleGroup) => void;
+  /** true -> дозволено обирати лише листки ієрархії (31 м'яз) */
+  leafOnly?: boolean;
   zIndex?: number;
+}
+
+interface TreeNode {
+  node: MuscleGroup;
+  children: TreeNode[];
+  isLeaf: boolean;
 }
 
 export const MusclePickerModal: React.FC<MusclePickerModalProps> = ({
@@ -17,6 +25,7 @@ export const MusclePickerModal: React.FC<MusclePickerModalProps> = ({
   onClose,
   excludeIds = [],
   onPick,
+  leafOnly = false,
   zIndex = 400,
 }) => {
   const [search, setSearch] = useState('');
@@ -27,108 +36,154 @@ export const MusclePickerModal: React.FC<MusclePickerModalProps> = ({
     enabled: isOpen,
   });
 
-  const sections = useMemo(() => {
+  const tree = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const visible = groups.filter(
-      (g) => !excludeIds.includes(g.id) && (!q || g.name.toLowerCase().includes(q))
-    );
-    const roots = groups.filter((g) => g.parent_group_id == null);
-    const byParent = new Map<number, MuscleGroup[]>();
+    const excludeSet = new Set(excludeIds);
+    const childrenByParent = new Map<number | null, MuscleGroup[]>();
 
-    for (const g of visible) {
-      if (g.parent_group_id) {
-        const list = byParent.get(g.parent_group_id) || [];
-        list.push(g);
-        byParent.set(g.parent_group_id, list);
-      }
+    for (const g of groups) {
+      const key = g.parent_group_id ?? null;
+      const list = childrenByParent.get(key) || [];
+      list.push(g);
+      childrenByParent.set(key, list);
     }
 
-    const result: Array<{ root: MuscleGroup; rootAvailable: boolean; children: MuscleGroup[] }> = [];
-    for (const root of roots) {
-      const rootAvailable = visible.some((v) => v.id === root.id);
-      const children = byParent.get(root.id) || [];
-      if (rootAvailable || children.length > 0) {
-        result.push({ root, rootAvailable, children });
-      }
-    }
+    const buildFiltered = (g: MuscleGroup, ancestorMatched: boolean): TreeNode | null => {
+      const rawChildren = childrenByParent.get(g.id) || [];
+      const isLeaf = rawChildren.length === 0;
+      const nameMatched = !q || g.name.toLowerCase().includes(q) || ancestorMatched;
 
-    // Якщо є групи без відомого батька
-    const orphans = visible.filter(
-      (g) => g.parent_group_id != null && !roots.some((r) => r.id === g.parent_group_id)
-    );
-    for (const orph of orphans) {
-      result.push({ root: orph, rootAvailable: true, children: [] });
+      if (isLeaf) {
+        if (excludeSet.has(g.id) || !nameMatched) return null;
+        return { node: g, children: [], isLeaf: true };
+      }
+
+      const filteredChildren: TreeNode[] = [];
+      for (const ch of rawChildren) {
+        const sub = buildFiltered(ch, nameMatched);
+        if (sub) filteredChildren.push(sub);
+      }
+
+      const canPickSelf = !leafOnly && !excludeSet.has(g.id) && nameMatched;
+      if (canPickSelf || filteredChildren.length > 0) {
+        return { node: g, children: filteredChildren, isLeaf: false };
+      }
+      return null;
+    };
+
+    const roots = childrenByParent.get(null) || [];
+    const result: TreeNode[] = [];
+    for (const r of roots) {
+      const sub = buildFiltered(r, false);
+      if (sub) result.push(sub);
     }
     return result;
-  }, [groups, excludeIds, search]);
+  }, [groups, excludeIds, search, leafOnly]);
+
+  const excludeSet = useMemo(() => new Set(excludeIds), [excludeIds]);
+
+  const renderNode = (tn: TreeNode, depth: number) => {
+    const { node, children, isLeaf } = tn;
+    const selectable = (isLeaf || !leafOnly) && !excludeSet.has(node.id);
+
+    if (depth === 0) {
+      return (
+        <div key={node.id} className="space-y-1.5">
+          {selectable ? (
+            <button
+              onClick={() => {
+                onPick(node);
+                onClose();
+              }}
+              className="w-full flex items-center justify-between px-3 py-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-left transition"
+            >
+              <span className="text-sm font-bold text-white">{node.name}</span>
+              <span className="text-xs text-teal-400 font-semibold">+ Обрати</span>
+            </button>
+          ) : (
+            <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-gray-400">
+              {node.name}
+            </p>
+          )}
+          {children.length > 0 && (
+            <div className="pl-3 border-l border-slate-800 ml-2 space-y-1">
+              {children.map((ch) => renderNode(ch, depth + 1))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (!isLeaf && children.length > 0) {
+      return (
+        <div key={node.id} className="space-y-1 pt-1">
+          {selectable ? (
+            <button
+              onClick={() => {
+                onPick(node);
+                onClose();
+              }}
+              className="w-full flex items-center justify-between px-3 py-2 bg-slate-900/90 hover:bg-slate-800 border border-slate-800 rounded-xl text-left transition"
+            >
+              <span className="text-xs font-bold text-gray-200">{node.name}</span>
+              <span className="text-xs text-teal-400">+ Обрати</span>
+            </button>
+          ) : (
+            <p className="px-1 text-[11px] font-semibold text-gray-500">{node.name}</p>
+          )}
+          <div className="pl-3 border-l border-slate-800/80 ml-2 space-y-1">
+            {children.map((ch) => renderNode(ch, depth + 1))}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <button
+        key={node.id}
+        onClick={() => {
+          onPick(node);
+          onClose();
+        }}
+        className="w-full flex items-center justify-between px-3 py-2 bg-slate-900/60 hover:bg-slate-800 border border-slate-800/80 rounded-xl text-left transition"
+      >
+        <span className="text-sm text-gray-200">{node.name}</span>
+        <span className="text-xs text-teal-400 font-bold">+</span>
+      </button>
+    );
+  };
 
   return (
     <PopupModal
       isOpen={isOpen}
       onClose={onClose}
-      title="💪 Групи м'язів"
+      title={leafOnly ? "💪 Оберіть м'яз" : "💪 Групи м'язів"}
       zIndex={zIndex}
+      expandable
     >
-      <div className="space-y-3">
+      <div className="flex flex-col flex-1 min-h-0 space-y-3">
         <input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Пошук м'язів..."
-          className="w-full px-3 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition"
+          className="flex-shrink-0 w-full px-3 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-teal-500 transition"
         />
 
         {isLoading && (
           <div className="flex justify-center py-4">
-            <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+            <div className="w-5 h-5 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
           </div>
         )}
 
-        {!isLoading && sections.length === 0 && (
+        {!isLoading && tree.length === 0 && (
           <p className="text-center text-gray-500 text-sm py-3">
-            {groups.length === 0 ? 'Групи м\'язів ще не завантажені' : 'Нічого не знайдено'}
+            {groups.length === 0 ? "Групи м'язів ще не завантажені" : 'Нічого не знайдено'}
           </p>
         )}
 
-        <div className="max-h-72 overflow-y-auto space-y-3 pr-1">
-          {sections.map(({ root, rootAvailable, children }) => (
-            <div key={root.id} className="space-y-1.5">
-              {rootAvailable ? (
-                <button
-                  onClick={() => {
-                    onPick(root);
-                    onClose();
-                  }}
-                  className="w-full flex items-center justify-between px-3 py-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-left transition"
-                >
-                  <span className="text-sm font-bold text-white capitalize">{root.name}</span>
-                  <span className="text-xs text-blue-400 font-semibold">+ Обрати</span>
-                </button>
-              ) : (
-                <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-gray-500">
-                  {root.name}
-                </p>
-              )}
-
-              {children.length > 0 && (
-                <div className="pl-3 border-l border-slate-800 ml-2 space-y-1">
-                  {children.map((child) => (
-                    <button
-                      key={child.id}
-                      onClick={() => {
-                        onPick(child);
-                        onClose();
-                      }}
-                      className="w-full flex items-center justify-between px-3 py-2 bg-slate-900/60 hover:bg-slate-800 border border-slate-800/80 rounded-xl text-left transition"
-                    >
-                      <span className="text-sm text-gray-200 capitalize">{child.name}</span>
-                      <span className="text-xs text-emerald-400">+</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
+          {tree.map((tn) => renderNode(tn, 0))}
         </div>
       </div>
     </PopupModal>

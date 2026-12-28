@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useTelegramBackButton } from '../../hooks/useTelegram';
 
 interface FullscreenModalProps {
@@ -33,12 +34,31 @@ export const FullscreenModal: React.FC<FullscreenModalProps> = ({
     };
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const layers = document.querySelectorAll('[data-modal-layer]');
+      for (const el of layers) {
+        const layerZ = Number(el.getAttribute('data-modal-z'));
+        if (Number.isFinite(layerZ) && layerZ > zIndex) {
+          return;
+        }
+      }
+      onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose, zIndex]);
+
   if (!isOpen) return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 bg-slate-950 flex justify-center"
+      className="fixed inset-0 bg-slate-950 flex justify-center pointer-events-auto"
       style={{ zIndex }}
+      data-modal-layer=""
+      data-modal-z={zIndex}
     >
       <div className="w-full max-w-md h-[100dvh] bg-slate-950 text-white flex flex-col tg-safe-top">
         <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-800/80 flex-shrink-0">
@@ -74,6 +94,7 @@ export const FullscreenModal: React.FC<FullscreenModalProps> = ({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

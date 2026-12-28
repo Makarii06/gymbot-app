@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
 import { WorkoutDay, WorkoutExercise, WorkoutProgram } from '../../types';
 import { getNextDefaultTitle } from '../../utils/naming';
+import { BottomSheet } from './BottomSheet';
 import { ExerciseSelectorModal } from './ExerciseSelectorModal';
-import { FullscreenModal } from './FullscreenModal';
 import { InlineSetsEditor } from './InlineSetsEditor';
 import { PopupModal } from './PopupModal';
 
@@ -26,8 +27,18 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
   initialDefaultTitle = '',
   zIndex = 120,
 }) => {
+  const queryClient = useQueryClient();
+  const { data: me } = useQuery({ queryKey: ['me'], queryFn: api.getMe, enabled: isOpen });
+  const { data: students = [] } = useQuery({
+    queryKey: ['my-students'],
+    queryFn: api.getMyStudents,
+    enabled: isOpen && !!me?.is_trainer,
+  });
+
   const [programTitle, setProgramTitle] = useState('');
   const [programDesc, setProgramDesc] = useState('');
+  const [assignedStudentId, setAssignedStudentId] = useState<number | null>(null);
+  const [isCloning, setIsCloning] = useState(false);
   const [programDays, setProgramDays] = useState<WorkoutDay[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeTabIdx, setActiveTabIdx] = useState(0);
@@ -69,11 +80,13 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
     if (isOpen && program) {
       setProgramTitle(program.title || '');
       setProgramDesc(program.description || '');
+      setAssignedStudentId(program.assigned_student_id ?? null);
       setConfirmDeleteProgram(false);
       setActiveTabIdx(0);
       loadProgramDays();
     } else {
       setProgramDays([]);
+      setAssignedStudentId(null);
       setConfirmDeleteProgram(false);
     }
   }, [isOpen, program?.id]);
@@ -86,6 +99,37 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
     setDayTitle(activeDay?.title || '');
     setDayDesc(activeDay?.description || '');
   }, [activeDay?.id, activeDay?.title, activeDay?.description]);
+
+  const handleAssignStudent = async (nextId: number | null) => {
+    if (!program) return;
+    setAssignedStudentId(nextId);
+    try {
+      await api.updateProgram(program.id, { assigned_student_id: nextId });
+      queryClient.invalidateQueries({ queryKey: ['programs'] });
+      onUpdate?.();
+    } catch (e: any) {
+      alert(`Помилка: ${e.message}`);
+      setAssignedStudentId(program.assigned_student_id ?? null);
+    }
+  };
+
+  const handleCloneProgram = async () => {
+    if (!program || isCloning) return;
+    setIsCloning(true);
+    try {
+      const cloned = await api.cloneProgram(program.id, {
+        title: `${programTitle.trim() || program.title} (копія)`,
+        assigned_student_id: assignedStudentId,
+      });
+      queryClient.invalidateQueries({ queryKey: ['programs'] });
+      onUpdate?.();
+      alert(`✓ Створено копію: «${cloned.title}»`);
+    } catch (e: any) {
+      alert(`Помилка: ${e.message}`);
+    } finally {
+      setIsCloning(false);
+    }
+  };
 
   const handleSaveProgramMeta = async () => {
     if (!program) return;
@@ -127,6 +171,7 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
   };
 
   const handleClose = async () => {
+    if (isExerciseSelectorOpen || isGalleryPickerOpen) return;
     if (program && isNewlyCreated) {
       const unchangedTitle = programTitle.trim() === (initialDefaultTitle || program.title).trim();
       const emptyDesc = !programDesc.trim();
@@ -292,9 +337,12 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
 
   return (
     <>
-      <FullscreenModal
+      <BottomSheet
         isOpen={isOpen}
         onClose={handleClose}
+        fullHeight
+        hideCloseButton
+        title={programTitle || 'Програма'}
         titleNode={
           <input
             type="text"
@@ -307,7 +355,7 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
         }
         zIndex={zIndex}
       >
-        <div className="px-4 pt-3 pb-2 bg-slate-950">
+        <div className="px-4 pt-3 pb-2 bg-slate-950 space-y-2">
           <textarea
             value={programDesc}
             onChange={(e) => setProgramDesc(e.target.value)}
@@ -316,10 +364,41 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
             rows={1}
             className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-purple-500 transition resize-none"
           />
+          {me?.is_trainer && (
+            <div className="flex items-center gap-2">
+              <select
+                value={assignedStudentId ?? ''}
+                onChange={(e) =>
+                  handleAssignStudent(e.target.value === '' ? null : Number(e.target.value))
+                }
+                className="flex-1 min-w-0 px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-xs text-gray-200 focus:outline-none focus:border-teal-500"
+              >
+                <option value="">Особиста / загальний шаблон</option>
+                {students.map((st) => (
+                  <option key={st.student_id} value={st.student_id}>
+                    👤 Учень: {st.user_info.full_name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={handleCloneProgram}
+                disabled={isCloning}
+                className="flex-shrink-0 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-[11px] font-semibold text-gray-200 transition disabled:opacity-50"
+                title="Створити копію програми"
+              >
+                {isCloning ? '…' : '📑 Копія'}
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="border-b border-slate-800 bg-slate-950 sticky top-0 z-10">
-          <div ref={tabScrollRef} className="flex overflow-x-auto scrollbar-none px-4 pt-1 pb-0 gap-1">
+          <div
+            ref={tabScrollRef}
+            data-vaul-no-drag
+            className="flex overflow-x-auto scrollbar-none px-4 pt-1 pb-0 gap-1"
+          >
             {programDays.map((day, idx) => {
               const isActive = activeTabIdx === idx;
               const isConfirm = confirmRemoveTabId === day.id;
@@ -471,15 +550,16 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
             {confirmDeleteProgram ? '⚠️ Підтвердити видалення програми' : '🗑 Видалити програму'}
           </button>
         </div>
-      </FullscreenModal>
+      </BottomSheet>
 
       <PopupModal
         isOpen={isGalleryPickerOpen}
         onClose={() => setIsGalleryPickerOpen(false)}
         title="📚 Копіювати з галереї"
         zIndex={zIndex + 50}
+        expandable
       >
-        <div className="space-y-2 max-h-72 overflow-y-auto">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-2">
           <p className="text-xs text-gray-500">
             {exercises.length === 0
               ? 'Дані шаблону (вправи, назва та опис) будуть скопійовані у цю вкладку.'

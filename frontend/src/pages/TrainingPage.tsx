@@ -350,6 +350,11 @@ export const TrainingPage: React.FC<TrainingPageProps> = ({ studentId }) => {
           setSessionDefaultTitle('');
         }}
         sessionId={openSessionId}
+        onSwitchSession={(nextId) => {
+          setSessionNewlyCreated(false);
+          setSessionDefaultTitle('');
+          setOpenSessionId(nextId);
+        }}
         isNewlyCreated={sessionNewlyCreated}
         initialDefaultTitle={sessionDefaultTitle}
         onUpdate={invalidateSessions}

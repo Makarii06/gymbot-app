@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
 import { WorkoutDay, WorkoutExercise } from '../../types';
+import { BottomSheet } from './BottomSheet';
 import { ExerciseSelectorModal } from './ExerciseSelectorModal';
-import { FullscreenModal } from './FullscreenModal';
 import { InlineSetsEditor } from './InlineSetsEditor';
 
 interface WorkoutDetailModalProps {
@@ -95,6 +95,7 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
   };
 
   const handleClose = async () => {
+    if (isSelectorOpen) return;
     if (workoutDay && isNewlyCreated && !readOnly) {
       const unchangedTitle = title.trim() === (initialDefaultTitle || workoutDay.title).trim();
       const emptyDesc = !description.trim();
@@ -187,10 +188,12 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
 
   return (
     <>
-      <FullscreenModal
+      <BottomSheet
         isOpen={isOpen}
         onClose={handleClose}
-        title={readOnly ? workoutDay?.title || 'Тренування' : undefined}
+        fullHeight
+        hideCloseButton
+        title={readOnly ? workoutDay?.title || 'Тренування' : title || 'Тренування'}
         titleNode={
           !readOnly ? (
             <input
@@ -281,7 +284,7 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
             </>
           )}
         </div>
-      </FullscreenModal>
+      </BottomSheet>
 
       <ExerciseSelectorModal
         isOpen={isSelectorOpen}

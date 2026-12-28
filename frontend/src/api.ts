@@ -1,16 +1,30 @@
 import type {
+  AiCommandResponse,
+  AiMediaGenMode,
+  AiModelName,
+  AiWorkspaceDraftItem,
+  AiWorkspaceResponse,
   BodyMeasurement,
   Exercise,
+  ExerciseHistoryResponse,
   ExerciseMedia,
   ExerciseProgressPoint,
+  LiveSessionItem,
   MuscleGroup,
+  MuscleLoadMode,
   MuscleLoadResponse,
+  NextProgramDayResponse,
+  ProgramFromDraftPayload,
+  ProgramFromDraftResponse,
   SessionExercise,
   SessionExerciseSet,
+  SessionFromDraftPayload,
   StatsOverview,
+  WorkoutDayFromDraftPayload,
   Tag,
   TrainerRelationship,
   TrainingSession,
+  UnreviewedSessionItem,
   User,
   WorkoutDay,
   WorkoutExercise,
@@ -74,10 +88,9 @@ export const api = {
   seedMuscleGroups: () => request<{ added: string[]; message: string }>('/exercises/muscle-groups/seed', 'POST'),
 
   // СТАТИСТИКА
-  getMuscleLoad: (days: number = 7, studentId?: number, groupByParent: boolean = false) => {
-    const qs = new URLSearchParams({ days: String(days) });
+  getMuscleLoad: (days: number = 7, studentId?: number, mode: MuscleLoadMode = 'weighted') => {
+    const qs = new URLSearchParams({ days: String(days), mode });
     if (studentId) qs.set('student_id', String(studentId));
-    if (groupByParent) qs.set('group_by_parent', 'true');
     return request<MuscleLoadResponse>(`/stats/muscle-load?${qs.toString()}`);
   },
   getStatsOverview: (studentId?: number) =>
@@ -89,6 +102,10 @@ export const api = {
   getExerciseProgress: (exerciseId: number, studentId?: number) =>
     request<ExerciseProgressPoint[]>(
       `/stats/exercise-progress/${exerciseId}${studentId ? `?student_id=${studentId}` : ''}`
+    ),
+  getExerciseHistory: (exerciseId: number, studentId?: number) =>
+    request<ExerciseHistoryResponse>(
+      `/stats/exercise-history/${exerciseId}${studentId ? `?student_id=${studentId}` : ''}`
     ),
 
   // ТЕГИ
@@ -141,10 +158,12 @@ export const api = {
 
   // ПРОГРАМИ
   getPrograms: () => request<WorkoutProgram[]>('/programs/'),
-  createProgram: (data: { title: string; description?: string | null }) =>
+  createProgram: (data: { title: string; description?: string | null; assigned_student_id?: number | null }) =>
     request<WorkoutProgram>('/programs/', 'POST', data),
   getProgram: (id: number) => request<WorkoutProgram>(`/programs/${id}`),
   updateProgram: (id: number, data: any) => request<WorkoutProgram>(`/programs/${id}`, 'PUT', data),
+  cloneProgram: (id: number, data?: { title?: string; assigned_student_id?: number | null }) =>
+    request<WorkoutProgram>(`/programs/${id}/clone`, 'POST', data || {}),
   deleteProgram: (id: number) => request<void>(`/programs/${id}`, 'DELETE'),
 
   getProgramDays: (programId: number) => request<WorkoutDay[]>(`/programs/${programId}/days`),
@@ -168,7 +187,13 @@ export const api = {
   updateSession: (id: number, data: any) => request<TrainingSession>(`/sessions/${id}`, 'PATCH', data),
   deleteSession: (id: number) => request<void>(`/sessions/${id}`, 'DELETE'),
   startSession: (id: number) => request<TrainingSession>(`/sessions/${id}/start`, 'PATCH'),
-  finishSession: (id: number) => request<TrainingSession>(`/sessions/${id}/finish`, 'PATCH'),
+  finishSession: (id: number, feedback?: { feedback_rating?: number | null; feedback_comment?: string | null }) =>
+    request<TrainingSession>(`/sessions/${id}/finish`, 'PATCH', feedback),
+  reviewSession: (id: number) => request<TrainingSession>(`/sessions/${id}/review`, 'POST'),
+  duplicateSession: (
+    id: number,
+    data: { planned_date: string; source_mode: 'plan' | 'actual'; notify_student?: boolean }
+  ) => request<TrainingSession>(`/sessions/${id}/duplicate`, 'POST', data),
   resumeSession: (id: number) => request<TrainingSession>(`/sessions/${id}/resume`, 'PATCH'),
   saveSessionAsTemplate: (id: number) =>
     request<WorkoutDay>(`/sessions/${id}/save-as-template`, 'POST'),
@@ -207,6 +232,12 @@ export const api = {
   getMyTrainers: () => request<TrainerRelationship[]>('/coaching/trainers'),
   removeTrainer: (id: number) => request<void>(`/coaching/trainers/${id}`, 'DELETE'),
   getMyStudents: () => request<TrainerRelationship[]>('/coaching/students'),
+  updateTrainerStudentNote: (studentId: number, note: string | null) =>
+    request<{ note: string | null }>(`/coaching/students/${studentId}/note`, 'PATCH', { note }),
+  getLiveSessions: () => request<LiveSessionItem[]>('/coaching/live-sessions'),
+  getUnreviewedSessions: () => request<UnreviewedSessionItem[]>('/coaching/unreviewed-sessions'),
+  getNextProgramDay: (studentId: number) =>
+    request<NextProgramDayResponse>(`/coaching/students/${studentId}/next-program-day`),
   removeStudent: (id: number) => request<void>(`/coaching/students/${id}`, 'DELETE'),
   getStudentSessions: (studentId: number, params?: { date_from?: string; date_to?: string }) => {
     const qs = new URLSearchParams();
@@ -214,5 +245,71 @@ export const api = {
     if (params?.date_to) qs.set('date_to', params.date_to);
     const q = qs.toString();
     return request<TrainingSession[]>(`/coaching/students/${studentId}/sessions${q ? '?' + q : ''}`);
+  },
+
+  // ШІ-ПОМІЧНИК (v1.4)
+  aiTranscribe: async (audioBlob: Blob, filename = 'voice.webm'): Promise<{ text: string }> => {
+    const headers: Record<string, string> = {};
+    const initData = getInitData();
+    if (initData) {
+      headers['Authorization'] = `Bearer ${initData}`;
+    }
+    const formData = new FormData();
+    formData.append('file', audioBlob, filename);
+    const response = await fetch(`${BASE_URL}/ai/transcribe`, {
+      method: 'POST',
+      headers,
+      body: formData,
+    });
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || `Transcribe Error: ${response.status}`);
+    }
+    return response.json();
+  },
+  aiCommand: (text: string, today?: string) =>
+    request<AiCommandResponse>('/ai/command', 'POST', { text, today }),
+  aiWorkspace: (payload: {
+    text: string;
+    model?: AiModelName;
+    today?: string;
+    current_drafts?: AiWorkspaceDraftItem[];
+  }) => request<AiWorkspaceResponse>('/ai/workspace', 'POST', payload),
+  createSessionFromDraft: (data: SessionFromDraftPayload) =>
+    request<TrainingSession>('/sessions/from-draft', 'POST', data),
+  saveWorkoutDayFromDraft: (data: WorkoutDayFromDraftPayload) =>
+    request<WorkoutDay>('/workout-days/from-draft', 'POST', data),
+  saveProgramFromDraft: (data: ProgramFromDraftPayload) =>
+    request<ProgramFromDraftResponse>('/programs/from-draft', 'POST', data),
+  aiGenerateExerciseMedia: async (data: {
+    name: string;
+    description?: string | null;
+    details?: string | null;
+    primary_muscles?: string[];
+    mode: AiMediaGenMode;
+    duration_sec?: number;
+  }): Promise<{ blob: Blob; mimeType: string; filename: string }> => {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    const initData = getInitData();
+    if (initData) {
+      headers['Authorization'] = `Bearer ${initData}`;
+    }
+    const response = await fetch(`${BASE_URL}/ai/generate-exercise-media`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(data),
+    });
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || `Generate Media Error: ${response.status}`);
+    }
+    const mimeType = response.headers.get('content-type') || (data.mode === 'video_omni' ? 'video/mp4' : 'image/gif');
+    const filename =
+      response.headers.get('x-generated-filename') ||
+      (data.mode === 'video_omni' ? 'exercise_demo.mp4' : 'exercise_demo.gif');
+    const blob = await response.blob();
+    return { blob, mimeType, filename };
   },
 };

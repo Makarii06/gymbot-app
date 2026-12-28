@@ -263,7 +263,9 @@ export const InlineSetsEditor: React.FC<InlineSetsEditorProps> = ({
 
   const [addingSets, setAddingSets] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
-  const [cols, setCols] = useState<SetColumns>(() => detectTemplateColumns(sets));
+  const [cols, setCols] = useState<SetColumns>(() =>
+    detectTemplateColumns(sets, exercise?.tracking_type)
+  );
   const draftsRef = useRef<Record<number, TemplateSetDraft>>({});
   const [, setDraftVersion] = useState(0);
 
@@ -491,7 +493,10 @@ export const InlineSetsEditor: React.FC<InlineSetsEditorProps> = ({
           )}
 
           {!readOnly && (
-            <div className="ml-1 text-gray-600 flex-shrink-0 cursor-grab active:cursor-grabbing px-1">
+            <div
+              data-vaul-no-drag
+              className="ml-1 text-gray-600 flex-shrink-0 cursor-grab active:cursor-grabbing px-1"
+            >
               ⠿
             </div>
           )}

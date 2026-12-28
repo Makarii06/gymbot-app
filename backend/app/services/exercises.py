@@ -1,8 +1,9 @@
 from datetime import datetime
-from typing import Dict, List, Optional, Set
+from decimal import Decimal
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -23,44 +24,178 @@ from app.models import (
 )
 from app.services.storage import StorageService
 
-MUSCLE_HIERARCHY: dict[str, list[str]] = {
-    "груди": ["верх грудей", "середина грудей", "низ грудей"],
-    "спина": ["найширші", "трапеції", "поперек"],
-    "плечі": ["передні дельти", "середні дельти", "задні дельти"],
-    "руки": ["біцепс", "трицепс", "передпліччя"],
-    "ноги": ["квадрицепс", "біцепс стегна", "сідниці", "ікри"],
-    "прес": [],
+DEFAULT_ROLE_WEIGHTS: dict[str, Decimal] = {
+    "primary": Decimal("1.00"),
+    "secondary": Decimal("0.50"),
+    "stabilizer": Decimal("0.25"),
 }
+
+L1_ORDER: list[str] = ["chest", "back", "shoulders", "arms", "core", "glutes", "legs"]
+
+# 44 вузли: 7 L1 + 6 L2 проміжних + 31 листок (slug точно збігається з gemini-svg.svg)
+# Формат кортежу: (slug, name, body_region, view_side, parent_slug)
+MUSCLE_HIERARCHY: list[tuple[str, str, str, str, Optional[str]]] = [
+    # 1. Груди (L1 + 2 листки)
+    ("chest", "Груди", "upper", "front", None),
+    ("upper_chest", "Верх грудей", "upper", "front", "chest"),
+    ("mid_lower_chest", "Середина та низ грудей", "upper", "front", "chest"),
+    # 2. Спина (L1 + 1 L2 проміжний + 5 листків)
+    ("back", "Спина", "upper", "back", None),
+    ("latissimus_dorsi", "Найширші", "upper", "back", "back"),
+    ("trapezius", "Трапеція", "upper", "both", "back"),
+    ("upper_trapezius", "Верхня трапеція", "upper", "both", "trapezius"),
+    ("mid_lower_trapezius", "Середня та нижня трапеція", "upper", "back", "trapezius"),
+    ("rhomboids", "Ромбоподібні", "upper", "back", "back"),
+    ("erector_spinae", "Розгиначі спини", "upper", "back", "back"),
+    # 3. Плечі (L1 + 1 L2 проміжний + 4 листки)
+    ("shoulders", "Плечі", "upper", "both", None),
+    ("deltoids", "Дельтоподібні", "upper", "both", "shoulders"),
+    ("front_deltoid", "Передні дельти", "upper", "front", "deltoids"),
+    ("side_deltoid", "Середні дельти", "upper", "both", "deltoids"),
+    ("rear_deltoid", "Задні дельти", "upper", "back", "deltoids"),
+    ("rotator_cuff", "Ротаторна манжета", "upper", "back", "shoulders"),
+    # 4. Руки (L1 + 3 L2 проміжних + 7 листків)
+    ("arms", "Руки", "upper", "both", None),
+    ("biceps", "Біцепс", "upper", "front", "arms"),
+    ("biceps_brachii", "Біцепс (двоголовий)", "upper", "front", "biceps"),
+    ("brachialis", "Брахіаліс", "upper", "front", "biceps"),
+    ("triceps", "Трицепс", "upper", "back", "arms"),
+    ("triceps_long_head", "Довга головка трицепса", "upper", "back", "triceps"),
+    ("triceps_lateral_medial", "Латеральна та медіальна головки", "upper", "back", "triceps"),
+    ("forearms", "Передпліччя", "upper", "both", "arms"),
+    ("brachioradialis", "Плечопроменевий", "upper", "front", "forearms"),
+    ("wrist_flexors", "Згиначі зап'ястя", "upper", "front", "forearms"),
+    ("wrist_extensors", "Розгиначі зап'ястя", "upper", "back", "forearms"),
+    # 5. Кор (L1 + 4 листки)
+    ("core", "Кор", "core", "front", None),
+    ("rectus_abdominis", "Прямий м'яз живота", "core", "front", "core"),
+    ("obliques", "Косі м'язи живота", "core", "both", "core"),
+    ("transverse_abdominis", "Поперечний м'яз живота", "core", "front", "core"),
+    ("serratus_anterior", "Передній зубчастий", "core", "front", "core"),
+    # 6. Сідниці (L1 + 2 листки)
+    ("glutes", "Сідниці", "lower", "back", None),
+    ("gluteus_maximus", "Великий сідничний", "lower", "back", "glutes"),
+    ("gluteus_medius_minimus", "Середній та малий сідничні", "lower", "back", "glutes"),
+    # 7. Ноги (L1 + 1 L2 проміжний + 7 листків)
+    ("legs", "Ноги", "lower", "both", None),
+    ("quadriceps", "Квадрицепс", "lower", "front", "legs"),
+    ("hamstrings", "Біцепс стегна", "lower", "back", "legs"),
+    ("adductors", "Привідні м'язи стегна", "lower", "both", "legs"),
+    ("hip_flexors", "Згиначі стегна", "lower", "front", "legs"),
+    ("calves", "Гомілки", "lower", "both", "legs"),
+    ("gastrocnemius", "Литковий м'яз", "lower", "both", "calves"),
+    ("soleus", "Камбалоподібний м'яз", "lower", "back", "calves"),
+    ("tibialis_anterior", "Передній великогомілковий", "lower", "front", "calves"),
+]
 
 
 async def seed_muscle_groups(db: AsyncSession) -> list[str]:
-    """Ідемпотентно створює ієрархію груп м'язів (корені + підгрупи)."""
+    """Ідемпотентно синхронізує 44-вузлову (31 листок) ієрархію груп м'язів за slug."""
     added: list[str] = []
+    valid_slugs = {item[0] for item in MUSCLE_HIERARCHY}
+
     existing_res = await db.execute(select(MuscleGroup))
-    existing_by_name = {g.name: g for g in existing_res.scalars().all()}
+    existing_rows = existing_res.scalars().all()
+    existing_by_slug: dict[str, MuscleGroup] = {}
+    to_remove_ids: list[int] = []
 
-    for parent_name, children_names in MUSCLE_HIERARCHY.items():
-        parent = existing_by_name.get(parent_name)
-        if not parent:
-            parent = MuscleGroup(name=parent_name, parent_group_id=None)
-            db.add(parent)
-            await db.flush()
-            existing_by_name[parent_name] = parent
-            added.append(parent_name)
+    for g in existing_rows:
+        if g.slug in valid_slugs:
+            existing_by_slug[g.slug] = g
+        else:
+            to_remove_ids.append(g.id)
 
-        for child_name in children_names:
-            child = existing_by_name.get(child_name)
-            if not child:
-                child = MuscleGroup(name=child_name, parent_group_id=parent.id)
-                db.add(child)
+    if to_remove_ids:
+        await db.execute(delete(ExerciseMuscle).where(ExerciseMuscle.muscle_group_id.in_(to_remove_ids)))
+        await db.execute(delete(MuscleGroup).where(MuscleGroup.id.in_(to_remove_ids)))
+        await db.flush()
+
+    # Додаємо/оновлюємо по рівнях (L1 -> L2 -> L3)
+    pending = list(MUSCLE_HIERARCHY)
+    while pending:
+        next_pending = []
+        progressed = False
+        for slug, name, body_region, view_side, parent_slug in pending:
+            if parent_slug is not None and parent_slug not in existing_by_slug:
+                next_pending.append((slug, name, body_region, view_side, parent_slug))
+                continue
+
+            parent_id = existing_by_slug[parent_slug].id if parent_slug is not None else None
+            node = existing_by_slug.get(slug)
+            if node is None:
+                node = MuscleGroup(
+                    slug=slug,
+                    name=name,
+                    parent_group_id=parent_id,
+                    body_region=body_region,
+                    view_side=view_side,
+                )
+                db.add(node)
                 await db.flush()
-                existing_by_name[child_name] = child
-                added.append(child_name)
-            elif child.parent_group_id != parent.id:
-                child.parent_group_id = parent.id
+                existing_by_slug[slug] = node
+                added.append(slug)
+            else:
+                node.name = name
+                node.parent_group_id = parent_id
+                node.body_region = body_region
+                node.view_side = view_side
+            progressed = True
+
+        await db.flush()
+        if not progressed:
+            break
+        pending = next_pending
 
     await db.commit()
     return added
+
+
+async def validate_and_normalize_exercise_muscles(
+    db: AsyncSession,
+    muscles_input: Optional[Sequence],
+    muscle_group_ids: Optional[Sequence[int]],
+) -> List[Tuple[int, str, Decimal]]:
+    """
+    Нормалізує список м'язів вправи до (muscle_group_id, role, activation_weight).
+    Дозволяє прив'язку виключно до листків ієрархії (31 м'яз).
+    """
+    normalized_map: dict[int, Tuple[str, Decimal]] = {}
+
+    if muscles_input is not None:
+        for item in muscles_input:
+            role = item.role
+            if role not in DEFAULT_ROLE_WEIGHTS:
+                raise HTTPException(status_code=400, detail=f"Некоректна роль м'яза: {role}")
+            raw_weight = item.activation_weight
+            weight = Decimal(str(raw_weight)).quantize(Decimal("0.01")) if raw_weight is not None else DEFAULT_ROLE_WEIGHTS[role]
+            if weight < Decimal("0.05") or weight > Decimal("1.00"):
+                raise HTTPException(status_code=400, detail="Коефіцієнт активації має бути в діапазоні 0.05..1.00")
+            normalized_map[item.muscle_group_id] = (role, weight)
+    elif muscle_group_ids is not None:
+        for mg_id in muscle_group_ids:
+            if mg_id not in normalized_map:
+                normalized_map[mg_id] = ("primary", DEFAULT_ROLE_WEIGHTS["primary"])
+
+    if not normalized_map:
+        return []
+
+    all_groups_res = await db.execute(select(MuscleGroup))
+    all_groups = all_groups_res.scalars().all()
+    groups_by_id = {g.id: g for g in all_groups}
+    parent_ids = {g.parent_group_id for g in all_groups if g.parent_group_id is not None}
+
+    result: List[Tuple[int, str, Decimal]] = []
+    for mg_id, (role, weight) in normalized_map.items():
+        if mg_id not in groups_by_id:
+            raise HTTPException(status_code=400, detail=f"Групу м'язів з id={mg_id} не знайдено")
+        if mg_id in parent_ids:
+            raise HTTPException(
+                status_code=400,
+                detail="Вправу можна прив'язати лише до конкретного м'яза (листка ієрархії)",
+            )
+        result.append((mg_id, role, weight))
+
+    return result
 
 
 def exercise_detail_query():
@@ -107,6 +242,8 @@ def build_exercise_dict(
         "source_exercise_id": exercise.source_exercise_id,
         "name": exercise.name,
         "description": exercise.description,
+        "details": exercise.details,
+        "tracking_type": exercise.tracking_type,
         "is_system": exercise.is_system,
         "archived_at": exercise.archived_at,
         "created_at": exercise.created_at,
@@ -296,6 +433,8 @@ async def save_foreign_exercise(
         source_exercise_id=source.id,
         name=source.name,
         description=source.description,
+        details=source.details,
+        tracking_type=source.tracking_type,
         is_system=False,
     )
     db.add(copied)
@@ -306,6 +445,8 @@ async def save_foreign_exercise(
             ExerciseMuscle(
                 exercise_id=copied.id,
                 muscle_group_id=m.muscle_group_id,
+                role=m.role,
+                activation_weight=m.activation_weight,
             )
         )
 

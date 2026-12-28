@@ -6,8 +6,9 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.ai import router as ai_router
 from app.api.coaching import router as coaching_router
-from app.api.exercises import router as exercises_router
+from app.api.exercises import CACHE_KEY_MUSCLE_GROUPS, router as exercises_router
 from app.api.internal import router as internal_router
 from app.api.measurements import router as measurements_router
 from app.api.programs import router as programs_router
@@ -29,6 +30,8 @@ async def lifespan(_app: FastAPI):
     try:
         async with AsyncSessionLocal() as db:
             await seed_muscle_groups(db)
+        await cache_service.delete(CACHE_KEY_MUSCLE_GROUPS)
+        await cache_service.delete("muscle_groups:all")
     except Exception as exc:
         print(f"[STARTUP] Попередження при seed груп м'язів: {exc}")
 
@@ -81,3 +84,4 @@ app.include_router(coaching_router)
 app.include_router(measurements_router)
 app.include_router(internal_router)
 app.include_router(ws_router)
+app.include_router(ai_router)

@@ -88,17 +88,13 @@ async def get_session_with_access(
 def check_plan_edit_permission(session: TrainingSession, current_user: User) -> None:
     """
     Перевіряє право змінювати структуру та планові параметри тренування.
-    Якщо сесія призначена тренером із забороною редагування (is_editable_by_student=False),
-    учень не може змінювати план, але все одно може виконувати підходи.
+    Якщо сесія призначена тренером (trainer_id IS NOT NULL), план редагує лише тренер.
+    Учень завжди може записувати фактичні результати й додавати/видаляти свої додаткові підходи (is_extra).
     """
-    if (
-        session.owner_id == current_user.id
-        and session.trainer_id is not None
-        and not session.is_editable_by_student
-    ):
+    if session.owner_id == current_user.id and session.trainer_id is not None:
         raise HTTPException(
             status_code=403,
-            detail="Тренер заборонив редагування структури цього тренування",
+            detail="План цього тренування редагує тренер",
         )
 
 
@@ -207,6 +203,9 @@ async def serialize_session_detail(
         "planned_date": session.planned_date,
         "rest_duration_seconds": session.rest_duration_seconds,
         "is_editable_by_student": session.is_editable_by_student,
+        "reviewed_at": session.reviewed_at,
+        "student_feedback_rating": session.student_feedback_rating,
+        "student_feedback_comment": session.student_feedback_comment,
         "started_at": session.started_at,
         "finished_at": session.finished_at,
         "created_at": session.created_at,
@@ -240,16 +239,19 @@ async def save_session_as_template(
         db.add(we)
         await db.flush()
 
-        for s in sorted(se.sets, key=lambda x: x.position):
+        sorted_sets = sorted(se.sets, key=lambda x: x.position)
+        planned_sets = [s for s in sorted_sets if not s.is_extra]
+        sets_to_copy = planned_sets if planned_sets else sorted_sets
+        for s in sets_to_copy:
             db.add(
                 WorkoutSetTemplate(
                     workout_exercise_id=we.id,
                     position=s.position,
-                    target_reps=s.planned_reps,
-                    target_reps_max=s.planned_reps_max,
-                    target_weight=s.planned_weight,
-                    target_duration_sec=s.planned_duration_sec,
-                    target_rpe=s.planned_rpe,
+                    target_reps=s.planned_reps if not s.is_extra else s.actual_reps,
+                    target_reps_max=s.planned_reps_max if not s.is_extra else None,
+                    target_weight=s.planned_weight if not s.is_extra else s.actual_weight,
+                    target_duration_sec=s.planned_duration_sec if not s.is_extra else s.actual_duration_sec,
+                    target_rpe=s.planned_rpe if not s.is_extra else s.actual_rpe,
                     is_warmup=s.is_warmup,
                 )
             )

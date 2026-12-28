@@ -7,6 +7,7 @@ import { StatisticsPage } from './pages/StatisticsPage';
 import { TrainingPage } from './pages/TrainingPage';
 import { DevRole, getDevRole, isDevAuthEnabled, setDevRole } from './utils/devAuth';
 import { useMobileKeyboard } from './hooks/useMobileKeyboard';
+import { AiAssistantLauncher } from './components/ai/AiAssistantLauncher';
 
 const DEV_ROLES: { key: DevRole; label: string }[] = [
   { key: 'athlete', label: 'Атлет' },
@@ -100,6 +101,8 @@ function App() {
       )}
 
       <div className="max-w-md mx-auto pb-20">{renderTabContent()}</div>
+
+      <AiAssistantLauncher key={devRole} />
 
       <div className="fixed bottom-0 left-0 right-0 bg-slate-950 border-t border-slate-900 shadow-2xl z-[90] tg-safe-bottom">
         <div className="max-w-md mx-auto flex justify-around py-3 text-[10px] font-bold tracking-wide uppercase">

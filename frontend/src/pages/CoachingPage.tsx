@@ -1,7 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
-import { TrainerRelationship } from '../types';
+import { PopupModal } from '../components/modals/PopupModal';
+import { ProgramDetailModal } from '../components/modals/ProgramDetailModal';
+import { SessionDetailModal } from '../components/sessions/SessionDetailModal';
+import { TrainerRelationship, WorkoutProgram } from '../types';
+import { formatNum } from '../utils/format';
+import { getNextDefaultTitle } from '../utils/naming';
 import { StatisticsPage } from './StatisticsPage';
 import { TrainingPage } from './TrainingPage';
 
@@ -9,10 +14,28 @@ export const CoachingPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<'trainers' | 'students' | null>(null);
   const [selectedStudent, setSelectedStudent] = useState<TrainerRelationship | null>(null);
-  const [studentView, setStudentView] = useState<'training' | 'stats'>('training');
+  const [studentView, setStudentView] = useState<'training' | 'stats' | 'profile'>('training');
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
   const [regeneratingInvite, setRegeneratingInvite] = useState(false);
+
+  // Пряме відкриття live/unreviewed сесії
+  const [directSessionId, setDirectSessionId] = useState<number | null>(null);
+  // Швидкий перемикач учнів
+  const [isStudentSwitcherOpen, setIsStudentSwitcherOpen] = useState(false);
+
+  // Приватна нотатка тренера про учня
+  const [noteDraft, setNoteDraft] = useState('');
+  const [savedNote, setSavedNote] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
+  const [noteSavedBadge, setNoteSavedBadge] = useState(false);
+
+  // Програми учня
+  const [activeProgram, setActiveProgram] = useState<WorkoutProgram | null>(null);
+  const [programNewlyCreated, setProgramNewlyCreated] = useState(false);
+  const [programDefaultTitle, setProgramDefaultTitle] = useState('');
+  const [isClonePickerOpen, setIsClonePickerOpen] = useState(false);
+  const [cloningProgramId, setCloningProgramId] = useState<number | null>(null);
 
   const { data: user, isLoading: loadingMe } = useQuery({
     queryKey: ['me'],
@@ -30,14 +53,50 @@ export const CoachingPage: React.FC = () => {
     enabled: !!user?.is_trainer,
   });
 
+  const { data: liveSessions = [] } = useQuery({
+    queryKey: ['coaching', 'live-sessions'],
+    queryFn: api.getLiveSessions,
+    enabled: !!user?.is_trainer,
+    refetchInterval: user?.is_trainer ? 15000 : false,
+  });
+
+  const { data: unreviewedSessions = [] } = useQuery({
+    queryKey: ['coaching', 'unreviewed-sessions'],
+    queryFn: api.getUnreviewedSessions,
+    enabled: !!user?.is_trainer,
+    refetchInterval: user?.is_trainer ? 30000 : false,
+  });
+
+  const { data: allPrograms = [] } = useQuery({
+    queryKey: ['programs'],
+    queryFn: api.getPrograms,
+    enabled: !!user?.is_trainer && (!!selectedStudent || isClonePickerOpen),
+  });
+
   const { data: inviteData } = useQuery({
     queryKey: ['invite-link'],
     queryFn: () => api.getInviteLink(false),
     enabled: !!user?.is_trainer,
   });
 
+  useEffect(() => {
+    if (selectedStudent) {
+      const fresh = students.find((s) => s.student_id === selectedStudent.student_id);
+      const nextNote = (fresh ?? selectedStudent).trainer_note || '';
+      setNoteDraft(nextNote);
+      setSavedNote(nextNote);
+      setNoteSavedBadge(false);
+    }
+  }, [selectedStudent?.student_id]);
+
   const resolvedTab: 'trainers' | 'students' =
     activeTab ?? (user?.is_trainer ? 'students' : 'trainers');
+
+  const invalidateCoaching = () => {
+    queryClient.invalidateQueries({ queryKey: ['my-students'] });
+    queryClient.invalidateQueries({ queryKey: ['coaching'] });
+    queryClient.invalidateQueries({ queryKey: ['sessions'] });
+  };
 
   const handleBecomeTrainer = async () => {
     try {
@@ -100,6 +159,67 @@ export const CoachingPage: React.FC = () => {
     }
   };
 
+  const handleSaveTrainerNote = async () => {
+    if (!selectedStudent || savingNote) return;
+    if (noteDraft.trim() === savedNote.trim()) return;
+    setSavingNote(true);
+    setNoteSavedBadge(false);
+    try {
+      const res = await api.updateTrainerStudentNote(selectedStudent.student_id, noteDraft);
+      const cleaned = res.note || '';
+      setSavedNote(cleaned);
+      setNoteDraft(cleaned);
+      setNoteSavedBadge(true);
+      queryClient.invalidateQueries({ queryKey: ['my-students'] });
+      setTimeout(() => setNoteSavedBadge(false), 2000);
+    } catch (e: any) {
+      alert(`Помилка збереження нотатки: ${e.message}`);
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
+  const handleCreateStudentProgram = async () => {
+    if (!selectedStudent) return;
+    try {
+      const defaultTitle = getNextDefaultTitle(
+        allPrograms.map((p) => p.title),
+        `Програма ${selectedStudent.user_info.full_name || ''}`.trim() || 'Програма'
+      );
+      const created = await api.createProgram({
+        title: defaultTitle,
+        assigned_student_id: selectedStudent.student_id,
+      });
+      queryClient.invalidateQueries({ queryKey: ['programs'] });
+      setProgramDefaultTitle(defaultTitle);
+      setProgramNewlyCreated(true);
+      setActiveProgram(created);
+    } catch (e: any) {
+      alert(`Помилка: ${e.message}`);
+    }
+  };
+
+  const handleCloneProgramForStudent = async (source: WorkoutProgram) => {
+    if (!selectedStudent || cloningProgramId) return;
+    setCloningProgramId(source.id);
+    try {
+      const studentShort = (selectedStudent.user_info.full_name || '').split(' ')[0];
+      const cloned = await api.cloneProgram(source.id, {
+        title: studentShort ? `${source.title} (${studentShort})` : `${source.title} (копія)`,
+        assigned_student_id: selectedStudent.student_id,
+      });
+      queryClient.invalidateQueries({ queryKey: ['programs'] });
+      setIsClonePickerOpen(false);
+      setProgramNewlyCreated(false);
+      setProgramDefaultTitle('');
+      setActiveProgram(cloned);
+    } catch (e: any) {
+      alert(`Помилка: ${e.message}`);
+    } finally {
+      setCloningProgramId(null);
+    }
+  };
+
   const sortedStudents = useMemo(() => {
     let filtered = [...students];
     if (searchQuery.trim()) {
@@ -111,9 +231,22 @@ export const CoachingPage: React.FC = () => {
     return filtered.sort((a, b) => {
       if (a.has_active_session && !b.has_active_session) return -1;
       if (!a.has_active_session && b.has_active_session) return 1;
+      const aUnrev = a.unreviewed_count || 0;
+      const bUnrev = b.unreviewed_count || 0;
+      if (aUnrev !== bUnrev) return bUnrev - aUnrev;
       return 0;
     });
   }, [students, searchQuery]);
+
+  const studentPrograms = useMemo(() => {
+    if (!selectedStudent) return [];
+    return allPrograms.filter((p) => p.assigned_student_id === selectedStudent.student_id);
+  }, [allPrograms, selectedStudent]);
+
+  const clonablePrograms = useMemo(() => {
+    if (!selectedStudent) return allPrograms;
+    return allPrograms.filter((p) => p.assigned_student_id !== selectedStudent.student_id);
+  }, [allPrograms, selectedStudent]);
 
   if (loadingMe || loadingTrainers || (user?.is_trainer && loadingStudents)) {
     return (
@@ -124,41 +257,258 @@ export const CoachingPage: React.FC = () => {
   }
 
   if (selectedStudent) {
+    const noteDirty = noteDraft.trim() !== savedNote.trim();
     return (
       <div className="flex flex-col h-full bg-slate-950 text-white pb-[70px]">
-        <div className="flex items-center gap-2 p-4 border-b border-slate-800 bg-slate-900 shrink-0">
-          <button
-            onClick={() => setSelectedStudent(null)}
-            className="w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-xl shrink-0 transition"
-          >
-            ‹
-          </button>
-          <div className="flex flex-1 gap-1 bg-slate-800 p-1 rounded-xl">
+        <div className="p-3 border-b border-slate-800 bg-slate-900 shrink-0 space-y-2">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setSelectedStudent(null)}
+              className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-xl shrink-0 transition"
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsStudentSwitcherOpen(true)}
+              className="flex-1 min-w-0 flex items-center justify-between px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 transition text-left"
+            >
+              <span className="font-bold text-sm truncate">
+                {selectedStudent.user_info.full_name}
+              </span>
+              <span className="text-[11px] text-gray-400 ml-2 flex-shrink-0">▾</span>
+            </button>
+          </div>
+
+          <div className="flex gap-1 bg-slate-800 p-1 rounded-xl">
             <button
               onClick={() => setStudentView('training')}
-              className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition truncate px-2 ${
+              className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition ${
                 studentView === 'training' ? 'bg-blue-600 text-white shadow' : 'text-gray-400 hover:text-white'
               }`}
             >
-              Тренування: {selectedStudent.user_info.full_name}
+              Тренування
             </button>
             <button
               onClick={() => setStudentView('stats')}
-              className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition truncate px-2 ${
+              className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition ${
                 studentView === 'stats' ? 'bg-teal-600 text-white shadow' : 'text-gray-400 hover:text-white'
               }`}
             >
               Статистика
             </button>
+            <button
+              onClick={() => setStudentView('profile')}
+              className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition ${
+                studentView === 'profile' ? 'bg-purple-600 text-white shadow' : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              Учень
+            </button>
           </div>
         </div>
+
         <div className="flex-1 overflow-y-auto">
-          {studentView === 'training' ? (
+          {studentView === 'training' && (
             <TrainingPage studentId={selectedStudent.student_id} />
-          ) : (
+          )}
+          {studentView === 'stats' && (
             <StatisticsPage studentId={selectedStudent.student_id} />
           )}
+          {studentView === 'profile' && (
+            <div className="p-4 space-y-4 pb-8">
+              {/* Приватна нотатка тренера */}
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-xs font-bold text-gray-300 uppercase tracking-wider">
+                      Приватна нотатка тренера
+                    </h3>
+                    <p className="text-[10px] text-gray-500 mt-0.5">
+                      Видно лише вам (травми, обмеження, цілі, інвентар)
+                    </p>
+                  </div>
+                  {savingNote && <span className="text-[10px] text-gray-400">Збереження...</span>}
+                  {!savingNote && noteSavedBadge && (
+                    <span className="text-[10px] text-teal-400 font-semibold">Збережено ✓</span>
+                  )}
+                </div>
+                <textarea
+                  value={noteDraft}
+                  onChange={(e) => setNoteDraft(e.target.value)}
+                  onBlur={handleSaveTrainerNote}
+                  placeholder="Напр.: берегти поперек, у залі немає блоку, мета — рекомпозиція..."
+                  rows={4}
+                  className="w-full px-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-purple-500 transition resize-none"
+                />
+                {noteDirty && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleSaveTrainerNote}
+                      disabled={savingNote}
+                      className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white transition disabled:opacity-50"
+                    >
+                      Зберегти нотатку
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Персональні програми учня */}
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold text-gray-300 uppercase tracking-wider">
+                    Програми учня
+                  </h3>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setIsClonePickerOpen(true)}
+                      className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-gray-200 transition"
+                    >
+                      📑 З моїх
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCreateStudentProgram}
+                      className="px-2.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-[11px] font-bold text-white transition"
+                    >
+                      + Нова
+                    </button>
+                  </div>
+                </div>
+
+                {studentPrograms.length === 0 ? (
+                  <p className="text-xs text-gray-500 py-2">
+                    У цього учня ще немає закріплених програм. Створіть нову або клонуйте одну зі своїх.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {studentPrograms.map((prog) => (
+                      <button
+                        key={prog.id}
+                        type="button"
+                        onClick={() => {
+                          setProgramNewlyCreated(false);
+                          setProgramDefaultTitle('');
+                          setActiveProgram(prog);
+                        }}
+                        className="w-full flex items-center gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-purple-500/50 text-left transition"
+                      >
+                        <div className="w-9 h-9 rounded-lg bg-purple-500/15 border border-purple-500/25 flex items-center justify-center text-base flex-shrink-0">
+                          📅
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-bold text-white truncate">{prog.title}</p>
+                          {prog.description && (
+                            <p className="text-[11px] text-gray-500 truncate">{prog.description}</p>
+                          )}
+                        </div>
+                        <span className="text-gray-600 text-sm">›</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
+
+        {/* Швидкий перемикач учнів */}
+        <PopupModal
+          isOpen={isStudentSwitcherOpen}
+          onClose={() => setIsStudentSwitcherOpen(false)}
+          title="Перемкнути учня"
+          expandable
+          zIndex={200}
+        >
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-2">
+            {sortedStudents.map((st) => {
+              const isCurrent = st.student_id === selectedStudent.student_id;
+              return (
+                <button
+                  key={st.student_id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedStudent(st);
+                    setIsStudentSwitcherOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between p-3 rounded-xl border text-left transition ${
+                    isCurrent
+                      ? 'bg-blue-600/15 border-blue-500/50 text-white'
+                      : 'bg-slate-900 border-slate-800 hover:border-slate-700 text-gray-200'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                        st.has_active_session ? 'bg-amber-400 animate-pulse' : 'bg-slate-600'
+                      }`}
+                    />
+                    <span className="text-sm font-semibold truncate">{st.user_info.full_name}</span>
+                  </div>
+                  {(st.unreviewed_count || 0) > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-teal-500/20 text-teal-300 text-[10px] font-bold">
+                      {st.unreviewed_count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </PopupModal>
+
+        {/* Клонувати існуючу програму для цього учня */}
+        <PopupModal
+          isOpen={isClonePickerOpen}
+          onClose={() => setIsClonePickerOpen(false)}
+          title="📑 Клонувати програму для учня"
+          expandable
+          zIndex={210}
+        >
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-2">
+            {clonablePrograms.length === 0 ? (
+              <p className="text-xs text-gray-500 text-center py-6">
+                Немає інших програм для клонування
+              </p>
+            ) : (
+              clonablePrograms.map((prog) => (
+                <button
+                  key={prog.id}
+                  type="button"
+                  disabled={cloningProgramId === prog.id}
+                  onClick={() => handleCloneProgramForStudent(prog)}
+                  className="w-full flex items-center justify-between p-3 rounded-xl bg-slate-900 border border-slate-800 hover:border-purple-500/50 text-left transition disabled:opacity-50"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-white truncate">{prog.title}</p>
+                    {prog.assigned_student_name && (
+                      <p className="text-[10px] text-gray-400">👤 {prog.assigned_student_name}</p>
+                    )}
+                  </div>
+                  <span className="text-xs text-purple-300 font-semibold flex-shrink-0 ml-2">
+                    {cloningProgramId === prog.id ? '…' : 'Клонувати'}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        </PopupModal>
+
+        <ProgramDetailModal
+          isOpen={!!activeProgram}
+          onClose={() => {
+            setActiveProgram(null);
+            setProgramNewlyCreated(false);
+            setProgramDefaultTitle('');
+          }}
+          program={activeProgram}
+          isNewlyCreated={programNewlyCreated}
+          initialDefaultTitle={programDefaultTitle}
+          onUpdate={() => queryClient.invalidateQueries({ queryKey: ['programs'] })}
+          zIndex={160}
+        />
       </div>
     );
   }
@@ -185,6 +535,11 @@ export const CoachingPage: React.FC = () => {
           }`}
         >
           Мої учні
+          {unreviewedSessions.length > 0 && (
+            <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-teal-500/25 text-teal-200 text-[10px] font-bold">
+              {unreviewedSessions.length}
+            </span>
+          )}
         </button>
       </div>
 
@@ -244,6 +599,108 @@ export const CoachingPage: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-4">
+                {/* Зараз у залі (LIVE) */}
+                {liveSessions.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 px-1">
+                      <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+                      <h3 className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                        Зараз у залі ({liveSessions.length})
+                      </h3>
+                    </div>
+                    <div className="flex gap-2 overflow-x-auto scrollbar-none pb-1">
+                      {liveSessions.map((ls) => (
+                        <button
+                          key={ls.session_id}
+                          type="button"
+                          onClick={() => setDirectSessionId(ls.session_id)}
+                          className="flex-shrink-0 w-48 p-3 rounded-2xl bg-amber-950/25 border border-amber-700/50 hover:border-amber-500 text-left transition space-y-1"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-white truncate">
+                              {ls.student_name}
+                            </span>
+                            <span className="text-[10px] font-mono text-amber-300 flex-shrink-0">
+                              {ls.completed_sets}/{ls.total_sets}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-amber-200/80 truncate">{ls.title}</p>
+                          {ls.current_exercise_name && (
+                            <p className="text-[10px] text-gray-400 truncate">
+                              → {ls.current_exercise_name}
+                            </p>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* На перевірку (непереглянуті DONE-сесії) */}
+                {unreviewedSessions.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-teal-300 px-1">
+                      На перевірку ({unreviewedSessions.length})
+                    </h3>
+                    <div className="space-y-1.5">
+                      {unreviewedSessions.slice(0, 5).map((item) => (
+                        <button
+                          key={item.session_id}
+                          type="button"
+                          onClick={() => setDirectSessionId(item.session_id)}
+                          className="w-full p-3 rounded-2xl bg-slate-900 border border-teal-800/40 hover:border-teal-500/60 text-left transition space-y-1"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-white truncate">
+                              {item.student_name} · <span className="text-gray-300 font-medium">{item.title}</span>
+                            </p>
+                            <span className="text-[10px] text-gray-500 flex-shrink-0">
+                              {new Date(item.planned_date + 'T00:00:00').toLocaleDateString('uk-UA', {
+                                day: 'numeric',
+                                month: 'short',
+                              })}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                            <span className="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 font-semibold">
+                              {item.completed_sets}/{item.planned_sets} підх.
+                            </span>
+                            {item.extra_sets > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 font-semibold">
+                                +{item.extra_sets} дод.
+                              </span>
+                            )}
+                            {item.avg_rpe_delta != null && (
+                              <span
+                                className={`px-1.5 py-0.5 rounded font-semibold ${
+                                  item.avg_rpe_delta >= 0.8
+                                    ? 'bg-rose-500/15 text-rose-300'
+                                    : item.avg_rpe_delta <= -0.8
+                                    ? 'bg-sky-500/15 text-sky-300'
+                                    : 'bg-slate-800 text-gray-300'
+                                }`}
+                              >
+                                ΔRPE {item.avg_rpe_delta > 0 ? '+' : ''}
+                                {formatNum(item.avg_rpe_delta)}
+                              </span>
+                            )}
+                            {item.feedback_rating != null && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-semibold">
+                                Самопочуття {item.feedback_rating}/5
+                              </span>
+                            )}
+                          </div>
+                          {item.feedback_comment && (
+                            <p className="text-[11px] text-gray-400 truncate">
+                              💬 {item.feedback_comment}
+                            </p>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex gap-2 relative">
                   <input
                     type="text"
@@ -282,7 +739,10 @@ export const CoachingPage: React.FC = () => {
                       <div
                         key={st.id}
                         className="bg-slate-900 p-4 rounded-2xl flex items-center justify-between border border-slate-800 hover:border-blue-500/40 cursor-pointer transition"
-                        onClick={() => setSelectedStudent(st)}
+                        onClick={() => {
+                          setStudentView('training');
+                          setSelectedStudent(st);
+                        }}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <div className="relative flex-shrink-0">
@@ -294,13 +754,38 @@ export const CoachingPage: React.FC = () => {
                             )}
                           </div>
                           <div className="min-w-0">
-                            <div className="font-semibold text-base truncate">{st.user_info.full_name}</div>
-                            <div className="text-xs text-gray-400 truncate">
-                              {st.user_info.username ? `@${st.user_info.username}` : 'без username'}
-                              {st.can_view_history_after && (
-                                <span className="ml-2 text-gray-500">
-                                  · з {new Date(st.can_view_history_after).toLocaleDateString('uk-UA')}
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-semibold text-base truncate">
+                                {st.user_info.full_name}
+                              </span>
+                              {(st.unreviewed_count || 0) > 0 && (
+                                <span className="px-1.5 py-0.5 rounded-full bg-teal-500/20 text-teal-300 text-[10px] font-bold flex-shrink-0">
+                                  {st.unreviewed_count} нов.
                                 </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-gray-400 truncate">
+                              {st.has_active_session && st.active_session_id ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setDirectSessionId(st.active_session_id!);
+                                  }}
+                                  className="text-amber-300 hover:underline font-semibold"
+                                >
+                                  ▶ {st.active_session_title || 'Активне'} ({st.active_completed_sets ?? 0}/
+                                  {st.active_total_sets ?? 0})
+                                </button>
+                              ) : (
+                                <>
+                                  {st.user_info.username ? `@${st.user_info.username}` : 'без username'}
+                                  {st.can_view_history_after && (
+                                    <span className="ml-2 text-gray-500">
+                                      · з {new Date(st.can_view_history_after).toLocaleDateString('uk-UA')}
+                                    </span>
+                                  )}
+                                </>
                               )}
                             </div>
                           </div>
@@ -324,6 +809,15 @@ export const CoachingPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      <SessionDetailModal
+        isOpen={!!directSessionId}
+        onClose={() => setDirectSessionId(null)}
+        sessionId={directSessionId}
+        onSwitchSession={(nextId) => setDirectSessionId(nextId)}
+        onUpdate={invalidateCoaching}
+        zIndex={180}
+      />
     </div>
   );
 };

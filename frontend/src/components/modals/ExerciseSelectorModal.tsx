@@ -3,9 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api';
 import { Exercise, MuscleGroup, Tag } from '../../types';
 import { matchesMuscleFilter } from '../../utils/muscles';
+import { BottomSheet } from './BottomSheet';
 import { ExerciseFormModal } from './ExerciseFormModal';
 import { ExerciseInfoModal } from './ExerciseInfoModal';
-import { FullscreenModal } from './FullscreenModal';
 import { MusclePickerModal } from './MusclePickerModal';
 import { TagPickerModal } from './TagPickerModal';
 
@@ -163,12 +163,20 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
     );
   };
 
+  const handleRequestClose = () => {
+    if (isMuscleFilterOpen || isTagFilterOpen || !!infoExercise || isFormOpen) return;
+    onClose();
+  };
+
   return (
     <>
-      <FullscreenModal
+      <BottomSheet
         isOpen={isOpen}
-        onClose={onClose}
+        onClose={handleRequestClose}
+        onRequestClose={handleRequestClose}
         title="🎯 Виберіть вправи"
+        fullHeight
+        hideCloseButton
         zIndex={zIndex}
         headerCenter={
           <button
@@ -273,7 +281,7 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
             </div>
           )}
         </div>
-      </FullscreenModal>
+      </BottomSheet>
 
       <MusclePickerModal
         isOpen={isMuscleFilterOpen}

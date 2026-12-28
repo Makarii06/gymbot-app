@@ -79,7 +79,7 @@ export const SetIndexBadge: React.FC<SetIndexBadgeProps> = ({
 
       {menuPos &&
         createPortal(
-          <div className="fixed inset-0 z-[9999]" onClick={closeMenu}>
+          <div className="fixed inset-0 z-[9999] pointer-events-auto" onClick={closeMenu}>
             <div
               className="fixed w-52 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-1.5 space-y-1 text-white"
               style={{ top: menuPos.top, left: menuPos.left, animation: 'fadeInScale 0.14s ease-out' }}

@@ -20,6 +20,7 @@ from app.schemas import (
     ExerciseReorderItem,
     WorkoutDayCreate,
     WorkoutDayDetailResponse,
+    WorkoutDayFromDraftCreate,
     WorkoutDayResponse,
     WorkoutDayUpdate,
     WorkoutExerciseAddRequest,
@@ -136,6 +137,69 @@ async def create_day(
     await db.commit()
     await db.refresh(db_day)
     return db_day
+
+
+@router.post("/from-draft", response_model=WorkoutDayDetailResponse, status_code=status.HTTP_201_CREATED)
+async def save_workout_day_from_draft(
+    data: WorkoutDayFromDraftCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if data.workout_day_id is not None:
+        res = await db.execute(
+            select(WorkoutDay)
+            .where(WorkoutDay.id == data.workout_day_id)
+            .options(selectinload(WorkoutDay.exercises).selectinload(WorkoutExercise.sets))
+        )
+        db_day = res.scalars().unique().one_or_none()
+        if not db_day:
+            raise HTTPException(status_code=404, detail="Шаблон тренування не знайдено")
+        if db_day.owner_id != current_user.id:
+            raise HTTPException(status_code=403, detail="Немає прав для редагування цього шаблону")
+        db_day.title = data.title.strip()
+        db_day.description = data.description.strip() if data.description else None
+        for old_ex in list(db_day.exercises):
+            await db.delete(old_ex)
+        await db.flush()
+    else:
+        db_day = WorkoutDay(
+            owner_id=current_user.id,
+            program_id=None,
+            position=None,
+            title=data.title.strip(),
+            description=data.description.strip() if data.description else None,
+        )
+        db.add(db_day)
+        await db.flush()
+
+    for idx, ex_item in enumerate(data.exercises):
+        ex = await ensure_exercise_accessible(db, ex_item.exercise_id, current_user)
+        we = WorkoutExercise(
+            workout_day_id=db_day.id,
+            exercise_id=ex.id,
+            position=idx + 1,
+            note=ex_item.note.strip() if ex_item.note else None,
+        )
+        db.add(we)
+        await db.flush()
+        for s_idx, st in enumerate(ex_item.sets):
+            db.add(
+                WorkoutSetTemplate(
+                    workout_exercise_id=we.id,
+                    position=s_idx + 1,
+                    target_reps=st.planned_reps,
+                    target_reps_max=st.planned_reps_max,
+                    target_weight=st.planned_weight,
+                    target_duration_sec=st.planned_duration_sec,
+                    target_rpe=st.planned_rpe,
+                    is_warmup=st.is_warmup,
+                )
+            )
+
+    await db.commit()
+    result = await db.execute(_workout_day_detail_query().where(WorkoutDay.id == db_day.id))
+    loaded = result.scalars().unique().one()
+    return await serialize_workout_day_detail(db, loaded, current_user.id)
 
 
 @router.get("/{day_id}", response_model=WorkoutDayDetailResponse)

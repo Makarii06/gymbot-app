@@ -1,20 +1,24 @@
 # AI_CONTEXT.md — Інструкція та контекст для AI-асистента (GymBot)
 
 > Цей файл призначений для швидкого введення в контекст нового чату Antigravity, підключеного до папки `C:\Projects\Project1\gym_bot-app`.
-> Усі зміни схеми БД, API, безпеки, UX та документації актуальні станом на міграцію Alembic **`0002_add_rpe_and_reps_max`**.
+> Усі зміни схеми БД, API, безпеки, UX та документації актуальні станом на міграцію Alembic **`0004_coach_workspace_v13`**.
 
 ---
 
 ## 1. Коротко про проєкт
 
-**GymBot** — Telegram Mini App (TMA) + Telegram-бот для планування, покрокового виконання та аналізу тренувань із підтримкою сценарію **Тренер ↔ Учень** (інвайти через бота, призначення тренувань, блокування редагування плану учнем, обмеження історії `can_view_history_after`, live-синхронізація активних сесій).
+**GymBot** — Telegram Mini App (TMA) + Telegram-бот для планування, покрокового виконання та аналізу тренувань із підтримкою сценарію **Тренер ↔ Учень** (інвайти через бота, прив'язка персональних програм, live-хаб активних учнів, інбокс «На перевірку», звірка «План vs Факт», обмеження історії `can_view_history_after`, live-синхронізація активних сесій).
 
 **Поточний стан:**
-- Реалізовано повний UX-редізайн, виправлення безпеки (IDOR, HTML-escaping, WebSocket JSON auth handshake, інвайт згорає лише при прийнятті), **гнучкі колонки підходів** (`Повтори`, `Вага (кг)`, `Час (сек)`, `RPE`), **діапазони повторень (`8-12`)**, підказки-placeholders із минулого тренування + кнопка `↺ Підставити`.
+- **v1.0–v1.1:** UX-редізайн, виправлення безпеки (IDOR, HTML-escaping, WebSocket JSON auth handshake, інвайт згорає лише при прийнятті), гнучкі колонки підходів (`Повтори`, `Вага (кг)`, `Час (сек)`, `RPE`), діапазони повторень (`8-12`), підказки-placeholders із минулого тренування + `↺ Підставити`.
+- **v1.2 (завершено):** 44-вузлова / 31-листкова ієрархія м'язів (`slug`, `body_region`, `view_side`, `role`, `activation_weight`), `details` і `tracking_type` на вправах, перевикористовувана SVG-мапа тіла (`gemini-svg.svg`, `580×550`), статистика «Радіальні кільця» (`MAX` на підхід, режими «Із коефіцієнтами» / «Тільки Primary»), `GET /api/stats/exercise-history/{id}`, повноекранні swipe-down шторки (`vaul`, без `✕`), оновлені двотабові `ExerciseInfoModal` та `ExerciseFormModal`, розгортання малих списків (`expandable`).
+- **v1.3 (завершено):** робочий простір тренера — прив'язка програм до учнів (`assigned_student_id`), глибоке клонування програм, автопідсвітка «Наступне» у `TemplateSelectorModal`, стрічка **«Зараз у залі (LIVE)»** та швидкий **Live Switcher Strip** у `SessionDetailModal`, інбокс **«На перевірку»** (`reviewed_at`, `avg_rpe_delta`), звіт **«План vs Факт»** у `DONE`-сесіях, опціональний фідбек учня при завершенні (`1–5` + коментар), приватна нотатка тренера (`trainer_note`), **Варіант 4Б** (чистий поділ «план тренера / факт учня + додаткові підходи `is_extra`»), копіювання сесії на дату (`plan` / `actual`) і заборона переносити `DONE`-сесію на майбутню дату.
+- **v1.4 (завершено):** ШІ-помічник (одноразові команди, `gemini-transcribe-1` STT, `gemini-3.5-flash-lite` Function Calling без запису в БД, передзаповнений `ExerciseFormModal`, `POST /api/sessions/from-draft`).
+- **v1.5 (завершено):** **ШІ-середовище (`AiWorkspaceModal` / Draft Workspace)** — плаваюча кнопка `✨` перенесена вліво (`bottom-24 left-4`, не перекриває `+`), перемикач моделі **`gemini-3.5-flash-lite` / `gemini-helium`** (`localStorage: gymbot_ai_model`), 3-крокова схема агента (upfront pre-fetch `user_id`, списку учнів, усіх вправ і 31 м'яза + єдиний `get_planning_context` без фільтра `can_view_history_after` для останніх 5 сесій + обов'язковий `planned_rpe`), жорсткі правила генерації вправ (2–5 листкових м'язів, опис 3–7 слів з акцентом варіації, техніка `details`, без тегів), збереження отримувача `assign_to_student_id` при уточненнях, auto-promote інлайнових `new_exercise` у видимі вкладки, оновлений UI (`DraftExerciseCard`, повзунки з числовими вагами м'язів, 2 вкладки `Основне`/`М'язи`, опис блоку, пікер відпочинку), атомарні `POST /api/workout-days/from-draft` та `POST /api/programs/from-draft`, а також **генерація медіа техніки виконання вправи** (`ExerciseMediaGenerator`: `GIF 2×2` на `gemini-nano-banana-2.1` + `Pillow` або `Відео 4с` на `gemini-omni-1.2-flash`).
 - Docker Compose використовує стабільний `name: gymbot` (без хардкоду `container_name`).
-- Alembic head: `0002_add_rpe_and_reps_max`.
-- Тести бекенду: **16 passed** (`docker compose exec -T backend pytest -v`).
-- Збірка фронтенду: **`npm --prefix frontend run build`** проходить без помилок.
+- Alembic head: **`0004_coach_workspace_v13`** (міграції для v1.4/v1.5 не потрібні).
+- Тести бекенду: **39 passed** (`docker compose exec -T backend pytest -v`).
+- Збірка фронтенду: **`npm --prefix frontend run build`** проходить без помилок (`tsc -b && vite build`).
 
 **Спілкування:** Завжди відповідай користувачу українською мовою.
 
@@ -25,8 +29,8 @@
 | Сервіс | Стек | Роль |
 | :--- | :--- | :--- |
 | `db` | `postgres:16-alpine` (`:5432`) | Основна БД, healthcheck через env-змінні `POSTGRES_USER` / `POSTGRES_DB`. |
-| `redis` | `redis:7-alpine` (`:6379`) | Кешування груп м'язів (`muscle_groups:all`) та Pub/Sub шина для live-синхронізації сесій. |
-| `backend` | Python 3.12, FastAPI `0.115.5`, SQLAlchemy `2.0.36` (async + `asyncpg`), Alembic `1.14.0`, Pydantic `2.10.3`, `redis[hiredis]`, `httpx` | REST API + WebSocket + статика `/media`. При старті автоматично виконує `alembic upgrade head`. Підтримує `DEV_AUTH_BYPASS`, `PYTHONUNBUFFERED=1`. |
+| `redis` | `redis:7-alpine` (`:6379`) | Кешування груп м'язів (`muscle_groups:all:v2`) та Pub/Sub шина для live-синхронізації сесій. |
+| `backend` | Python 3.12, FastAPI `0.115.5`, SQLAlchemy `2.0.36` (async + `asyncpg`), Alembic `1.14.0`, Pydantic `>=2.12.5`, `google-genai>=3.8.0`, `Pillow>=10.4.0`, `redis[hiredis]`, `httpx` | REST API + WebSocket + статика `/media` + ШІ-помічник і генерація медіа (Gemini Interactions API). При старті автоматично виконує `alembic upgrade head`. Підтримує `DEV_AUTH_BYPASS`, `PYTHONUNBUFFERED=1`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_TRANSCRIBE_MODEL`, `GEMINI_IMAGE_MODEL`, `GEMINI_VIDEO_MODEL`. |
 | `frontend` | React `18.3.1`, TypeScript `5.6.2`, Vite `5.4.10`, TailwindCSS `4.3.1`, `@tanstack/react-query`, `vaul` | Telegram Mini App UI (`max-w-md`, темна тема `slate-950`, справжній повноекранний `100dvh` режим для модалок і swipeable bottom sheets). Підтримує `VITE_DEV_AUTH`. |
 | `gateway` | `nginx:alpine` (`:8080 → :80`) | Єдина точка входу: `/api/ws` (WebSocket), `/api`, `/media` → `backend:8000`; `/` (HMR) → `frontend:5173`. Ліміт `client_max_body_size 50M`. |
 | `bot` | `aiogram 3.15.0`, `httpx` | Telegram-бот у режимі polling (`PYTHONUNBUFFERED=1`). **Не ходить у БД напряму** — викликає внутрішні HTTP-ендпоінти `/api/internal/bot/*` із заголовком `X-Internal-Secret`. |
@@ -38,6 +42,8 @@
 Джерело істини: `backend/app/models.py` + Alembic-міграції:
 - `0001_initial_schema` — базова схема v1.0 (19 таблиць).
 - `0002_add_rpe_and_reps_max` — додано `target_reps_max`, `target_rpe` у `workout_set_templates` та `planned_reps_max`, `planned_rpe`, `actual_rpe` у `session_exercise_sets`.
+- `0003_muscle_hierarchy_v12` — додано `slug` (UK), `body_region`, `view_side` у `muscle_groups` (очищено стару ієрархію); `role`, `activation_weight` у `exercise_muscles`; `details`, `tracking_type` у `exercises`.
+- `0004_coach_workspace_v13` — додано `trainer_note` у `trainer_relationships`; `assigned_student_id` у `workout_programs`; `reviewed_at`, `student_feedback_rating`, `student_feedback_comment` у `training_sessions`; `is_extra` у `session_exercise_sets`.
 
 ### Mermaid ER-діаграма
 
@@ -58,6 +64,7 @@ erDiagram
         bigint student_id FK
         string status
         date can_view_history_after
+        text trainer_note
         datetime created_at
     }
 
@@ -84,6 +91,9 @@ erDiagram
         bigint id PK
         bigint parent_group_id FK
         string name UK
+        string slug UK
+        string body_region
+        string view_side
     }
 
     exercises {
@@ -92,6 +102,8 @@ erDiagram
         bigint source_exercise_id FK
         string name
         text description
+        text details
+        string tracking_type
         boolean is_system
         datetime archived_at
         datetime created_at
@@ -114,6 +126,8 @@ erDiagram
     exercise_muscles {
         bigint exercise_id PK, FK
         bigint muscle_group_id PK, FK
+        string role
+        numeric activation_weight
     }
 
     user_exercise_notes {
@@ -127,6 +141,7 @@ erDiagram
     workout_programs {
         bigint id PK
         bigint owner_id FK
+        bigint assigned_student_id FK
         bigint source_program_id FK
         string title
         text description
@@ -175,6 +190,9 @@ erDiagram
         date planned_date
         int rest_duration_seconds
         boolean is_editable_by_student
+        datetime reviewed_at
+        int student_feedback_rating
+        text student_feedback_comment
         datetime started_at
         datetime finished_at
         datetime created_at
@@ -203,6 +221,7 @@ erDiagram
         numeric actual_rpe
         boolean completed
         boolean is_warmup
+        boolean is_extra
     }
 
     body_measurements {
@@ -253,13 +272,16 @@ erDiagram
 ```
 
 Ключові інваріанти БД:
-- `exercise_muscles` — чистий M:N без коефіцієнтів; статистика рахує кількість виконаних нерозминочних підходів (`completed = true AND is_warmup = false`).
-- `muscle_groups.parent_group_id` — self-FK; ідемпотентний seed при старті (`груди`, `спина`, `плечі`, `руки`, `ноги`, `прес` + підгрупи).
-- `exercises`: `CheckConstraint("(is_system = true AND owner_id IS NULL) OR (is_system = false AND owner_id IS NOT NULL)")`, soft-delete через `archived_at`; `ON DELETE RESTRICT` на `workout_exercises.exercise_id` і `session_exercises.exercise_id`.
+- `muscle_groups`: **44 вузли** (`7` L1 + `6` проміжних L2 + **`31` листок** зі слагами точно за `gemini-svg.svg`), CHECK на `body_region IN ('upper', 'lower', 'core')` та `view_side IN ('front', 'back', 'both')`; ідемпотентний upsert при старті (`seed_muscle_groups`). Без `is_primary_filter` і `movement_pattern`.
+- `exercise_muscles`: вправи прив'язуються **виключно до 31 листка** (`validate_and_normalize_exercise_muscles`); `role IN ('primary', 'secondary', 'stabilizer')`, `activation_weight` — `Numeric(3, 2)` (`0.05..1.00`, дефолти `1.00 / 0.50 / 0.25`).
+- Статистика `/api/stats/muscle-load`: враховує лише виконані нерозминочні підходи (`status = 'DONE'`, `completed = true`, `is_warmup = false`), агрегує до батьківських груп строго за правилом **`MAX` на підхід** (не сума).
+- `exercises`: `CheckConstraint("(is_system = true AND owner_id IS NULL) OR (is_system = false AND owner_id IS NOT NULL)")`, `tracking_type IN ('reps', 'duration')` (default `'reps'`), окреме поле `details`, soft-delete через `archived_at`; `ON DELETE RESTRICT` на `workout_exercises.exercise_id` і `session_exercises.exercise_id`.
 - `user_exercise_notes`: `UNIQUE(user_id, exercise_id)` — особиста нотатка на вправу, окремо від `workout_exercises.note` та `session_exercises.note`.
+- `workout_programs.assigned_student_id`: nullable FK (`users.id ON DELETE SET NULL`) — прив'язка персональної програми до активного учня (`NULL` = особиста/загальний шаблон).
 - `workout_days`: `program_id IS NULL` → шаблон у Галереї; `program_id IS NOT NULL` → день програми (`ON DELETE CASCADE`).
-- `trainer_relationships`: `UNIQUE(trainer_id, student_id)`, `CHECK(trainer_id <> student_id)`, `can_view_history_after`.
-- `training_sessions`: `CHECK(status IN ('PLANNED', 'IN_PROGRESS', 'DONE'))`.
+- `trainer_relationships`: `UNIQUE(trainer_id, student_id)`, `CHECK(trainer_id <> student_id)`, `can_view_history_after`, приватна `trainer_note` (віддається лише тренеру у `/students`, ніколи в `/trainers`).
+- `training_sessions`: `CHECK(status IN ('PLANNED', 'IN_PROGRESS', 'DONE'))`, `CHECK(student_feedback_rating IS NULL OR student_feedback_rating BETWEEN 1 AND 5)`, `reviewed_at`. Колонка `is_editable_by_student` лишилась у БД для сумісності, але логіка прав перейшла на чистий поділ **План тренера / Факт учня**. Завершене тренування (`DONE`) не можна переносити на майбутню дату (`400`).
+- `session_exercise_sets`: `is_extra` (default `false`) — додаткові фактичні підходи учня (усі `planned_* = NULL`), які він може додавати під час `IN_PROGRESS`/`DONE` і видаляти, не чіпаючи заплановані тренером рядки.
 - `body_measurements`: `UNIQUE(user_id, measurement_date)`.
 - `workout_set_templates` & `session_exercise_sets`: `target_rpe`, `planned_rpe`, `actual_rpe` — `Numeric(3, 1)` (валідація `1..10` у Pydantic); `target_reps_max` / `planned_reps_max` — `Integer`.
 
@@ -274,24 +296,32 @@ erDiagram
   - `storage.py` — `StorageService` + `LocalStorageService` (перевірка MIME, ліміт 50 MB, `copy_media` через `shutil.copy2`, `delete_media`).
   - `realtime.py` — `CacheService` (Redis) та `SessionBroadcaster` (Redis Pub/Sub `session:<id>` + fallback на `asyncio.Queue`).
   - `notifications.py` — fail-soft Telegram Bot API сповіщення з `html.escape()` (так само `html.escape()` у `bot/main.py`).
-  - `exercises.py` — `ensure_exercise_accessible` (IDOR-захист), `seed_muscle_groups`, нотатки, `saved_source_ids`, `soft_or_hard_delete_exercise`, `save_foreign_exercise`.
-  - `sessions.py` — `get_session_with_access`, `check_plan_edit_permission`, `get_last_sets_map` (повертає `reps`, `weight`, `duration_sec`, `rpe`, `is_warmup`, `date`), `save_session_as_template` (копіює `planned_reps_max` і `planned_rpe`).
+  - `exercises.py` — `ensure_exercise_accessible` (IDOR-захист), `seed_muscle_groups` (44/31 ієрархія з `slug`, `body_region`, `view_side`), `validate_and_normalize_exercise_muscles` (лише листки, `role`, `activation_weight`), `DEFAULT_ROLE_WEIGHTS`, `L1_ORDER`, нотатки, `saved_source_ids`, `soft_or_hard_delete_exercise`, `save_foreign_exercise` (копіює `details`, `tracking_type`, `role`, `activation_weight`).
+  - `sessions.py` — `get_session_with_access`, `check_plan_edit_permission` (для сесій з `trainer_id IS NOT NULL` план редагує лише тренер), `get_last_sets_map`, `save_session_as_template` (пропускає `is_extra` підходи, якщо є планові).
+  - `ai_assistant.py` — `transcribe_audio` (`gemini-transcribe-1`, `v1beta`, `mode="smart"`, `custom_vocabulary`), `run_ai_command` (v1.4 сумісність) і `run_ai_workspace` (v1.5 Draft Workspace: вибір `gemini-3.5-flash-lite` / `gemini-helium`, 12 read-only інструментів включно зі статистикою `can_view_history_after`, 8 нетермінальних `draft_*` інструментів із `draft:<temp_id>`, топологічне сортування та `depends_on`, уточнення через `current_drafts`).
+  - `ai_media.py` — `generate_exercise_media`: `gif_2x2` (`gemini-nano-banana-2.1` + нарізка `Pillow` у ping-pong GIF із 6 кадрів `480×480`) та `video_omni` (`gemini-omni-1.2-flash`, `720p`, MP4).
 - `api/`:
-  - `exercises.py` (`/api/exercises`): CRUD, `/muscle-groups`, `/muscle-groups/seed`, `/{id}/save`, `/{id}/note`, `/{id}/media`.
+  - `exercises.py` (`/api/exercises`): CRUD (з `details`, `tracking_type`, `muscles`), рекурсивна фільтрація `?muscle_group_id=` по нащадках L1/L2/L3, `/muscle-groups` (кеш `muscle_groups:all:v2`, скидається при старті), `/muscle-groups/seed`, `/{id}/save`, `/{id}/note`, `/{id}/media`.
   - `tags.py` (`/api/tags`): системні та користувацькі теги через `user_tags`.
-  - `workout_days.py` (`/api/workout-days`): шаблони днів, `POST /{day_id}/copy-from/{source_day_id}` (порожня ціль копіює вправи + назву/опис; непорожня додає вправи в кінець без зміни назви/опису; використовує `.execution_options(populate_existing=True)`), `with_initial_set`, `target_reps_max`, `target_rpe`.
-  - `programs.py` (`/api/programs`): програми, дні програми (`from-gallery` копіює `target_reps_max` та `target_rpe`).
+  - `workout_days.py` (`/api/workout-days`): шаблони днів, `POST /{day_id}/copy-from/{source_day_id}` (`populate_existing=True`), `with_initial_set`, `target_reps_max`, `target_rpe`.
+  - `programs.py` (`/api/programs`): програми з `assigned_student_id` / `assigned_student_name`, `POST /{id}/clone` (глибоке клонування програми з днями/вправами/підходами), дні програми (`from-gallery`).
   - `sessions.py` (`/api/sessions`):
-    - `_get_session_exercise_or_404` (IDOR-захист на всіх set-ендпоінтах);
-    - перевірка `WorkoutDay.owner_id` при `from_workout_day_id`;
-    - `POST /{id}/copy-from/{source_day_id}`, `notify_student` (default `true` у схемі, UI створює сесії без автоспаму і має явну кнопку `POST /{id}/notify-student`);
-    - `with_initial_set` (`completed=True` для минулих `DONE`-сесій);
-    - `update_session_set` використовує `data.model_fields_set` (дозволяє явно очищати поля значенням `null`, напр. скидати `planned_reps_max` або `RPE`);
-    - `complete-all-sets` заповнює `actual_rpe = actual_rpe ?? planned_rpe`.
-  - `ws.py` (`/api/ws/sessions/{id}`): WebSocket live-синхронізація через JSON auth handshake (`{ "type": "auth", "init_data": "..." }`, без токенів у query string).
-  - `stats.py` (`/api/stats`): `/muscle-load`, `/overview`, `/exercise-progress/{exercise_id}`, `/performed-exercises` (з повагою до `can_view_history_after`).
-  - `measurements.py` (`/api/measurements`): частковий `upsert_measurement` (оновлює лише передані поля).
-  - `coaching.py` (`/api/coaching`): `become-trainer`, `invite-link` (з `force_new`), `trainers`, `students`, `students/{id}/sessions`.
+    - `_get_session_exercise_or_404` (IDOR-захист); перевірка `WorkoutDay.owner_id` при `from_workout_day_id`;
+    - `PATCH /{id}` блокує перенесення `DONE`-сесії на майбутню дату (`400`);
+    - `PATCH /{id}/finish` приймає опціональний фідбек учня (`feedback_rating 1..5`, `feedback_comment`) і скидає `reviewed_at` для перевірки тренером;
+    - `POST /{id}/review` (лише тренер позначає `reviewed_at`);
+    - `POST /{id}/duplicate` (`planned_date`, `source_mode: 'plan' | 'actual'`, `notify_student`);
+    - `POST /{id}/copy-from/{source_day_id}` (при копіюванні в порожню сесію записує `source_workout_day_id`);
+    - `POST /{id}/exercises/{se_id}/sets` і `DELETE .../sets/{set_id}` — Варіант 4Б (`is_extra=True` для учня під час `IN_PROGRESS`/`DONE`, заборона видаляти планові рядки тренера);
+    - `update_session_set` використовує `model_fields_set` (дозволяє очищати поля значенням `null`; учень може перемикати `is_warmup` на своїх `is_extra`);
+    - `POST /{id}/notify-student`, `complete-all-sets`.
+  - `ws.py` (`/api/ws/sessions/{id}`): WebSocket live-синхронізація через JSON auth handshake (`{ "type": "auth", "init_data": "..." }`).
+  - `stats.py` (`/api/stats`): `/muscle-load` (параметр `mode=weighted|primary_only`, `MAX` на підхід, дерево `groups` 7 L1→L2→L3, `leaf_loads`, `max_l1_load`, `total_working_sets`), `/overview`, `/exercise-progress/{exercise_id}`, `/performed-exercises`, **`/exercise-history/{exercise_id}`** (KPI: `max_weight`, Epley `estimated_1rm`, `best_set`, `best_session_volume`, `max_duration_sec`, `total_duration_sec` + історія підходів по датах; усе з повагою до `can_view_history_after`).
+  - `measurements.py` (`/api/measurements`): частковий `upsert_measurement`.
+  - `coaching.py` (`/api/coaching`): `become-trainer`, `invite-link` (`force_new`), `trainers`, `students` (з приватною `trainer_note`, активною сесією та `unreviewed_count`), `PATCH /students/{id}/note`, `GET /live-sessions`, `GET /unreviewed-sessions` (з `avg_rpe_delta` та фідбеком), `GET /students/{id}/next-program-day`, `students/{id}/sessions`.
+  - `ai.py` (`/api/ai`): `POST /transcribe` (ліміт 15 МБ), `POST /command` (v1.4), `POST /workspace` (v1.5 Draft Workspace), `POST /generate-exercise-media` (повертає GIF або MP4 із `X-Generated-Filename`).
+  - `workout_days.py` та `programs.py` доповнено атомарними `POST /api/workout-days/from-draft` та `POST /api/programs/from-draft` (створення/оновлення з `day_id_map` і захистом від осиротілих днів).
+  - `sessions.py` доповнено атомарним `POST /api/sessions/from-draft` (створення сесії для себе/учня разом із новими вправами в одній транзакції).
   - `internal.py` (`/api/internal/bot/*`): `register-user`, `check-invite` (**не спалює код**), `accept-coach` (валідує та спалює код атомарно в одній транзакції).
 
 ---
@@ -300,33 +330,50 @@ erDiagram
 
 - `types.ts`, `api.ts` — типізовані моделі та fetch-клієнт з `Authorization: Bearer <initData>`.
 - `utils/`:
-  - `format.ts` — `formatNum` (без зайвих нулів після коми), `computeWorkIndices`, `formatRepsRange`, `parseRepsRange` (`10`, `8-12`, `8–12`, нормалізує `12-8` → `8-12`), `parseRpe`, `detectTemplateColumns`, `detectSessionColumns` (якщо шаблон має `Повт + RPE` без ваги, у сесії `Вага (кг)` відкривається автоматично), `formatLastSetsSummary`.
-  - `muscles.ts` — фільтрація вправ по батьківській групі м'язів + дочірніх підгрупах.
+  - `format.ts` — `formatNum`, `formatDuration`, `computeWorkIndices`, `formatRepsRange`, `parseRepsRange`, `parseRpe`, `detectTemplateColumns(sets, trackingType)`, `detectSessionColumns(sets, lastSets, trackingType)`, `formatLastSetsSummary`.
+  - `muscles.ts` — рекурсивна фільтрація по L1→L2→L3 (`getDescendantIds`, `matchesMuscleFilter`), `getLeafMuscleGroups`, `isLeafMuscleGroup`, `DEFAULT_ROLE_WEIGHTS`, `ROLE_LABELS`.
+  - `planVsActual.ts` — `analyzeSetPlanVsActual`, `computeSessionComparison` (статуси `extra`/`missed`/`on_target`/`below`/`above`, дельти повторів/ваги/часу/RPE, підсумкові KPI).
   - `naming.ts` — автонумерація нових шаблонів/програм/сесій.
   - `devAuth.ts` — локальний DEV-перемикач ролей.
 - `hooks/`:
   - `useTelegram.ts` — `haptic` та стековий `useTelegramBackButton`.
-  - `useSessionRealtime.ts` — WS-клієнт із JSON auth handshake; підключається лише для `IN_PROGRESS` або тренерських/учнівських сесій.
-  - `useMobileKeyboard.ts` — слухає `visualViewport`, оновлює CSS `--kb-inset`, прокручує активний інпут лише якщо він перекритий клавіатурою, ховає клавіатуру при ручному скролі.
+  - `useSessionRealtime.ts` — WS-клієнт із JSON auth handshake.
+  - `useMobileKeyboard.ts` — `visualViewport` → `--kb-inset`, плавний скрол перекритого інпуту, `blur` при ручному скролі.
+- `components/muscles/`:
+  - `bodyMapPaths.ts` — геометрія з `gemini-svg.svg` (`viewBox="0 0 580 550"`, 31 листок) + квадратні `L1_ZONE_CROPS` для 7 міні-беджів (одиночний фокус для «Плечі» та «Руки»).
+  - `BodyMapSvg.tsx` — двоколірна SVG-мапа тіла без `<use href>` колізій ID та без дрібної клікабельності.
+- `components/stats/`:
+  - `RadialRingsChart.tsx` — єдиний масштабований SVG: 7 секторів L1 × 4 концентричні дуги (відносно максимуму за період) + 7 круглих міні-беджів (`useId()` `<clipPath>`, `preserveAspectRatio="xMidYMid meet"`).
 - `components/sets/`:
-  - `SetIndexBadge.tsx` — компактний індекс робочого підходу або бейдж `Р` (розминочний) із портальним поповером (`createPortal(..., document.body)`) для перемикання і дублювання.
-  - `ColumnConfigButton.tsx` — портальний поповер перемикання колонок (`Повтори`, `Вага (кг)`, `Час (сек)`, `RPE`) із захистом від вимкнення останньої колонки.
-  - `AddSetDragBar.tsx` — 3-зонна панель: вузькі `↕` по боках для drag-to-add кількох підходів + широка центральна кнопка кліку; прев'ю-рядки відображають активні колонки (включно з `RPE`).
+  - `SetIndexBadge.tsx`, `ColumnConfigButton.tsx` — портальні поповери (`createPortal(..., document.body)`, `pointer-events-auto`).
+  - `AddSetDragBar.tsx` — 3-зонна панель (`data-vaul-no-drag`).
 - `components/modals/`:
-  - `FullscreenModal.tsx` — справжній повноекранний `100dvh` overlay з `tg-safe-top`/`tg-safe-bottom`, слотами `titleNode`, `headerCenter`, `footer`.
-  - `BottomSheet.tsx`, `PopupModal.tsx` — обгортки на `vaul`.
-  - `CalendarPickerModal.tsx` — власний календар із кольоровим кодуванням статусів днів.
-  - `ExerciseFormModal.tsx` — об'єднане вікно створення/редагування вправи з миттєвим завантаженням кількох медіафайлів та полем особистої нотатки.
-  - `ExerciseInfoModal.tsx` — картка перегляду вправи (особиста нотатка read-only).
-  - `ExerciseSelectorModal.tsx` — вибір вправи з фільтром по м'язах (без редагування вправи в селекторі).
-  - `InlineSetsEditor.tsx` — редактор підходів у шаблонах і програмах (`ColumnConfigButton`, діапазони повторень `8-12`, `RPE`, `AddSetDragBar`, `SetIndexBadge`).
-  - `MediaLightboxModal.tsx` — повноекранний перегляд фото/відео з safe-area, `BackButton`, свайп-вниз, клік по фону, `Escape`.
-  - `WorkoutDetailModal.tsx`, `ProgramDetailModal.tsx`, `TemplateSelectorModal.tsx`, `MusclePickerModal.tsx`, `TagPickerModal.tsx`.
+  - `FullscreenModal.tsx` — портальний `100dvh` overlay (`createPortal`, `data-modal-layer`, `pointer-events-auto`, захист `Escape`). Використовується лише для `SessionDetailModal`.
+  - `BottomSheet.tsx` — обгортка на `vaul` із `modal={false}`, `repositionInputs={false}`, `pointer-events-auto`, `onOpenAutoFocus` preventDefault, лічильником scroll-lock, `data-modal-layer`/`Escape`-захистом, підтримкою `fullHeight`, `hideCloseButton`, `titleNode`, `headerContent`, `footer` та **`expandable`** (Варіант B: `62dvh ↔ fullHeight` свайпом вгору по шапці, тапом по пілюлі або кнопкою `⌃/⌄`).
+  - `PopupModal.tsx` — компактний `BottomSheet` із пробросом `expandable`.
+  - `CalendarPickerModal.tsx` — власний календар із кольоровим кодуванням статусів і підтримкою `maxDate`.
+  - `ExerciseFormModal.tsx` — `BottomSheet` (`fullHeight`, без `✕`), 2 вкладки: «Основне» (назва, `tracking_type`, опис, деталі, теги, медіа, особиста нотатка) та «М'язи» (жива мапа + додавання листків, роль, слайдер `activation_weight` з `data-vaul-no-drag`).
+  - `ExerciseInfoModal.tsx` — `BottomSheet` (`fullHeight`, без `✕`), шапка (зліва назва/опис/теги, справа мініатюра медіа → `MediaLightboxModal`) + 2 вкладки: «Огляд» (мапа + список м'язів із роллю/коеф., `details`, **редагована** нейтральна особиста нотатка) та «Статистика та історія» (KPI + стрічка історії по датах).
+  - `ExerciseSelectorModal.tsx` — `BottomSheet` (`fullHeight`, без `✕`), рекурсивний фільтр по м'язах і тегах.
+  - `WorkoutDetailModal.tsx`, `ProgramDetailModal.tsx` — `BottomSheet` (`fullHeight`, без `✕`; у `ProgramDetailModal` — вибір `assigned_student_id` та клонування `📑 Копія`).
+  - `TemplateSelectorModal.tsx` — `expandable` `PopupModal`; для учня піднімає та розгортає персональну програму й підсвічує наступний день (`✨ Наступне`).
+  - `MusclePickerModal.tsx` — 3-рівневе дерево L1→L2→L3, `expandable`, проп `leafOnly`.
+  - `TagPickerModal.tsx` (`expandable`), `InlineSetsEditor.tsx` (`data-vaul-no-drag`, `tracking_type`), `MediaLightboxModal.tsx` (`pointer-events-auto`, `data-modal-layer`).
 - `components/sessions/`:
-  - `SessionDetailModal.tsx` — редагування/виконання сесії (миттєве створення + автовидалення порожньої при закритті; редагування минулих `DONE`-сесій; `CalendarPickerModal`; кнопка «📩 Надіслати учню»; `ColumnConfigButton`; сірі `last_sets` placeholders + кнопка `↺ Підставити`).
+  - `SessionDetailModal.tsx` (`FullscreenModal`) — Live Switcher Strip для тренера, поділ План/Факт без перемикача блокування, Варіант 4Б (`+ Додатковий підхід`, `is_extra`), звірка «План vs Факт» + `✓ Перевірено` у `DONE`, модалка фідбеку учня при завершенні, копіювання сесії на дату (`plan`/`actual`), `maxDate` для перенесення `DONE`, `last_sets` placeholders + `↺ Підставити`.
+  - `AiSessionDraftModal.tsx` (`FullscreenModal`) — передзаповнена чернетка планування тренування від ШІ (повністю локальний стан до «✓ Створити тренування», бейдж `✨ Чернетка`, підтримка нових вправ `✨ Нова`, `last_sets` + `↺ Підставити`, перемикач сповіщення учня в Telegram).
   - `StepByStepModal.tsx` — покроковий режим із таймером відпочинку, гнучкими колонками, placeholder-діапазонами повторів, `RPE`, неруйнівним `↺ Підставити`.
-  - *(Застарілий `CreateSessionModal.tsx` видалено.)*
-- `pages/`: `GalleryPage.tsx`, `TrainingPage.tsx`, `CoachingPage.tsx`, `StatisticsPage.tsx`, `ProfilePage.tsx`.
+- `components/ai/`:
+  - `AiAssistantLauncher.tsx` — плаваюча кнопка `✨` **зліва внизу** (`bottom-24 left-4`, ховається при відкритих `[data-modal-layer]` через `MutationObserver`), затемнений оверлей із вибором моделі (`⚡ Lite` / `🚀 Helium`) та `MediaRecorder` → `api.aiTranscribe`, відкриває `AiWorkspaceModal` і далі `SessionDetailModal`. Підключено в `App.tsx` із `key={devRole}`.
+  - `AiWorkspaceModal.tsx` (`FullscreenModal`) — ШІ-середовище: відповідь ШІ + бейдж моделі, вкладки чернеток, «✓ Зберегти все» та індивідуальне збереження з автопідстановкою залежностей (`draft:<temp_id>` → реальні ID), двотабовий редактор вправи (`Основне` / `М'язи` з `BodyMapSvg`, повзунками й числовими коефіцієнтами активації, `personal_note` та `ExerciseMediaGenerator`), мета-дані сесії (плашка `Для учня` / `Для мене`, опис, пресети відпочинку), нижня панель уточнень/запитань із голосом.
+  - `DraftExerciseCard.tsx` — спільна картка вправи у стилі `SessionDetailModal` (drag-handle `⋮⋮`, короткий опис, клік по `✨ З чернетки` / `ExerciseInfoModal`, `ColumnConfigButton`, `SetIndexBadge`, `AddSetDragBar`, `last_sets` placeholders + `↺ Підставити`, редагована нотатка `💬`).
+  - `ExerciseMediaGenerator.tsx` — генератор техніки вправи з перемикачем `GIF (2×2 · Nano Banana)` / `Відео (4с · Omni Flash)` та прев'ю перед додаванням (підключено у `ExerciseFormModal` та `AiWorkspaceModal`).
+- `pages/`:
+  - `GalleryPage.tsx` (на вкладці «Програми» — фільтр `Усі / Мої / шаблони / Учнів` та бейдж учня).
+  - `TrainingPage.tsx` (`onSwitchSession` для перемикання активних учнів прямо із сесії).
+  - `CoachingPage.tsx` — блок **«Зараз у залі (LIVE)»**, інбокс **«На перевірку»**, швидкий перемикач учнів (`▾`), вкладка **«Учень»** (приватна нотатка тренера + персональні програми учня з `+ Нова` та `📑 З моїх`).
+  - `StatisticsPage.tsx` — `RadialRingsChart`, перемикач «Із коефіцієнтами» / «Тільки Primary», єдина панель деталізації (KPI + stacked bar + L2 з акордеоном для L3), вкладка «Прогрес вправи».
+  - `ProfilePage.tsx`.
 
 ---
 
@@ -340,9 +387,18 @@ erDiagram
 - **Поповери всередині карток з `overflow-hidden`** завжди рендерити через `createPortal(..., document.body)` із `position: fixed`.
 - **`RPE`** — звичайне числове поле (`1–10`, крок `0.5`, `inputMode="decimal"`), **без пікера-поповера**.
 - **Підстановка з минулого тренування** — сірі placeholders у порожніх полях + опціональна кнопка **`↺ Підставити`**, яка заповнює лише порожні поля (не перезаписує фіксовані значення шаблону).
-- **Особисті нотатки до вправ** — нейтральний стиль (без `📌` і помаранчевого виділення); редагуються **лише** у `ExerciseFormModal`, read-only у `ExerciseInfoModal`, приховані на картках списку в Галереї.
+- **Особисті нотатки до вправ** — нейтральний стиль (без `📌` і помаранчевого виділення); приховані на картках списку в Галереї; **редагуються як у `ExerciseFormModal`, так і в картці вправи `ExerciseInfoModal`**.
+- **Приватні нотатки тренера про учня (`trainer_note`)** — видно тільки тренеру (вкладка «Учень»), ніколи не повертаються учню.
+- **Модальні вікна та `vaul`:**
+  - `SessionDetailModal` залишається на `FullscreenModal`.
+  - `ExerciseInfoModal`, `ExerciseFormModal`, `ExerciseSelectorModal`, `WorkoutDetailModal`, `ProgramDetailModal` — повноекранні swipe-down шторки (`BottomSheet`, `fullHeight`, без `✕`).
+  - Обов'язково тримати `modal={false}` та `repositionInputs={false}` у `BottomSheet.tsx` (інакше Radix `Dialog` блокує кліки в дочірніх оверлеях і закриває батьківську шторку, а `vaul` стискає шторку після закриття клавіатури). Усі не-`vaul` оверлеї та портальні поповери мають `pointer-events-auto`.
+  - Малі списки (`MusclePickerModal`, `TagPickerModal`, `TemplateSelectorModal`, вибір шаблону в `ProgramDetailModal`) використовують `expandable` (Варіант B: плавний перехід `62dvh ↔ fullHeight` без `snapPoints`).
+- **Мапа тіла та «Радіальні кільця»:** двоколірна мінімалістична схема без дрібної клікабельності по окремих м'язах; квадратні віддалені міні-беджі L1 (для «Плечі» — фокус на одному плечі, як і для «Руки»); єдина панель деталізації без перемикача `1/2/3` і без бейджа «Листок».
+- **Права в тренерських сесіях (Варіант 4Б):** без перемикача `is_editable_by_student` — план веде тренер, факт заповнюють обидва; учень може додавати й видаляти лише власні додаткові підходи (`is_extra`), а пропущені планові підходи не видаляються (лишаються для звірки «План vs Факт»).
+- **Програми та дати:** без авторозкидання днів програми по тижню — достатньо підсвітити бейджем `Наступне` у `TemplateSelectorModal`; завершену (`DONE`) сесію не можна переносити на майбутню дату (тільки копіювати через `duplicate`).
 - **Повноекранний режим Telegram** (`tg.requestFullscreen()`) вмикається **лише на мобільних платформах** (`android`, `ios`, `android_x`), не на десктопі.
-- **`AddSetDragBar`** лишається 3-зонним (вузькі `↕` по боках для перетягування + широка центральна кнопка кліку).
+- **`AddSetDragBar`** лишається 3-зонним (вузькі `↕` по боках для перетягування + широка центральна кнопка кліку) із `data-vaul-no-drag`.
 
 ---
 
@@ -355,7 +411,7 @@ docker compose up -d --build
 # Перевірка міграцій/логів бекенду
 docker compose logs --tail=40 backend
 
-# Запуск тестів бекенду (16 тестів)
+# Запуск тестів бекенду (25 тестів)
 docker compose exec -T backend pytest -v
 
 # Перевірка здоров'я API
@@ -370,13 +426,19 @@ npm --prefix frontend run build
 
 ---
 
-## 8. Backlog / Наступні кроки
+## 8. Backlog та наступний етап
 
-1. **Наповнити базову бібліотеку системних вправ** (`is_system = true`, через адмін-скрипт або UI під `SYSTEM_ADMIN_TG_IDS`).
-2. **Мобільне QA у Telegram:** перевірити реальний WebView (iOS/Android) — клавіатура `--kb-inset`, свайп `MediaLightboxModal`, drag-to-add на `AddSetDragBar`, live WebSocket між двома акаунтами (тренер + учень), `can_view_history_after`, сповіщення бота.
-3. **Технічні покращення:**
-   - Замінити `datetime.utcnow()` на `datetime.now(timezone.utc)` (щоб прибрати deprecation warnings у pytest).
-   - При виході в продакшн: підключити S3 / Cloudflare R2 реалізацію `StorageService`, налаштувати HTTPS/домен, вимкнути `DEV_AUTH_BYPASS` та `--reload` у `backend`.
+> Етапи **v1.2** (44/31 м'язи, SVG-мапа, Радіальні кільця, `vaul`-шторки, оновлені картка/форма вправи), **v1.3** (Coach Workspace, План vs Факт, Варіант 4Б, прив'язка/клонування програм, LIVE-хаб, фідбек учня, приватна нотатка тренера, дублювання сесії), **v1.4** (ШІ-помічник MVP) та **v1.5** (Draft Workspace з мульти-чернетками, `draft:<temp_id>`, Q&A-статистикою, вибором `gemini-3.5-flash-lite` / `gemini-helium`, кнопкою зліва та генерацією медіа `GIF 2×2` / `Відео 4с`) **повністю реалізовані й покриті тестами (36 passed)**.
+
+### Наступний розвиток ШІ-помічника (після тестування v1.5 з реальним `GEMINI_API_KEY`)
+- Порівняти на реальних запитах швидкість/якість `gemini-3.5-flash-lite` vs `gemini-helium` і `GIF 2×2` vs `Відео 4с`, залишити оптимальні дефолти.
+- Голосові команди напряму в Telegram-бот (через існуючий `/api/ai/*` пайплайн).
+
+### Інші відкриті задачі з backlog
+1. **Наповнити базову бібліотеку системних вправ** (`is_system = true`) вже з новою 44-вузловою схемою м'язів, `role`, `activation_weight`, `tracking_type` та `details`.
+2. **Таймер підходу в `StepByStepModal`** для вправ із `tracking_type === 'duration'`.
+3. **Мобільне QA у Telegram:** перевірити реальний WebView (iOS/Android) — клавіатура `--kb-inset` після `repositionInputs={false}`, `expandable` малі вікна, `data-vaul-no-drag` у шторках, свайп `MediaLightboxModal`, `AddSetDragBar`, live WebSocket між тренером та учнем.
+4. **Технічні покращення:** замінити `datetime.utcnow()` на `datetime.now(timezone.utc)`; для продакшену — S3 / Cloudflare R2 реалізація `StorageService`, HTTPS/домен, вимкнути `DEV_AUTH_BYPASS` та `--reload` у `backend`.
 
 ---
 

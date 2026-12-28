@@ -131,13 +131,14 @@ export const AddSetDragBar: React.FC<AddSetDragBarProps> = ({
   }`;
 
   return (
-    <div className="space-y-1">
+    <div className="space-y-1" data-vaul-no-drag>
       <div className="flex items-stretch gap-1.5">
         {/* Ліва вузька зона перетягування */}
         {hasExistingSets && (
           <div
             role="button"
             tabIndex={-1}
+            data-vaul-no-drag
             aria-label="Потягніть вниз щоб додати кілька підходів"
             title="Потягніть вниз щоб додати кілька підходів"
             draggable={false}
@@ -192,6 +193,7 @@ export const AddSetDragBar: React.FC<AddSetDragBarProps> = ({
           <div
             role="button"
             tabIndex={-1}
+            data-vaul-no-drag
             aria-label="Потягніть вниз щоб додати кілька підходів"
             title="Потягніть вниз щоб додати кілька підходів"
             draggable={false}

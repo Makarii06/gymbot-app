@@ -72,8 +72,10 @@ export const MediaLightboxModal: React.FC<MediaLightboxModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-black flex flex-col tg-safe-top tg-safe-bottom"
+      className="fixed inset-0 bg-black flex flex-col tg-safe-top tg-safe-bottom pointer-events-auto"
       style={{ zIndex }}
+      data-modal-layer=""
+      data-modal-z={zIndex}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >

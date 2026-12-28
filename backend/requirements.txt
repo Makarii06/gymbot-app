@@ -3,7 +3,7 @@ uvicorn[standard]==0.32.1
 sqlalchemy==2.0.36
 alembic==1.14.0
 asyncpg==0.30.0
-pydantic==2.10.3
+pydantic>=2.12.5,<3.0.0
 pydantic-settings==2.6.1
 python-multipart==0.0.18
 aiofiles==24.1.0
@@ -14,3 +14,5 @@ redis[hiredis]==5.2.0
 pytest==8.3.4
 pytest-asyncio==0.24.0
 aiosqlite==0.20.0
+google-genai>=3.8.0
+Pillow>=10.4.0

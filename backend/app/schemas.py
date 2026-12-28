@@ -1,8 +1,13 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
+
+MuscleRole = Literal["primary", "secondary", "stabilizer"]
+BodyRegion = Literal["upper", "lower", "core"]
+ViewSide = Literal["front", "back", "both"]
+TrackingType = Literal["reps", "duration"]
 
 
 # ==========================================
@@ -25,6 +30,9 @@ class UserResponse(BaseModel):
 # ==========================================
 class MuscleGroupBase(BaseModel):
     name: str
+    slug: str
+    body_region: BodyRegion
+    view_side: ViewSide
     parent_group_id: Optional[int] = None
 
 
@@ -74,26 +82,42 @@ class ExerciseMediaResponse(BaseModel):
 # ==========================================
 # 3. СХЕМИ ДЛЯ ВПРАВ
 # ==========================================
+class ExerciseMuscleInput(BaseModel):
+    muscle_group_id: int
+    role: MuscleRole = "primary"
+    activation_weight: Optional[Decimal] = Field(
+        default=None, ge=Decimal("0.05"), le=Decimal("1.00")
+    )
+
+
 class ExerciseMuscleResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     muscle_group_id: int
+    role: str = "primary"
+    activation_weight: Decimal = Decimal("1.00")
     muscle_group: Optional[MuscleGroupResponse] = None
 
 
 class ExerciseCreate(BaseModel):
     name: str = Field(..., min_length=2, max_length=100)
     description: Optional[str] = None
+    details: Optional[str] = None
+    tracking_type: TrackingType = "reps"
     is_system: bool = False
     muscle_group_ids: List[int] = []
+    muscles: Optional[List[ExerciseMuscleInput]] = None
     tag_names: List[str] = []
 
 
 class ExerciseUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=2, max_length=100)
     description: Optional[str] = None
+    details: Optional[str] = None
+    tracking_type: Optional[TrackingType] = None
     is_system: Optional[bool] = None
     muscle_group_ids: Optional[List[int]] = None
+    muscles: Optional[List[ExerciseMuscleInput]] = None
     tag_names: Optional[List[str]] = None
 
 
@@ -105,6 +129,8 @@ class ExerciseResponse(BaseModel):
     source_exercise_id: Optional[int] = None
     name: str
     description: Optional[str] = None
+    details: Optional[str] = None
+    tracking_type: str = "reps"
     is_system: bool
     archived_at: Optional[datetime] = None
     created_at: datetime
@@ -211,11 +237,18 @@ class WorkoutDayDetailResponse(WorkoutDayResponse):
 class WorkoutProgramCreate(BaseModel):
     title: str
     description: Optional[str] = None
+    assigned_student_id: Optional[int] = None
 
 
 class WorkoutProgramUpdate(BaseModel):
     title: Optional[str] = None
     description: Optional[str] = None
+    assigned_student_id: Optional[int] = None
+
+
+class WorkoutProgramCloneRequest(BaseModel):
+    title: Optional[str] = None
+    assigned_student_id: Optional[int] = None
 
 
 class WorkoutProgramResponse(BaseModel):
@@ -223,6 +256,8 @@ class WorkoutProgramResponse(BaseModel):
 
     id: int
     owner_id: int
+    assigned_student_id: Optional[int] = None
+    assigned_student_name: Optional[str] = None
     source_program_id: Optional[int] = None
     title: str
     description: Optional[str] = None
@@ -243,6 +278,11 @@ class SessionExerciseSetCreate(BaseModel):
     planned_weight: Optional[Decimal] = None
     planned_duration_sec: Optional[int] = None
     planned_rpe: Optional[Decimal] = Field(default=None, ge=Decimal("1"), le=Decimal("10"))
+    actual_reps: Optional[int] = None
+    actual_weight: Optional[Decimal] = None
+    actual_duration_sec: Optional[int] = None
+    actual_rpe: Optional[Decimal] = Field(default=None, ge=Decimal("1"), le=Decimal("10"))
+    completed: Optional[bool] = None
     is_warmup: bool = False
 
 
@@ -282,6 +322,7 @@ class SessionExerciseSetResponse(BaseModel):
     actual_rpe: Optional[Decimal] = None
     completed: bool
     is_warmup: bool
+    is_extra: bool = False
 
 
 class LastSetInfo(BaseModel):
@@ -336,6 +377,17 @@ class TrainingSessionUpdate(BaseModel):
     is_editable_by_student: Optional[bool] = None
 
 
+class SessionFinishRequest(BaseModel):
+    feedback_rating: Optional[int] = Field(default=None, ge=1, le=5)
+    feedback_comment: Optional[str] = None
+
+
+class SessionDuplicateRequest(BaseModel):
+    planned_date: date
+    source_mode: Literal["plan", "actual"] = "plan"
+    notify_student: bool = False
+
+
 class TrainingSessionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -349,6 +401,9 @@ class TrainingSessionResponse(BaseModel):
     planned_date: date
     rest_duration_seconds: Optional[int] = 90
     is_editable_by_student: bool
+    reviewed_at: Optional[datetime] = None
+    student_feedback_rating: Optional[int] = None
+    student_feedback_comment: Optional[str] = None
     started_at: Optional[datetime] = None
     finished_at: Optional[datetime] = None
     created_at: datetime
@@ -390,6 +445,10 @@ class CoachingInviteResponse(BaseModel):
     expires_at: datetime
 
 
+class TrainerNoteUpdate(BaseModel):
+    note: Optional[str] = None
+
+
 class TrainerRelationshipResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -398,9 +457,48 @@ class TrainerRelationshipResponse(BaseModel):
     student_id: int
     status: str
     can_view_history_after: Optional[date] = None
+    trainer_note: Optional[str] = None
     created_at: datetime
     has_active_session: bool = False
+    active_session_id: Optional[int] = None
+    active_session_title: Optional[str] = None
+    active_completed_sets: int = 0
+    active_total_sets: int = 0
+    unreviewed_count: int = 0
     user_info: UserResponse
+
+
+class LiveSessionItem(BaseModel):
+    session_id: int
+    student_id: int
+    student_name: str
+    title: str
+    started_at: Optional[datetime] = None
+    completed_sets: int = 0
+    total_sets: int = 0
+    current_exercise_name: Optional[str] = None
+
+
+class UnreviewedSessionItem(BaseModel):
+    session_id: int
+    student_id: int
+    student_name: str
+    title: str
+    planned_date: date
+    finished_at: Optional[datetime] = None
+    completed_sets: int = 0
+    planned_sets: int = 0
+    extra_sets: int = 0
+    avg_rpe_delta: Optional[float] = None
+    feedback_rating: Optional[int] = None
+    feedback_comment: Optional[str] = None
+
+
+class NextProgramDayResponse(BaseModel):
+    program_id: Optional[int] = None
+    next_day_id: Optional[int] = None
+    last_day_id: Optional[int] = None
+    last_session_date: Optional[date] = None
 
 
 # ==========================================
@@ -433,3 +531,196 @@ class BotAcceptCoachRequest(BaseModel):
     tg_id: int
     code: str
     view_full_history: bool = True
+
+
+# ==========================================
+# 10. СХЕМИ ДЛЯ ШІ-ПОМІЧНИКА (v1.4 - v1.5)
+# ==========================================
+AiModelName = Literal["gemini-3.5-flash-lite", "gemini-helium"]
+
+AiWorkspaceDraftKind = Literal[
+    "exercise_create",
+    "exercise_update",
+    "workout_day_create",
+    "workout_day_update",
+    "program_create",
+    "program_update",
+    "session_plan",
+]
+
+
+class AiTranscribeResponse(BaseModel):
+    text: str
+
+
+class AiCommandRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=2000)
+    today: Optional[date] = None
+
+
+class AiExerciseDraftMuscle(BaseModel):
+    muscle_group_id: int
+    role: MuscleRole = "primary"
+    activation_weight: Decimal = Decimal("1.00")
+    muscle_group: Optional[MuscleGroupResponse] = None
+
+
+class AiExerciseDraft(BaseModel):
+    name: str
+    description: Optional[str] = None
+    details: Optional[str] = None
+    tracking_type: TrackingType = "reps"
+    muscles: List[AiExerciseDraftMuscle] = []
+    tag_names: List[str] = []
+    tags: List[TagResponse] = []
+    personal_note: Optional[str] = None
+
+
+class AiSessionSetDraft(BaseModel):
+    planned_reps: Optional[int] = None
+    planned_reps_max: Optional[int] = None
+    planned_weight: Optional[Decimal] = None
+    planned_duration_sec: Optional[int] = None
+    planned_rpe: Optional[Decimal] = Field(default=None, ge=Decimal("1"), le=Decimal("10"))
+    is_warmup: bool = False
+
+
+class AiSessionExerciseDraft(BaseModel):
+    exercise_id: Optional[int] = None
+    exercise_ref: Optional[str] = None
+    exercise: Optional[ExerciseResponse] = None
+    new_exercise: Optional[AiExerciseDraft] = None
+    note: Optional[str] = None
+    sets: List[AiSessionSetDraft] = []
+    last_sets: List[LastSetInfo] = []
+
+
+class AiSessionDraft(BaseModel):
+    title: str
+    description: Optional[str] = None
+    planned_date: date
+    rest_duration_seconds: int = 90
+    assign_to_student_id: Optional[int] = None
+    assign_to_student_name: Optional[str] = None
+    source_workout_day_id: Optional[int] = None
+    source_workout_day_ref: Optional[str] = None
+    exercises: List[AiSessionExerciseDraft] = []
+
+
+class AiCommandResponse(BaseModel):
+    action: Literal["open_exercise_form", "open_session_planner", "message"]
+    assistant_message: Optional[str] = None
+    exercise_draft: Optional[AiExerciseDraft] = None
+    session_draft: Optional[AiSessionDraft] = None
+
+
+class AiTemplateExerciseDraft(BaseModel):
+    exercise_id: Optional[int] = None
+    exercise_ref: Optional[str] = None
+    exercise: Optional[ExerciseResponse] = None
+    note: Optional[str] = None
+    sets: List[AiSessionSetDraft] = []
+
+
+class AiWorkoutDayDraft(BaseModel):
+    temp_id: Optional[str] = None
+    day_id: Optional[int] = None
+    title: str
+    description: Optional[str] = None
+    exercises: List[AiTemplateExerciseDraft] = []
+
+
+class AiProgramDraft(BaseModel):
+    title: str
+    description: Optional[str] = None
+    assign_to_student_id: Optional[int] = None
+    assign_to_student_name: Optional[str] = None
+    days: List[AiWorkoutDayDraft] = []
+
+
+class AiWorkspaceDraftItem(BaseModel):
+    temp_id: str
+    kind: AiWorkspaceDraftKind
+    title: str
+    depends_on: List[str] = []
+    exercise_id: Optional[int] = None
+    workout_day_id: Optional[int] = None
+    program_id: Optional[int] = None
+    exercise_draft: Optional[AiExerciseDraft] = None
+    workout_day_draft: Optional[AiWorkoutDayDraft] = None
+    program_draft: Optional[AiProgramDraft] = None
+    session_draft: Optional[AiSessionDraft] = None
+
+
+class AiWorkspaceRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=3000)
+    model: Optional[AiModelName] = None
+    today: Optional[date] = None
+    current_drafts: Optional[List[AiWorkspaceDraftItem]] = None
+
+
+class AiWorkspaceResponse(BaseModel):
+    answer_text: str
+    model_used: str
+    items: List[AiWorkspaceDraftItem] = []
+
+
+class AiGenerateExerciseMediaRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    description: Optional[str] = None
+    details: Optional[str] = None
+    primary_muscles: List[str] = []
+    mode: Literal["gif_2x2", "video_omni"] = "gif_2x2"
+    duration_sec: int = Field(default=4, ge=3, le=8)
+
+
+class SessionFromDraftExerciseInput(BaseModel):
+    exercise_id: Optional[int] = None
+    new_exercise: Optional[ExerciseCreate] = None
+    note: Optional[str] = None
+    sets: List[AiSessionSetDraft] = []
+
+
+class SessionFromDraftCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=150)
+    description: Optional[str] = None
+    planned_date: date
+    rest_duration_seconds: int = Field(default=90, ge=10, le=600)
+    assign_to_student_id: Optional[int] = None
+    source_workout_day_id: Optional[int] = None
+    notify_student: bool = False
+    exercises: List[SessionFromDraftExerciseInput] = []
+
+
+class WorkoutDayFromDraftExerciseInput(BaseModel):
+    exercise_id: int
+    note: Optional[str] = None
+    sets: List[AiSessionSetDraft] = []
+
+
+class WorkoutDayFromDraftCreate(BaseModel):
+    workout_day_id: Optional[int] = None
+    title: str = Field(..., min_length=1, max_length=150)
+    description: Optional[str] = None
+    exercises: List[WorkoutDayFromDraftExerciseInput] = []
+
+
+class ProgramDayFromDraftInput(BaseModel):
+    temp_id: Optional[str] = None
+    day_id: Optional[int] = None
+    title: str = Field(..., min_length=1, max_length=150)
+    description: Optional[str] = None
+    exercises: List[WorkoutDayFromDraftExerciseInput] = []
+
+
+class ProgramFromDraftCreate(BaseModel):
+    program_id: Optional[int] = None
+    title: str = Field(..., min_length=1, max_length=150)
+    description: Optional[str] = None
+    assigned_student_id: Optional[int] = None
+    days: List[ProgramDayFromDraftInput] = []
+
+
+class ProgramFromDraftResponse(BaseModel):
+    program: WorkoutProgramResponse
+    day_id_map: dict[str, int] = {}

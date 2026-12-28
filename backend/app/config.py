@@ -19,6 +19,12 @@ class Settings(BaseSettings):
     DEV_AUTH_BYPASS: bool = False
     SQL_ECHO: bool = False
 
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_TRANSCRIBE_MODEL: str = "gemini-transcribe-1"
+    GEMINI_IMAGE_MODEL: str = "gemini-nano-banana-2.1"
+    GEMINI_VIDEO_MODEL: str = "gemini-omni-1.2-flash"
+
     @computed_field
     @property
     def DATABASE_URL(self) -> str:

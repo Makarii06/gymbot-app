@@ -7,6 +7,7 @@ interface PopupModalProps {
   title: string;
   children: React.ReactNode;
   zIndex?: number;
+  expandable?: boolean;
 }
 
 export const PopupModal: React.FC<PopupModalProps> = ({
@@ -15,6 +16,7 @@ export const PopupModal: React.FC<PopupModalProps> = ({
   title,
   children,
   zIndex = 150,
+  expandable = false,
 }) => (
   <BottomSheet
     isOpen={isOpen}
@@ -22,6 +24,7 @@ export const PopupModal: React.FC<PopupModalProps> = ({
     title={title}
     zIndex={zIndex}
     fullHeight={false}
+    expandable={expandable}
   >
     {children}
   </BottomSheet>

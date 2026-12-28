@@ -50,6 +50,7 @@ class TrainerRelationship(Base):
     student_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
     status: Mapped[str] = mapped_column(String, default="ACTIVE")
     can_view_history_after: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    trainer_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
@@ -86,12 +87,19 @@ class UserTag(Base):
 
 class MuscleGroup(Base):
     __tablename__ = "muscle_groups"
+    __table_args__ = (
+        CheckConstraint("body_region IN ('upper', 'lower', 'core')", name="ck_muscle_group_body_region"),
+        CheckConstraint("view_side IN ('front', 'back', 'both')", name="ck_muscle_group_view_side"),
+    )
 
     id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
     parent_group_id: Mapped[Optional[int]] = mapped_column(
         BigInteger, ForeignKey("muscle_groups.id", ondelete="CASCADE"), nullable=True
     )
     name: Mapped[str] = mapped_column(String, unique=True)
+    slug: Mapped[str] = mapped_column(String, unique=True, index=True, nullable=False)
+    body_region: Mapped[str] = mapped_column(String, nullable=False)
+    view_side: Mapped[str] = mapped_column(String, nullable=False)
 
     parent: Mapped[Optional["MuscleGroup"]] = relationship(
         "MuscleGroup", remote_side=[id], back_populates="children"
@@ -109,6 +117,7 @@ class Exercise(Base):
             "(is_system = true AND owner_id IS NULL) OR (is_system = false AND owner_id IS NOT NULL)",
             name="ck_exercise_system_owner",
         ),
+        CheckConstraint("tracking_type IN ('reps', 'duration')", name="ck_exercise_tracking_type"),
     )
 
     id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
@@ -121,6 +130,10 @@ class Exercise(Base):
 
     name: Mapped[str] = mapped_column(String, index=True)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    details: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    tracking_type: Mapped[str] = mapped_column(
+        String, nullable=False, default="reps", server_default="reps"
+    )
     is_system: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
@@ -167,10 +180,26 @@ class ExerciseTag(Base):
 
 class ExerciseMuscle(Base):
     __tablename__ = "exercise_muscles"
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('primary', 'secondary', 'stabilizer')",
+            name="ck_exercise_muscle_role",
+        ),
+        CheckConstraint(
+            "activation_weight >= 0.05 AND activation_weight <= 1.00",
+            name="ck_exercise_muscle_weight",
+        ),
+    )
 
     exercise_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("exercises.id", ondelete="CASCADE"), primary_key=True)
     muscle_group_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("muscle_groups.id", ondelete="CASCADE"), primary_key=True
+    )
+    role: Mapped[str] = mapped_column(
+        String, nullable=False, default="primary", server_default="primary"
+    )
+    activation_weight: Mapped[Decimal] = mapped_column(
+        Numeric(3, 2), nullable=False, default=Decimal("1.00"), server_default="1.00"
     )
 
     exercise: Mapped["Exercise"] = relationship("Exercise", back_populates="muscles")
@@ -201,6 +230,9 @@ class WorkoutProgram(Base):
 
     id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
     owner_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
+    assigned_student_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     source_program_id: Mapped[Optional[int]] = mapped_column(
         BigInteger, ForeignKey("workout_programs.id", ondelete="SET NULL"), nullable=True
     )
@@ -288,6 +320,10 @@ class TrainingSession(Base):
     __tablename__ = "training_sessions"
     __table_args__ = (
         CheckConstraint("status IN ('PLANNED', 'IN_PROGRESS', 'DONE')", name="ck_session_status"),
+        CheckConstraint(
+            "student_feedback_rating IS NULL OR (student_feedback_rating >= 1 AND student_feedback_rating <= 5)",
+            name="ck_session_feedback_rating",
+        ),
     )
 
     id: Mapped[int] = mapped_column(PKType, primary_key=True, autoincrement=True)
@@ -305,6 +341,9 @@ class TrainingSession(Base):
     planned_date: Mapped[date] = mapped_column(Date, index=True)
     rest_duration_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=90)
     is_editable_by_student: Mapped[bool] = mapped_column(Boolean, default=True)
+    reviewed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    student_feedback_rating: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    student_feedback_comment: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     started_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
@@ -358,6 +397,9 @@ class SessionExerciseSet(Base):
 
     completed: Mapped[bool] = mapped_column(Boolean, default=False)
     is_warmup: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_extra: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
 
     session_exercise: Mapped["SessionExercise"] = relationship("SessionExercise", back_populates="sets")
 

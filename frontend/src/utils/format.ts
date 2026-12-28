@@ -1,4 +1,4 @@
-import type { LastSetInfo, SessionExerciseSet, WorkoutSetTemplate } from '../types';
+import type { LastSetInfo, SessionExerciseSet, TrackingType, WorkoutSetTemplate } from '../types';
 
 export interface SetColumns {
   reps: boolean;
@@ -74,13 +74,28 @@ export function countActiveColumns(cols: SetColumns): number {
   );
 }
 
-export function detectTemplateColumns(sets: WorkoutSetTemplate[]): SetColumns {
+export function formatDuration(sec: number | null | undefined): string {
+  if (sec == null || !Number.isFinite(sec) || sec <= 0) return '0 с';
+  const total = Math.round(sec);
+  if (total < 60) return `${total} с`;
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return s > 0 ? `${m} хв ${s} с` : `${m} хв`;
+}
+
+export function detectTemplateColumns(
+  sets: WorkoutSetTemplate[],
+  trackingType: TrackingType = 'reps'
+): SetColumns {
   const hasReps = sets.some((s) => s.target_reps != null || s.target_reps_max != null);
   const hasWeight = sets.some((s) => s.target_weight != null);
   const hasDuration = sets.some((s) => (s.target_duration_sec ?? 0) > 0);
   const hasRpe = sets.some((s) => s.target_rpe != null);
 
   if (!hasReps && !hasWeight && !hasDuration && !hasRpe) {
+    if (trackingType === 'duration') {
+      return { reps: false, weight: false, duration: true, rpe: false };
+    }
     return { reps: true, weight: true, duration: false, rpe: false };
   }
   return {
@@ -93,7 +108,8 @@ export function detectTemplateColumns(sets: WorkoutSetTemplate[]): SetColumns {
 
 export function detectSessionColumns(
   sets: SessionExerciseSet[],
-  lastSets?: LastSetInfo[]
+  lastSets?: LastSetInfo[],
+  trackingType: TrackingType = 'reps'
 ): SetColumns {
   const hasReps = sets.some(
     (s) => s.planned_reps != null || s.planned_reps_max != null || s.actual_reps != null
@@ -106,6 +122,9 @@ export function detectSessionColumns(
   const hasLastWeight = (lastSets || []).some((ls) => ls.weight != null);
 
   if (!hasReps && !hasWeight && !hasDuration && !hasRpe) {
+    if (trackingType === 'duration') {
+      return { reps: false, weight: false, duration: true, rpe: false };
+    }
     return { reps: true, weight: true, duration: false, rpe: false };
   }
   return {
