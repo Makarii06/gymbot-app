@@ -1,6 +1,7 @@
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import and_, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
@@ -9,7 +10,11 @@ from app.api.workout_days import _workout_day_detail_query, serialize_workout_da
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import (
+    Exercise,
+    ExerciseMuscle,
+    MuscleGroup,
     TrainerRelationship,
+    TrainingSession,
     User,
     WorkoutDay,
     WorkoutExercise,
@@ -17,6 +22,7 @@ from app.models import (
     WorkoutSetTemplate,
 )
 from app.schemas import (
+    NextProgramDayResponse,
     ProgramDayCreate,
     ProgramFromDraftCreate,
     ProgramFromDraftResponse,
@@ -56,27 +62,124 @@ async def _serialize_programs(
     db: AsyncSession,
     programs: List[WorkoutProgram],
 ) -> List[dict]:
+    if not programs:
+        return []
+    program_ids = [p.id for p in programs]
+
+    days_res = await db.execute(
+        select(WorkoutDay)
+        .where(WorkoutDay.program_id.in_(program_ids))
+        .options(
+            selectinload(WorkoutDay.exercises).selectinload(WorkoutExercise.sets),
+            selectinload(WorkoutDay.exercises)
+            .selectinload(WorkoutExercise.exercise)
+            .selectinload(Exercise.muscles)
+            .selectinload(ExerciseMuscle.muscle_group),
+        )
+        .order_by(WorkoutDay.position.asc(), WorkoutDay.id.asc())
+    )
+    days_by_prog: dict[int, List[WorkoutDay]] = {}
+    for d in days_res.scalars().unique().all():
+        if d.program_id is not None:
+            days_by_prog.setdefault(d.program_id, []).append(d)
+
+    mg_res = await db.execute(select(MuscleGroup))
+    all_groups = mg_res.scalars().all()
+    groups_by_id: dict[int, MuscleGroup] = {g.id: g for g in all_groups}
+    l1_cache: dict[int, Optional[MuscleGroup]] = {}
+
+    def l1_root_for(group_id: int) -> Optional[MuscleGroup]:
+        if group_id in l1_cache:
+            return l1_cache[group_id]
+        cur = groups_by_id.get(group_id)
+        visited: set[int] = set()
+        while cur is not None and cur.parent_group_id is not None:
+            if cur.id in visited:
+                break
+            visited.add(cur.id)
+            parent = groups_by_id.get(cur.parent_group_id)
+            if parent is None:
+                break
+            cur = parent
+        l1_cache[group_id] = cur
+        return cur
+
     student_ids = {p.assigned_student_id for p in programs if p.assigned_student_id is not None}
     names_map: dict[int, str] = {}
     if student_ids:
         u_res = await db.execute(select(User).where(User.id.in_(student_ids)))
         for u in u_res.scalars().all():
             names_map[u.id] = u.full_name or u.username or f"#{u.id}"
-    return [
-        {
-            "id": p.id,
-            "owner_id": p.owner_id,
-            "assigned_student_id": p.assigned_student_id,
-            "assigned_student_name": names_map.get(p.assigned_student_id)
-            if p.assigned_student_id is not None
-            else None,
-            "source_program_id": p.source_program_id,
-            "title": p.title,
-            "description": p.description,
-            "created_at": p.created_at,
-        }
-        for p in programs
-    ]
+
+    result: List[dict] = []
+    for p in programs:
+        p_days = days_by_prog.get(p.id, [])
+        day_titles = [d.title for d in p_days if d.title]
+        exercise_count = 0
+        working_sets_count = 0
+        leaf_totals: dict[str, float] = {}
+        l1_totals: dict[int, float] = {}
+
+        for d in p_days:
+            for we in d.exercises:
+                exercise_count += 1
+                work_sets = [st for st in we.sets if not st.is_warmup]
+                working_sets_count += len(work_sets)
+                if not work_sets or not we.exercise or not we.exercise.muscles:
+                    continue
+                em_list = [em for em in we.exercise.muscles if em.muscle_group_id in groups_by_id]
+                if not em_list:
+                    continue
+                set_count = len(work_sets)
+                per_set_l1_max: dict[int, float] = {}
+                for em in em_list:
+                    w = float(em.activation_weight)
+                    mg = em.muscle_group or groups_by_id.get(em.muscle_group_id)
+                    if mg and mg.slug:
+                        leaf_totals[mg.slug] = leaf_totals.get(mg.slug, 0.0) + w * set_count
+                    root = l1_root_for(em.muscle_group_id)
+                    if root is not None:
+                        prev_max = per_set_l1_max.get(root.id, 0.0)
+                        if w > prev_max:
+                            per_set_l1_max[root.id] = w
+                for root_id, max_w in per_set_l1_max.items():
+                    l1_totals[root_id] = l1_totals.get(root_id, 0.0) + max_w * set_count
+
+        top_muscles = [
+            groups_by_id[gid].name
+            for gid, val in sorted(l1_totals.items(), key=lambda kv: kv[1], reverse=True)
+            if val > 0 and gid in groups_by_id
+        ][:3]
+
+        muscle_highlights: dict[str, float] = {}
+        if leaf_totals:
+            max_leaf = max(leaf_totals.values())
+            if max_leaf > 0:
+                for slug, val in leaf_totals.items():
+                    if val > 0:
+                        muscle_highlights[slug] = round(max(0.22, val / max_leaf), 3)
+
+        result.append(
+            {
+                "id": p.id,
+                "owner_id": p.owner_id,
+                "assigned_student_id": p.assigned_student_id,
+                "assigned_student_name": names_map.get(p.assigned_student_id)
+                if p.assigned_student_id is not None
+                else None,
+                "source_program_id": p.source_program_id,
+                "title": p.title,
+                "description": p.description,
+                "days_count": len(p_days),
+                "day_titles": day_titles,
+                "exercise_count": exercise_count,
+                "working_sets_count": working_sets_count,
+                "top_muscles": top_muscles,
+                "muscle_highlights": muscle_highlights,
+                "created_at": p.created_at,
+            }
+        )
+    return result
 
 
 @router.get("/", response_model=List[WorkoutProgramResponse])
@@ -212,6 +315,60 @@ async def save_program_from_draft(
     await db.refresh(db_program)
     serialized = (await _serialize_programs(db, [db_program]))[0]
     return ProgramFromDraftResponse(program=serialized, day_id_map=day_id_map)
+
+
+@router.get("/next-day", response_model=NextProgramDayResponse)
+async def get_my_next_program_day(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    prog_res = await db.execute(
+        select(WorkoutProgram)
+        .where(
+            and_(
+                WorkoutProgram.owner_id == current_user.id,
+                WorkoutProgram.assigned_student_id.is_(None),
+            )
+        )
+        .options(selectinload(WorkoutProgram.days))
+        .order_by(desc(WorkoutProgram.created_at), desc(WorkoutProgram.id))
+        .limit(1)
+    )
+    program = prog_res.scalars().unique().one_or_none()
+    if not program or not program.days:
+        return NextProgramDayResponse()
+
+    ordered_days = sorted(program.days, key=lambda d: (d.position or 0, d.id))
+    day_ids = [d.id for d in ordered_days]
+
+    last_sess_res = await db.execute(
+        select(TrainingSession)
+        .where(
+            and_(
+                TrainingSession.owner_id == current_user.id,
+                TrainingSession.source_workout_day_id.in_(day_ids),
+            )
+        )
+        .order_by(desc(TrainingSession.planned_date), desc(TrainingSession.id))
+        .limit(1)
+    )
+    last_sess = last_sess_res.scalar_one_or_none()
+    if not last_sess or last_sess.source_workout_day_id not in day_ids:
+        return NextProgramDayResponse(
+            program_id=program.id,
+            next_day_id=ordered_days[0].id,
+            last_day_id=None,
+            last_session_date=None,
+        )
+
+    last_idx = day_ids.index(last_sess.source_workout_day_id)
+    next_idx = (last_idx + 1) % len(day_ids)
+    return NextProgramDayResponse(
+        program_id=program.id,
+        next_day_id=day_ids[next_idx],
+        last_day_id=last_sess.source_workout_day_id,
+        last_session_date=last_sess.planned_date,
+    )
 
 
 @router.get("/{program_id}", response_model=WorkoutProgramResponse)

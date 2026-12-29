@@ -15,6 +15,7 @@ import {
 import { AddSetDragBar } from '../sets/AddSetDragBar';
 import { ColumnConfigButton } from '../sets/ColumnConfigButton';
 import { SetIndexBadge } from '../sets/SetIndexBadge';
+import { toast } from '../ui/ToastProvider';
 import { ExerciseInfoModal } from './ExerciseInfoModal';
 
 interface InlineSetsEditorProps {
@@ -389,7 +390,7 @@ export const InlineSetsEditor: React.FC<InlineSetsEditorProps> = ({
       }
       onUpdate();
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     } finally {
       setAddingSets(false);
     }
@@ -416,7 +417,7 @@ export const InlineSetsEditor: React.FC<InlineSetsEditorProps> = ({
       });
       onUpdate();
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     } finally {
       setAddingSets(false);
     }

@@ -29,6 +29,7 @@ from app.schemas import (
     UnreviewedSessionItem,
     UserResponse,
 )
+from app.services.sessions import serialize_session_summary_list, session_list_summary_options
 
 router = APIRouter(prefix="/api/coaching", tags=["Coaching"])
 
@@ -522,6 +523,7 @@ async def get_student_sessions(
     query = (
         select(TrainingSession)
         .where(TrainingSession.owner_id == student_id)
+        .options(*session_list_summary_options())
         .order_by(TrainingSession.planned_date, TrainingSession.created_at)
     )
     if rel.can_view_history_after:
@@ -532,4 +534,4 @@ async def get_student_sessions(
         query = query.where(TrainingSession.planned_date <= date_to)
 
     sessions_result = await db.execute(query)
-    return sessions_result.scalars().all()
+    return await serialize_session_summary_list(db, sessions_result.scalars().unique().all())

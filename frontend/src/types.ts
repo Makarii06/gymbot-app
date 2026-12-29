@@ -110,6 +110,12 @@ export interface WorkoutProgram {
   source_program_id?: number | null;
   title: string;
   description?: string | null;
+  days_count?: number;
+  day_titles?: string[];
+  exercise_count?: number;
+  working_sets_count?: number;
+  top_muscles?: string[];
+  muscle_highlights?: Record<string, number>;
   created_at: string;
 }
 
@@ -169,6 +175,13 @@ export interface TrainingSession {
   finished_at?: string | null;
   created_at: string;
   exercises?: SessionExercise[];
+  exercise_count?: number;
+  working_sets_count?: number;
+  completed_sets_count?: number;
+  total_sets_count?: number;
+  exercise_names?: string[];
+  top_muscles?: string[];
+  muscle_highlights?: Record<string, number>;
 }
 
 export interface BodyMeasurement {

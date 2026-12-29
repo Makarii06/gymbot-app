@@ -3,7 +3,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import { PopupModal } from '../components/modals/PopupModal';
 import { ProgramDetailModal } from '../components/modals/ProgramDetailModal';
+import { BodyMapSvg } from '../components/muscles/BodyMapSvg';
 import { SessionDetailModal } from '../components/sessions/SessionDetailModal';
+import { confirmAction, toast } from '../components/ui/ToastProvider';
 import { TrainerRelationship, WorkoutProgram } from '../types';
 import { formatNum } from '../utils/format';
 import { getNextDefaultTitle } from '../utils/naming';
@@ -106,7 +108,7 @@ export const CoachingPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['invite-link'] });
       setActiveTab('students');
     } catch {
-      alert('Помилка при спробі стати тренером.');
+      toast.error('Помилка при спробі стати тренером.');
     }
   };
 
@@ -132,30 +134,44 @@ export const CoachingPage: React.FC = () => {
       }
       showToast('✓ Нове посилання скопійовано!');
     } catch {
-      alert('Помилка генерації нового посилання.');
+      toast.error('Помилка генерації нового посилання.');
     } finally {
       setRegeneratingInvite(false);
     }
   };
 
   const handleRemoveTrainer = async (trainerId: number) => {
-    if (!window.confirm('Дійсно відписатись від тренера?')) return;
+    const ok = await confirmAction({
+      title: 'Відписатись від тренера?',
+      message: 'Тренер більше не бачитиме ваші тренування.',
+      confirmLabel: 'Відписатись',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.removeTrainer(trainerId);
       queryClient.invalidateQueries({ queryKey: ['my-trainers'] });
+      toast.info('Відписано від тренера');
     } catch {
-      alert('Помилка видалення.');
+      toast.error('Помилка видалення.');
     }
   };
 
   const handleRemoveStudent = async (studentId: number, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!window.confirm('Видалити учня зі списку?')) return;
+    const ok = await confirmAction({
+      title: 'Видалити учня?',
+      message: 'Учня буде видалено зі списку активних.',
+      confirmLabel: 'Видалити',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.removeStudent(studentId);
       queryClient.invalidateQueries({ queryKey: ['my-students'] });
+      toast.info('Учня видалено');
     } catch {
-      alert('Помилка видалення.');
+      toast.error('Помилка видалення.');
     }
   };
 
@@ -173,7 +189,7 @@ export const CoachingPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['my-students'] });
       setTimeout(() => setNoteSavedBadge(false), 2000);
     } catch (e: any) {
-      alert(`Помилка збереження нотатки: ${e.message}`);
+      toast.error(`Помилка збереження нотатки: ${e.message}`);
     } finally {
       setSavingNote(false);
     }
@@ -195,7 +211,7 @@ export const CoachingPage: React.FC = () => {
       setProgramNewlyCreated(true);
       setActiveProgram(created);
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     }
   };
 
@@ -214,7 +230,7 @@ export const CoachingPage: React.FC = () => {
       setProgramDefaultTitle('');
       setActiveProgram(cloned);
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     } finally {
       setCloningProgramId(null);
     }
@@ -385,29 +401,57 @@ export const CoachingPage: React.FC = () => {
                   </p>
                 ) : (
                   <div className="space-y-2">
-                    {studentPrograms.map((prog) => (
-                      <button
-                        key={prog.id}
-                        type="button"
-                        onClick={() => {
-                          setProgramNewlyCreated(false);
-                          setProgramDefaultTitle('');
-                          setActiveProgram(prog);
-                        }}
-                        className="w-full flex items-center gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-purple-500/50 text-left transition"
-                      >
-                        <div className="w-9 h-9 rounded-lg bg-purple-500/15 border border-purple-500/25 flex items-center justify-center text-base flex-shrink-0">
-                          📅
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-bold text-white truncate">{prog.title}</p>
-                          {prog.description && (
-                            <p className="text-[11px] text-gray-500 truncate">{prog.description}</p>
+                    {studentPrograms.map((prog) => {
+                      const highlights = prog.muscle_highlights || {};
+                      const hasHighlights = Object.keys(highlights).length > 0;
+                      const topMuscles = prog.top_muscles || [];
+                      return (
+                        <button
+                          key={prog.id}
+                          type="button"
+                          onClick={() => {
+                            setProgramNewlyCreated(false);
+                            setProgramDefaultTitle('');
+                            setActiveProgram(prog);
+                          }}
+                          className="w-full flex items-start gap-3 p-3.5 rounded-2xl bg-slate-950 border border-slate-800 hover:border-purple-500/50 text-left transition"
+                        >
+                          <div className="flex-1 min-w-0 space-y-1.5">
+                            <p className="text-sm font-bold text-white truncate">{prog.title}</p>
+                            {prog.description && (
+                              <p className="text-[11px] text-gray-400 line-clamp-2">{prog.description}</p>
+                            )}
+                            <p className="text-[11px] text-gray-500">
+                              {prog.days_count ?? (prog.day_titles?.length || 0)} дн.
+                              {(prog.exercise_count ?? 0) > 0 ? ` · ${prog.exercise_count} вправ` : ''}
+                              {(prog.working_sets_count ?? 0) > 0 ? ` · ${prog.working_sets_count} підх.` : ''}
+                            </p>
+                            {topMuscles.length > 0 && (
+                              <div className="flex flex-wrap gap-1">
+                                {topMuscles.map((m) => (
+                                  <span
+                                    key={m}
+                                    className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-teal-500/15 text-teal-200 border border-teal-500/20"
+                                  >
+                                    {m}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                          {hasHighlights && (
+                            <div className="w-16 flex-shrink-0 rounded-xl bg-slate-900 border border-slate-800 p-1">
+                              <BodyMapSvg
+                                highlights={highlights}
+                                accentColor="#14b8a6"
+                                views="both"
+                                className="w-full h-auto"
+                              />
+                            </div>
                           )}
-                        </div>
-                        <span className="text-gray-600 text-sm">›</span>
-                      </button>
-                    ))}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>

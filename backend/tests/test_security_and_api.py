@@ -1306,4 +1306,302 @@ async def test_v13_coaching_live_unreviewed_feedback_and_private_note(api_env):
     assert len(unrev_after) == 0
 
 
+@pytest.mark.asyncio
+async def test_session_summaries_night_window_duration_and_program_days_count(api_env):
+    client, session_factory = api_env
+    trainer_headers = {"Authorization": "Bearer dev:trainer"}
+    athlete_headers = {"Authorization": "Bearer dev:athlete"}
+
+    athlete_id = (await client.get("/api/users/me", headers=athlete_headers)).json()["id"]
+    trainer_id = (await client.get("/api/users/me", headers=trainer_headers)).json()["id"]
+
+    # Сідуємо м'язи
+    await client.post("/api/exercises/muscle-groups/seed", headers=athlete_headers)
+    mgs = (await client.get("/api/exercises/muscle-groups", headers=athlete_headers)).json()
+    # Шукаємо листки (немає у parent_group_id)
+    parent_ids = {g["parent_group_id"] for g in mgs if g["parent_group_id"] is not None}
+    leaves = [g for g in mgs if g["id"] not in parent_ids]
+    assert len(leaves) > 0
+    leaf = leaves[0]
+
+    async with session_factory() as db:
+        db.add(TrainerRelationship(trainer_id=trainer_id, student_id=athlete_id, status="ACTIVE"))
+        await db.commit()
+
+    ex = (await client.post(
+        "/api/exercises/",
+        headers=athlete_headers,
+        json={
+            "name": "Hero Bench Press",
+            "muscles": [{"muscle_group_id": leaf["id"], "role": "primary", "activation_weight": 1.0}],
+        },
+    )).json()
+
+    fixed_today = date(2026, 12, 28)
+    fixed_yesterday = date(2026, 12, 27)
+    fixed_old = date(2026, 12, 20)
+    fixed_future = date(2026, 12, 30)
+
+    # 1. Сесія на минулу дату -> DONE без фейкових started_at / finished_at
+    r_past = await client.post(
+        "/api/sessions/",
+        headers=athlete_headers,
+        json={
+            "title": "Old Workout",
+            "planned_date": fixed_old.isoformat(),
+            "client_today": fixed_today.isoformat(),
+            "notify_student": False,
+        },
+    )
+    assert r_past.status_code == 201
+    past_s = r_past.json()
+    assert past_s["status"] == "DONE"
+    assert past_s["started_at"] is None
+    assert past_s["finished_at"] is None
+
+    # 2. Встановлення та очищення duration_minutes через PATCH
+    r_set_dur = await client.patch(
+        f"/api/sessions/{past_s['id']}",
+        headers=athlete_headers,
+        json={"duration_minutes": 45, "client_today": fixed_today.isoformat()},
+    )
+    assert r_set_dur.status_code == 200
+    assert r_set_dur.json()["started_at"] is not None
+    assert r_set_dur.json()["finished_at"] is not None
+
+    r_clear_dur = await client.patch(
+        f"/api/sessions/{past_s['id']}",
+        headers=athlete_headers,
+        json={"duration_minutes": None, "client_today": fixed_today.isoformat()},
+    )
+    assert r_clear_dur.status_code == 200
+    assert r_clear_dur.json()["started_at"] is None
+
+    # client_today блокує перенесення DONE у майбутнє
+    r_bad_move = await client.patch(
+        f"/api/sessions/{past_s['id']}",
+        headers=athlete_headers,
+        json={"planned_date": fixed_future.isoformat(), "client_today": fixed_today.isoformat()},
+    )
+    assert r_bad_move.status_code == 400
+
+    # 3. Нічне вікно: вчорашня дата залишається PLANNED
+    r_night = await client.post(
+        "/api/sessions/",
+        headers=athlete_headers,
+        json={
+            "title": "Late Night Session",
+            "planned_date": fixed_yesterday.isoformat(),
+            "client_today": fixed_today.isoformat(),
+            "is_night_window": True,
+            "notify_student": False,
+        },
+    )
+    assert r_night.status_code == 201
+    night_s = r_night.json()
+    assert night_s["status"] == "PLANNED"
+    assert night_s["planned_date"] == fixed_yesterday.isoformat()
+
+    # Додаємо вправу та 2 робочі + 1 розминочний підхід
+    se_id = (await client.post(
+        f"/api/sessions/{night_s['id']}/exercises",
+        headers=athlete_headers,
+        json={"exercise_id": ex["id"], "with_initial_set": False},
+    )).json()["exercises"][0]["id"]
+    await client.post(
+        f"/api/sessions/{night_s['id']}/exercises/{se_id}/sets",
+        headers=athlete_headers,
+        json={"planned_reps": 10, "is_warmup": True},
+    )
+    await client.post(
+        f"/api/sessions/{night_s['id']}/exercises/{se_id}/sets",
+        headers=athlete_headers,
+        json={"planned_reps": 8, "planned_weight": 80, "is_warmup": False},
+    )
+    await client.post(
+        f"/api/sessions/{night_s['id']}/exercises/{se_id}/sets",
+        headers=athlete_headers,
+        json={"planned_reps": 8, "planned_weight": 80, "is_warmup": False},
+    )
+
+    # Перевіряємо зведення у GET /api/sessions/ та /api/coaching/students/{id}/sessions
+    r_list = await client.get(
+        f"/api/sessions/?date_from={fixed_yesterday.isoformat()}&date_to={fixed_yesterday.isoformat()}",
+        headers=athlete_headers,
+    )
+    assert r_list.status_code == 200
+    items = r_list.json()
+    assert len(items) == 1
+    item = items[0]
+    assert item["exercise_count"] == 1
+    assert item["working_sets_count"] == 2
+    assert item["total_sets_count"] == 3
+    assert item["exercise_names"] == ["Hero Bench Press"]
+    assert len(item["top_muscles"]) == 1
+    assert item["muscle_highlights"].get(leaf["slug"]) == 1.0
+
+    r_student_list = await client.get(
+        f"/api/coaching/students/{athlete_id}/sessions?date_from={fixed_yesterday.isoformat()}&date_to={fixed_yesterday.isoformat()}",
+        headers=trainer_headers,
+    )
+    assert r_student_list.status_code == 200
+    assert r_student_list.json()[0]["exercise_count"] == 1
+
+    # finish з опціональним duration_minutes
+    r_fin = await client.patch(
+        f"/api/sessions/{night_s['id']}/finish",
+        headers=athlete_headers,
+        json={"duration_minutes": 55},
+    )
+    assert r_fin.status_code == 200
+    assert r_fin.json()["started_at"] is not None
+    assert r_fin.json()["finished_at"] is not None
+
+    # 4. days_count у GET /api/programs/
+    prog = (await client.post("/api/programs/", headers=athlete_headers, json={"title": "Test Split"})).json()
+    await client.post(f"/api/programs/{prog['id']}/days", headers=athlete_headers, json={"title": "Day A"})
+    await client.post(f"/api/programs/{prog['id']}/days", headers=athlete_headers, json={"title": "Day B"})
+    progs = (await client.get("/api/programs/", headers=athlete_headers)).json()
+    found_prog = next(p for p in progs if p["id"] == prog["id"])
+    assert found_prog["days_count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_active_session_swap_exercise_and_athlete_next_program_day(api_env):
+    client, session_factory = api_env
+    trainer_headers = {"Authorization": "Bearer dev:trainer"}
+    athlete_headers = {"Authorization": "Bearer dev:athlete"}
+
+    athlete_id = (await client.get("/api/users/me", headers=athlete_headers)).json()["id"]
+    trainer_id = (await client.get("/api/users/me", headers=trainer_headers)).json()["id"]
+
+    await client.post("/api/exercises/muscle-groups/seed", headers=athlete_headers)
+    mgs = (await client.get("/api/exercises/muscle-groups", headers=athlete_headers)).json()
+    parent_ids = {g["parent_group_id"] for g in mgs if g["parent_group_id"] is not None}
+    leaves = [g for g in mgs if g["id"] not in parent_ids]
+    leaf = leaves[0]
+
+    async with session_factory() as db:
+        db.add(TrainerRelationship(trainer_id=trainer_id, student_id=athlete_id, status="ACTIVE"))
+        await db.commit()
+
+    ex_a = (await client.post(
+        "/api/exercises/",
+        headers=trainer_headers,
+        json={"name": "Barbell Bench", "muscles": [{"muscle_group_id": leaf["id"], "role": "primary", "activation_weight": 1.0}]},
+    )).json()
+    ex_b = (await client.post(
+        "/api/exercises/",
+        headers=trainer_headers,
+        json={"name": "Dumbbell Bench", "muscles": [{"muscle_group_id": leaf["id"], "role": "primary", "activation_weight": 1.0}]},
+    )).json()
+
+    # 1. Активна сесія спочатку None
+    r_none = await client.get("/api/sessions/active", headers=athlete_headers)
+    assert r_none.status_code == 200
+    assert r_none.json() is None
+
+    # 2. Історія учня та окрема історія тренера на ту саму вправу ex_b (мають підтягуватись саме дані учня!)
+    s_athlete_hist = (await client.post(
+        "/api/sessions/",
+        headers=athlete_headers,
+        json={"title": "Athlete Hist", "planned_date": (date.today() - timedelta(days=5)).isoformat(), "notify_student": False},
+    )).json()
+    se_ah = (await client.post(
+        f"/api/sessions/{s_athlete_hist['id']}/exercises",
+        headers=athlete_headers,
+        json={"exercise_id": ex_b["id"], "with_initial_set": False},
+    )).json()["exercises"][0]["id"]
+    await client.post(
+        f"/api/sessions/{s_athlete_hist['id']}/exercises/{se_ah}/sets",
+        headers=athlete_headers,
+        json={"actual_reps": 10, "actual_weight": 32.0, "completed": True},
+    )
+
+    s_trainer_hist = (await client.post(
+        "/api/sessions/",
+        headers=trainer_headers,
+        json={"title": "Trainer Hist", "planned_date": (date.today() - timedelta(days=2)).isoformat(), "notify_student": False},
+    )).json()
+    se_th = (await client.post(
+        f"/api/sessions/{s_trainer_hist['id']}/exercises",
+        headers=trainer_headers,
+        json={"exercise_id": ex_b["id"], "with_initial_set": False},
+    )).json()["exercises"][0]["id"]
+    await client.post(
+        f"/api/sessions/{s_trainer_hist['id']}/exercises/{se_th}/sets",
+        headers=trainer_headers,
+        json={"actual_reps": 8, "actual_weight": 99.0, "completed": True},
+    )
+
+    # 3. Тренер створює сесію для учня з ex_a та 2 підходами, запускає, перевіряємо GET /active
+    s_coach = (await client.post(
+        "/api/sessions/",
+        headers=trainer_headers,
+        json={"title": "Chest Live", "planned_date": date.today().isoformat(), "assign_to_student_id": athlete_id, "notify_student": False},
+    )).json()
+    se_id = (await client.post(
+        f"/api/sessions/{s_coach['id']}/exercises",
+        headers=trainer_headers,
+        json={"exercise_id": ex_a["id"], "with_initial_set": False},
+    )).json()["exercises"][0]["id"]
+    await client.post(
+        f"/api/sessions/{s_coach['id']}/exercises/{se_id}/sets",
+        headers=trainer_headers,
+        json={"planned_reps": 8, "planned_weight": 60},
+    )
+    await client.post(
+        f"/api/sessions/{s_coach['id']}/exercises/{se_id}/sets",
+        headers=trainer_headers,
+        json={"planned_reps": 8, "planned_weight": 60},
+    )
+    await client.patch(f"/api/sessions/{s_coach['id']}/start", headers=athlete_headers)
+
+    r_act = await client.get("/api/sessions/active", headers=athlete_headers)
+    assert r_act.status_code == 200
+    act = r_act.json()
+    assert act["id"] == s_coach["id"]
+    assert act["total_sets_count"] == 2
+
+    # 4. Заміна вправи ex_a -> ex_b зі збереженням 2 підходів та last_sets учня (32 кг, НЕ 99 кг тренера!)
+    r_swap = await client.patch(
+        f"/api/sessions/{s_coach['id']}/exercises/{se_id}",
+        headers=trainer_headers,
+        json={"exercise_id": ex_b["id"]},
+    )
+    assert r_swap.status_code == 200
+    swapped = r_swap.json()
+    assert swapped["exercise_id"] == ex_b["id"]
+    assert swapped["exercise"]["name"] == "Dumbbell Bench"
+    assert len(swapped["sets"]) == 2
+    assert len(swapped["last_sets"]) == 1
+    assert swapped["last_sets"][0]["weight"] == 32.0
+
+    # 5. GET /api/programs/next-day та зведення програми для атлета
+    prog = (await client.post("/api/programs/", headers=athlete_headers, json={"title": "My PPL"})).json()
+    d1 = (await client.post(f"/api/programs/{prog['id']}/days", headers=athlete_headers, json={"title": "Push"})).json()
+    d2 = (await client.post(f"/api/programs/{prog['id']}/days", headers=athlete_headers, json={"title": "Pull"})).json()
+    we = (await client.post(f"/api/workout-days/{d1['id']}/exercises", headers=athlete_headers, json={"exercise_id": ex_b["id"]})).json()
+    await client.post(f"/api/workout-days/exercises/{we['id']}/sets", headers=athlete_headers, json={"target_reps": 10})
+
+    progs = (await client.get("/api/programs/", headers=athlete_headers)).json()
+    my_p = next(p for p in progs if p["id"] == prog["id"])
+    assert my_p["day_titles"] == ["Push", "Pull"]
+    assert my_p["exercise_count"] == 1
+    assert my_p["working_sets_count"] == 1
+    assert len(my_p["top_muscles"]) == 1
+    assert my_p["muscle_highlights"].get(leaf["slug"]) == 1.0
+
+    n1 = (await client.get("/api/programs/next-day", headers=athlete_headers)).json()
+    assert n1["next_day_id"] == d1["id"]
+
+    await client.post(
+        "/api/sessions/",
+        headers=athlete_headers,
+        json={"title": "Push", "planned_date": date.today().isoformat(), "from_workout_day_id": d1["id"], "notify_student": False},
+    )
+    n2 = (await client.get("/api/programs/next-day", headers=athlete_headers)).json()
+    assert n2["next_day_id"] == d2["id"]
+
+
 

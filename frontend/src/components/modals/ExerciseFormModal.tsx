@@ -14,6 +14,7 @@ import { formatNum } from '../../utils/format';
 import { DEFAULT_ROLE_WEIGHTS, ROLE_LABELS } from '../../utils/muscles';
 import { BodyMapSvg } from '../muscles/BodyMapSvg';
 import { ExerciseMediaGenerator } from '../ai/ExerciseMediaGenerator';
+import { toast } from '../ui/ToastProvider';
 import { BottomSheet } from './BottomSheet';
 import { MediaLightboxModal } from './MediaLightboxModal';
 import { MusclePickerModal } from './MusclePickerModal';
@@ -386,7 +387,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
             const m = await api.uploadExerciseMedia(created.id, item.file);
             uploadedMedia.push(m);
           } catch (uploadErr: any) {
-            alert(`Не вдалося завантажити ${item.file.name}: ${uploadErr.message}`);
+            toast.error(`Не вдалося завантажити ${item.file.name}: ${uploadErr.message}`);
           }
         }
         revokeAllPending();
@@ -403,7 +404,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
         onClose();
       }
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     } finally {
       setIsLoading(false);
     }
@@ -422,7 +423,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
         }
         queryClient.invalidateQueries({ queryKey: ['exercises'] });
       } catch (ex: any) {
-        alert(`Помилка завантаження: ${ex.message}`);
+        toast.error(`Помилка завантаження: ${ex.message}`);
       } finally {
         setUploadingMedia(false);
         if (fileInputRef.current) fileInputRef.current.value = '';
@@ -478,7 +479,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
       setMedia((prev) => prev.filter((m) => m.id !== mediaId));
       queryClient.invalidateQueries({ queryKey: ['exercises'] });
     } catch (ex: any) {
-      alert(`Помилка: ${ex.message}`);
+      toast.error(`Помилка: ${ex.message}`);
     }
   };
 
@@ -496,7 +497,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
       onDelete?.();
       onClose();
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     }
   };
 

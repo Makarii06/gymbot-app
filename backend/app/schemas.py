@@ -261,6 +261,12 @@ class WorkoutProgramResponse(BaseModel):
     source_program_id: Optional[int] = None
     title: str
     description: Optional[str] = None
+    days_count: int = 0
+    day_titles: List[str] = []
+    exercise_count: int = 0
+    working_sets_count: int = 0
+    top_muscles: List[str] = []
+    muscle_highlights: dict[str, float] = {}
     created_at: datetime
 
 
@@ -342,6 +348,7 @@ class SessionExerciseAddRequest(BaseModel):
 
 class SessionExerciseUpdate(BaseModel):
     note: Optional[str] = None
+    exercise_id: Optional[int] = None
 
 
 class SessionExerciseResponse(BaseModel):
@@ -367,6 +374,9 @@ class TrainingSessionCreate(BaseModel):
     assign_to_student_id: Optional[int] = None
     is_editable_by_student: bool = True
     notify_student: bool = True
+    client_today: Optional[date] = None
+    is_night_window: bool = False
+    duration_minutes: Optional[int] = Field(default=None, ge=0, le=1440)
 
 
 class TrainingSessionUpdate(BaseModel):
@@ -375,17 +385,21 @@ class TrainingSessionUpdate(BaseModel):
     description: Optional[str] = None
     rest_duration_seconds: Optional[int] = None
     is_editable_by_student: Optional[bool] = None
+    client_today: Optional[date] = None
+    duration_minutes: Optional[int] = Field(default=None, ge=0, le=1440)
 
 
 class SessionFinishRequest(BaseModel):
     feedback_rating: Optional[int] = Field(default=None, ge=1, le=5)
     feedback_comment: Optional[str] = None
+    duration_minutes: Optional[int] = Field(default=None, ge=0, le=1440)
 
 
 class SessionDuplicateRequest(BaseModel):
     planned_date: date
     source_mode: Literal["plan", "actual"] = "plan"
     notify_student: bool = False
+    client_today: Optional[date] = None
 
 
 class TrainingSessionResponse(BaseModel):
@@ -407,6 +421,13 @@ class TrainingSessionResponse(BaseModel):
     started_at: Optional[datetime] = None
     finished_at: Optional[datetime] = None
     created_at: datetime
+    exercise_count: int = 0
+    working_sets_count: int = 0
+    completed_sets_count: int = 0
+    total_sets_count: int = 0
+    exercise_names: List[str] = []
+    top_muscles: List[str] = []
+    muscle_highlights: dict[str, float] = {}
 
 
 class TrainingSessionDetailResponse(TrainingSessionResponse):
@@ -689,6 +710,7 @@ class SessionFromDraftCreate(BaseModel):
     assign_to_student_id: Optional[int] = None
     source_workout_day_id: Optional[int] = None
     notify_student: bool = False
+    client_today: Optional[date] = None
     exercises: List[SessionFromDraftExerciseInput] = []
 
 

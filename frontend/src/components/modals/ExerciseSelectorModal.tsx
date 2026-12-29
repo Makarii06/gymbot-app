@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api';
 import { Exercise, MuscleGroup, Tag } from '../../types';
 import { matchesMuscleFilter } from '../../utils/muscles';
+import { toast } from '../ui/ToastProvider';
 import { BottomSheet } from './BottomSheet';
 import { ExerciseFormModal } from './ExerciseFormModal';
 import { ExerciseInfoModal } from './ExerciseInfoModal';
@@ -13,6 +14,10 @@ interface ExerciseSelectorModalProps {
   isOpen: boolean;
   onClose: () => void;
   onAddExercises: (exerciseIds: number[]) => Promise<void>;
+  singleSelect?: boolean;
+  onSelectSingle?: (exerciseId: number) => Promise<void>;
+  initialMuscleFilter?: MuscleGroup | null;
+  title?: string;
   zIndex?: number;
 }
 
@@ -20,6 +25,10 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
   isOpen,
   onClose,
   onAddExercises,
+  singleSelect = false,
+  onSelectSingle,
+  initialMuscleFilter = null,
+  title = '🎯 Виберіть вправи',
   zIndex = 200,
 }) => {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -56,9 +65,9 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
       setSelectedIds([]);
       setSearch('');
       setFilterTag(null);
-      setFilterMuscle(null);
+      setFilterMuscle(initialMuscleFilter ?? null);
     }
-  }, [isOpen]);
+  }, [isOpen, initialMuscleFilter?.id]);
 
   const filtered = exercises.filter((ex) => {
     const matchSearch = ex.name.toLowerCase().includes(search.toLowerCase());
@@ -70,7 +79,24 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
   const myExercises = filtered.filter((ex) => !ex.is_system && ex.owner_id === me?.id);
   const systemExercises = filtered.filter((ex) => ex.is_system);
 
-  const toggleSelect = (id: number) => {
+  const toggleSelect = async (id: number) => {
+    if (singleSelect) {
+      if (isAdding) return;
+      setIsAdding(true);
+      try {
+        if (onSelectSingle) {
+          await onSelectSingle(id);
+        } else {
+          await onAddExercises([id]);
+        }
+        onClose();
+      } catch (e: any) {
+        toast.error(`Помилка: ${e.message}`);
+      } finally {
+        setIsAdding(false);
+      }
+      return;
+    }
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
@@ -81,7 +107,7 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
       await onAddExercises(selectedIds);
       onClose();
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     } finally {
       setIsAdding(false);
     }
@@ -146,15 +172,19 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
               </div>
 
               <div className="flex items-center gap-2 ml-2 flex-shrink-0">
-                <div
-                  className={`w-7 h-7 rounded-lg border-2 flex items-center justify-center transition flex-shrink-0 ${
-                    isChecked
-                      ? 'bg-blue-500 border-blue-500 text-white'
-                      : 'border-slate-600'
-                  }`}
-                >
-                  {isChecked && <span className="text-xs font-bold">✓</span>}
-                </div>
+                {singleSelect ? (
+                  <span className="text-gray-500 text-sm">⇄</span>
+                ) : (
+                  <div
+                    className={`w-7 h-7 rounded-lg border-2 flex items-center justify-center transition flex-shrink-0 ${
+                      isChecked
+                        ? 'bg-blue-500 border-blue-500 text-white'
+                        : 'border-slate-600'
+                    }`}
+                  >
+                    {isChecked && <span className="text-xs font-bold">✓</span>}
+                  </div>
+                )}
               </div>
             </div>
           );
@@ -174,7 +204,7 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
         isOpen={isOpen}
         onClose={handleRequestClose}
         onRequestClose={handleRequestClose}
-        title="🎯 Виберіть вправи"
+        title={title}
         fullHeight
         hideCloseButton
         zIndex={zIndex}
@@ -187,7 +217,7 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
           </button>
         }
         footer={
-          selectedIds.length > 0 ? (
+          !singleSelect && selectedIds.length > 0 ? (
             <button
               onClick={handleAdd}
               disabled={isAdding}
@@ -207,8 +237,18 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
                 placeholder="Пошук вправи..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-8 pr-3 py-2.5 bg-slate-900 border border-slate-800 rounded-2xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-slate-700 transition"
+                className="w-full pl-8 pr-8 py-2.5 bg-slate-900 border border-slate-800 rounded-2xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-slate-700 transition"
               />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-800 text-gray-400 hover:text-white flex items-center justify-center text-[10px]"
+                  aria-label="Очистити пошук"
+                >
+                  ✕
+                </button>
+              )}
             </div>
             <button
               onClick={() => setIsMuscleFilterOpen(true)}
@@ -315,6 +355,11 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
         onSave={(created) => {
           refetch();
           if (created) {
+            if (singleSelect) {
+              setIsFormOpen(false);
+              void toggleSelect(created.id);
+              return;
+            }
             setSelectedIds((prev) => (prev.includes(created.id) ? prev : [...prev, created.id]));
           }
           setIsFormOpen(false);

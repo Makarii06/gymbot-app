@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../api';
+import { toast } from '../ui/ToastProvider';
 import { PopupModal } from './PopupModal';
 
 interface TagPickerModalProps {
@@ -77,7 +78,7 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
       setSelected((prev) => new Set([...prev, newTag.id]));
       setNewTagName('');
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     } finally {
       setIsCreating(false);
     }

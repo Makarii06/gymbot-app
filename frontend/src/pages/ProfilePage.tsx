@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
+import { CalendarPickerModal } from '../components/modals/CalendarPickerModal';
 import { PopupModal } from '../components/modals/PopupModal';
+import { toast } from '../components/ui/ToastProvider';
+import { BodyMeasurement } from '../types';
+import { getLocalTodayStr, toLocalDateStr } from '../utils/dates';
 import { formatNum } from '../utils/format';
-
-const toTodayStr = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
 
 export const ProfilePage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -22,7 +21,9 @@ export const ProfilePage: React.FC = () => {
   });
 
   const [isAddOpen, setIsAddOpen] = useState(false);
-  const [mDate, setMDate] = useState(toTodayStr);
+  const [isEditingExisting, setIsEditingExisting] = useState(false);
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+  const [mDate, setMDate] = useState(getLocalTodayStr);
   const [weightKg, setWeightKg] = useState('');
   const [bodyFat, setBodyFat] = useState('');
   const [chest, setChest] = useState('');
@@ -35,6 +36,7 @@ export const ProfilePage: React.FC = () => {
 
   const populateFormForDate = (targetDate: string) => {
     const existing = measurements.find((m) => m.measurement_date === targetDate);
+    setIsEditingExisting(!!existing);
     setWeightKg(formatNum(existing?.weight_kg));
     setBodyFat(formatNum(existing?.body_fat_percent));
     setChest(formatNum(existing?.chest_cm));
@@ -43,6 +45,20 @@ export const ProfilePage: React.FC = () => {
     setArm(formatNum(existing?.arm_cm));
     setThigh(formatNum(existing?.thigh_cm));
     setCalf(formatNum(existing?.calf_cm));
+  };
+
+  const openEditMeasurement = (m: BodyMeasurement) => {
+    setMDate(m.measurement_date);
+    setIsEditingExisting(true);
+    setWeightKg(formatNum(m.weight_kg));
+    setBodyFat(formatNum(m.body_fat_percent));
+    setChest(formatNum(m.chest_cm));
+    setWaist(formatNum(m.waist_cm));
+    setHips(formatNum(m.hips_cm));
+    setArm(formatNum(m.arm_cm));
+    setThigh(formatNum(m.thigh_cm));
+    setCalf(formatNum(m.calf_cm));
+    setIsAddOpen(true);
   };
 
   const handleSaveMeasurement = async () => {
@@ -63,20 +79,23 @@ export const ProfilePage: React.FC = () => {
 
       await api.upsertMeasurement(payload);
       queryClient.invalidateQueries({ queryKey: ['measurements'] });
+      toast.success(isEditingExisting ? 'Замір оновлено' : 'Замір збережено');
       setIsAddOpen(false);
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDeleteMeasurement = async (id: number) => {
+  const handleDeleteMeasurement = async (id: number, e: React.MouseEvent) => {
+    e.stopPropagation();
     try {
       await api.deleteMeasurement(id);
       queryClient.invalidateQueries({ queryKey: ['measurements'] });
-    } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.info('Замір видалено');
+    } catch (err: any) {
+      toast.error(`Помилка: ${err.message}`);
     }
   };
 
@@ -105,7 +124,7 @@ export const ProfilePage: React.FC = () => {
           <span className="font-mono text-gray-200">{user?.tg_id || '—'}</span>
         </div>
         <div className="flex justify-between border-b border-slate-800 pb-2">
-          <span className="text-gray-400">Ім'я</span>
+          <span className="text-gray-400">Ім&apos;я</span>
           <span className="font-semibold text-gray-100">{user?.full_name || '—'}</span>
         </div>
         <div className="flex justify-between border-b border-slate-800 pb-2">
@@ -133,7 +152,7 @@ export const ProfilePage: React.FC = () => {
           <h2 className="text-sm font-bold text-gray-300 uppercase tracking-wider">📏 Заміри тіла</h2>
           <button
             onClick={() => {
-              const today = toTodayStr();
+              const today = getLocalTodayStr();
               setMDate(today);
               populateFormForDate(today);
               setIsAddOpen(true);
@@ -179,7 +198,8 @@ export const ProfilePage: React.FC = () => {
             {measurements.map((m) => (
               <div
                 key={m.id}
-                className="p-3 bg-slate-900 border border-slate-800 rounded-2xl flex items-start justify-between gap-2 text-xs"
+                onClick={() => openEditMeasurement(m)}
+                className="p-3 bg-slate-900 border border-slate-800 hover:border-rose-500/40 rounded-2xl flex items-start justify-between gap-2 text-xs cursor-pointer transition"
               >
                 <div className="space-y-1">
                   <p className="font-bold text-white">
@@ -197,7 +217,7 @@ export const ProfilePage: React.FC = () => {
                   </div>
                 </div>
                 <button
-                  onClick={() => handleDeleteMeasurement(m.id)}
+                  onClick={(e) => handleDeleteMeasurement(m.id, e)}
                   className="text-gray-600 hover:text-red-400 px-2 py-1"
                   title="Видалити"
                 >
@@ -209,19 +229,29 @@ export const ProfilePage: React.FC = () => {
         )}
       </div>
 
-      <PopupModal isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} title="📏 Новий замір">
+      <PopupModal
+        isOpen={isAddOpen}
+        onClose={() => setIsAddOpen(false)}
+        title={isEditingExisting ? '📏 Редагувати замір' : '📏 Новий замір'}
+      >
         <div className="space-y-3">
           <div>
             <label className="block text-xs text-gray-400 mb-1">Дата</label>
-            <input
-              type="date"
-              value={mDate}
-              onChange={(e) => {
-                setMDate(e.target.value);
-                populateFormForDate(e.target.value);
-              }}
-              className="w-full px-3 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-sm text-white"
-            />
+            <button
+              type="button"
+              onClick={() => setIsDatePickerOpen(true)}
+              className="w-full flex items-center justify-between px-3 py-2.5 bg-slate-900 border border-slate-800 hover:border-rose-500/50 rounded-xl text-sm text-white transition"
+            >
+              <span>
+                {new Date(mDate + 'T00:00:00').toLocaleDateString('uk-UA', {
+                  weekday: 'short',
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                })}
+              </span>
+              <span className="text-gray-400">📅</span>
+            </button>
           </div>
           <div className="grid grid-cols-2 gap-2">
             {[
@@ -256,6 +286,18 @@ export const ProfilePage: React.FC = () => {
           </button>
         </div>
       </PopupModal>
+
+      <CalendarPickerModal
+        isOpen={isDatePickerOpen}
+        onClose={() => setIsDatePickerOpen(false)}
+        selected={new Date(mDate + 'T00:00:00')}
+        onSelect={(d) => {
+          const iso = toLocalDateStr(d);
+          setMDate(iso);
+          populateFormForDate(iso);
+        }}
+        zIndex={520}
+      />
     </div>
   );
 };

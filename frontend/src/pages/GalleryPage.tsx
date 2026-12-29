@@ -1,19 +1,24 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import { Exercise, MuscleGroup, Tag, WorkoutDay, WorkoutProgram } from '../types';
 import { matchesMuscleFilter } from '../utils/muscles';
 import { getNextDefaultTitle } from '../utils/naming';
+import { computeWorkoutMuscleLoad, estimateWorkoutMinutes } from '../utils/workoutLoad';
+import { BodyMapSvg } from '../components/muscles/BodyMapSvg';
+import { toast } from '../components/ui/ToastProvider';
 import { ExerciseFormModal } from '../components/modals/ExerciseFormModal';
 import { ExerciseInfoModal } from '../components/modals/ExerciseInfoModal';
 import { MusclePickerModal } from '../components/modals/MusclePickerModal';
 import { ProgramDetailModal } from '../components/modals/ProgramDetailModal';
 import { TagPickerModal } from '../components/modals/TagPickerModal';
 import { WorkoutDetailModal } from '../components/modals/WorkoutDetailModal';
+import { SessionDetailModal } from '../components/sessions/SessionDetailModal';
 
 type SubTab = 'exercises' | 'workouts' | 'programs';
 
 export const GalleryPage: React.FC = () => {
+  const queryClient = useQueryClient();
   const [subTab, setSubTab] = useState<SubTab>('exercises');
 
   const [search, setSearch] = useState('');
@@ -25,6 +30,7 @@ export const GalleryPage: React.FC = () => {
   const [isExerciseFormOpen, setIsExerciseFormOpen] = useState(false);
   const [exerciseToEdit, setExerciseToEdit] = useState<Exercise | null>(null);
   const [infoExercise, setInfoExercise] = useState<Exercise | null>(null);
+  const [infoCanEdit, setInfoCanEdit] = useState(false);
 
   const [activeWorkoutDay, setActiveWorkoutDay] = useState<WorkoutDay | null>(null);
   const [workoutNewlyCreated, setWorkoutNewlyCreated] = useState(false);
@@ -34,6 +40,8 @@ export const GalleryPage: React.FC = () => {
   const [programNewlyCreated, setProgramNewlyCreated] = useState(false);
   const [programDefaultTitle, setProgramDefaultTitle] = useState('');
   const [programFilter, setProgramFilter] = useState<'all' | 'mine' | 'students'>('all');
+
+  const [scheduledSessionId, setScheduledSessionId] = useState<number | null>(null);
 
   const [isCreating, setIsCreating] = useState(false);
 
@@ -52,7 +60,6 @@ export const GalleryPage: React.FC = () => {
   const { data: muscleGroups = [] } = useQuery({
     queryKey: ['muscle-groups'],
     queryFn: api.getMuscleGroups,
-    enabled: subTab === 'exercises',
   });
 
   const {
@@ -141,7 +148,7 @@ export const GalleryPage: React.FC = () => {
         refetchPrograms();
       }
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     } finally {
       setIsCreating(false);
     }
@@ -160,12 +167,8 @@ export const GalleryPage: React.FC = () => {
         key={ex.id}
         className="flex items-center p-3 bg-slate-900 border border-slate-800 rounded-2xl hover:border-slate-700 transition cursor-pointer active:bg-slate-800"
         onClick={() => {
-          if (canEdit) {
-            setExerciseToEdit(ex);
-            setIsExerciseFormOpen(true);
-          } else {
-            setInfoExercise(ex);
-          }
+          setInfoCanEdit(canEdit);
+          setInfoExercise(ex);
         }}
       >
         <div className="w-12 h-12 rounded-xl overflow-hidden flex-shrink-0 mr-3 bg-slate-800 flex items-center justify-center">
@@ -203,17 +206,6 @@ export const GalleryPage: React.FC = () => {
             </div>
           )}
         </div>
-        {!canEdit && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setInfoExercise(ex);
-            }}
-            className="text-gray-500 hover:text-blue-400 text-xs px-2 py-1"
-          >
-            ℹ
-          </button>
-        )}
         <span className="text-gray-600 text-sm ml-1 flex-shrink-0">›</span>
       </div>
     );
@@ -250,8 +242,18 @@ export const GalleryPage: React.FC = () => {
               }...`}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-8 pr-3 py-2.5 bg-slate-900 border border-slate-800 rounded-2xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-slate-700 transition"
+              className="w-full pl-8 pr-8 py-2.5 bg-slate-900 border border-slate-800 rounded-2xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-slate-700 transition"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-800 text-gray-400 hover:text-white flex items-center justify-center text-[10px]"
+                aria-label="Очистити пошук"
+              >
+                ✕
+              </button>
+            )}
           </div>
           {subTab === 'exercises' && (
             <>
@@ -350,32 +352,85 @@ export const GalleryPage: React.FC = () => {
                 </p>
               </div>
             )}
-            {filteredWorkouts.map((day) => (
-              <div
-                key={day.id}
-                className="flex items-center p-3 bg-slate-900 border border-slate-800 rounded-2xl hover:border-slate-700 transition cursor-pointer"
-                onClick={() => {
-                  setWorkoutNewlyCreated(false);
-                  setWorkoutDefaultTitle('');
-                  setActiveWorkoutDay(day);
-                }}
-              >
-                <div className="w-12 h-12 bg-emerald-500/10 border border-emerald-500/20 rounded-xl flex items-center justify-center text-2xl flex-shrink-0 mr-3">
-                  📋
+            {filteredWorkouts.map((day) => {
+              const exList = day.exercises || [];
+              const summary = computeWorkoutMuscleLoad(exList, muscleGroups, {
+                mode: 'weighted',
+                setsScope: 'planned',
+              });
+              const estMin = estimateWorkoutMinutes(exList, 90);
+              const hasHighlights = Object.keys(summary.highlights).length > 0;
+              return (
+                <div
+                  key={day.id}
+                  className="w-full rounded-3xl border border-slate-800 bg-slate-900 hover:border-emerald-500/40 p-4 space-y-2.5 cursor-pointer transition active:scale-[0.99]"
+                  onClick={() => {
+                    setWorkoutNewlyCreated(false);
+                    setWorkoutDefaultTitle('');
+                    setActiveWorkoutDay(day);
+                  }}
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="flex-1 min-w-0 space-y-2">
+                      <div>
+                        <p className="text-base font-extrabold text-white leading-snug break-words">
+                          {day.title}
+                        </p>
+                        {day.description && (
+                          <p className="text-xs text-gray-400 line-clamp-2 mt-0.5 leading-relaxed">
+                            {day.description}
+                          </p>
+                        )}
+                      </div>
+
+                      <p className="text-xs text-gray-400 font-medium">
+                        {exList.length} вправ
+                        {summary.totalWorkingSets > 0 ? ` · ${summary.totalWorkingSets} роб. підх.` : ''}
+                        {estMin > 0 ? ` · ~${estMin} хв` : ''}
+                      </p>
+
+                      {summary.topMuscleNames.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {summary.topMuscleNames.map((name) => (
+                            <span
+                              key={name}
+                              className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-200 border border-teal-500/25"
+                            >
+                              {name}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {exList.length > 0 && (
+                        <div className="space-y-0.5 pt-0.5">
+                          {exList.slice(0, 4).map((we, idx) => (
+                            <p key={we.id} className="text-xs text-gray-300 truncate">
+                              <span className="text-gray-500 font-mono mr-1.5">{idx + 1}.</span>
+                              {we.exercise?.name || '—'}
+                            </p>
+                          ))}
+                          {exList.length > 4 && (
+                            <p className="text-[11px] text-gray-500 pl-4">+ ще {exList.length - 4}</p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {hasHighlights && (
+                      <div className="w-20 flex-shrink-0 rounded-2xl bg-slate-950/60 border border-slate-800/80 p-1">
+                        <BodyMapSvg
+                          highlights={summary.highlights}
+                          accentColor="#14b8a6"
+                          views="both"
+                          className="w-full h-auto"
+                        />
+                      </div>
+                    )}
+                  </div>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-emerald-400 truncate">{day.title}</p>
-                  {day.description && (
-                    <p className="text-xs text-gray-500 truncate mt-0.5">{day.description}</p>
-                  )}
-                  <p className="text-[10px] text-gray-600 mt-0.5">
-                    {new Date(day.created_at).toLocaleDateString('uk-UA')}
-                    {day.exercises ? ` · ${day.exercises.length} вправ` : ''}
-                  </p>
-                </div>
-                <span className="text-gray-600 text-sm ml-2">›</span>
-              </div>
-            ))}
+              );
+            })}
           </>
         )}
 
@@ -412,38 +467,89 @@ export const GalleryPage: React.FC = () => {
                 </p>
               </div>
             )}
-            {filteredPrograms.map((prog) => (
-              <div
-                key={prog.id}
-                className="flex items-center p-3 bg-slate-900 border border-slate-800 rounded-2xl hover:border-slate-700 transition cursor-pointer"
-                onClick={() => {
-                  setProgramNewlyCreated(false);
-                  setProgramDefaultTitle('');
-                  setActiveProgram(prog);
-                }}
-              >
-                <div className="w-12 h-12 bg-purple-500/10 border border-purple-500/20 rounded-xl flex items-center justify-center text-2xl flex-shrink-0 mr-3">
-                  📅
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <p className="text-sm font-bold text-purple-400 truncate">{prog.title}</p>
-                    {prog.assigned_student_name && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/25 flex-shrink-0">
-                        👤 {prog.assigned_student_name}
-                      </span>
+            {filteredPrograms.map((prog) => {
+              const highlights = prog.muscle_highlights || {};
+              const hasHighlights = Object.keys(highlights).length > 0;
+              const dayTitles = prog.day_titles || [];
+              const topMuscles = prog.top_muscles || [];
+              return (
+                <div
+                  key={prog.id}
+                  className="w-full rounded-3xl border border-slate-800 bg-slate-900 hover:border-purple-500/40 p-4 space-y-2.5 cursor-pointer transition active:scale-[0.99]"
+                  onClick={() => {
+                    setProgramNewlyCreated(false);
+                    setProgramDefaultTitle('');
+                    setActiveProgram(prog);
+                  }}
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="flex-1 min-w-0 space-y-2">
+                      <div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="text-base font-extrabold text-white leading-snug break-words">
+                            {prog.title}
+                          </p>
+                          {prog.assigned_student_name && (
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/25 flex-shrink-0 font-semibold">
+                              👤 {prog.assigned_student_name}
+                            </span>
+                          )}
+                        </div>
+                        {prog.description && (
+                          <p className="text-xs text-gray-400 line-clamp-2 mt-0.5 leading-relaxed">
+                            {prog.description}
+                          </p>
+                        )}
+                      </div>
+
+                      <p className="text-xs text-gray-400 font-medium">
+                        {prog.days_count ?? dayTitles.length} дн.
+                        {(prog.exercise_count ?? 0) > 0 ? ` · ${prog.exercise_count} вправ` : ''}
+                        {(prog.working_sets_count ?? 0) > 0 ? ` · ${prog.working_sets_count} підх.` : ''}
+                      </p>
+
+                      {topMuscles.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {topMuscles.map((name) => (
+                            <span
+                              key={name}
+                              className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-200 border border-teal-500/25"
+                            >
+                              {name}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {dayTitles.length > 0 && (
+                        <div className="space-y-0.5 pt-0.5">
+                          {dayTitles.slice(0, 4).map((title, idx) => (
+                            <p key={`${title}-${idx}`} className="text-xs text-gray-300 truncate">
+                              <span className="text-gray-500 font-mono mr-1.5">{idx + 1}.</span>
+                              {title}
+                            </p>
+                          ))}
+                          {dayTitles.length > 4 && (
+                            <p className="text-[11px] text-gray-500 pl-4">+ ще {dayTitles.length - 4}</p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {hasHighlights && (
+                      <div className="w-20 flex-shrink-0 rounded-2xl bg-slate-950/60 border border-slate-800/80 p-1">
+                        <BodyMapSvg
+                          highlights={highlights}
+                          accentColor="#14b8a6"
+                          views="both"
+                          className="w-full h-auto"
+                        />
+                      </div>
                     )}
                   </div>
-                  {prog.description && (
-                    <p className="text-xs text-gray-500 truncate mt-0.5">{prog.description}</p>
-                  )}
-                  <p className="text-[10px] text-gray-600 mt-0.5">
-                    {new Date(prog.created_at).toLocaleDateString('uk-UA')}
-                  </p>
                 </div>
-                <span className="text-gray-600 text-sm ml-2">›</span>
-              </div>
-            ))}
+              );
+            })}
           </>
         )}
       </div>
@@ -477,6 +583,16 @@ export const GalleryPage: React.FC = () => {
         exercise={infoExercise}
         myUserId={me?.id}
         zIndex={250}
+        onEdit={
+          infoExercise && infoCanEdit
+            ? () => {
+                const target = infoExercise;
+                setInfoExercise(null);
+                setExerciseToEdit(target);
+                setIsExerciseFormOpen(true);
+              }
+            : undefined
+        }
       />
 
       <MusclePickerModal
@@ -506,6 +622,7 @@ export const GalleryPage: React.FC = () => {
         initialDefaultTitle={workoutDefaultTitle}
         onUpdate={() => refetchWorkouts()}
         onDeleted={() => refetchWorkouts()}
+        onScheduled={(sessionId) => setScheduledSessionId(sessionId)}
         zIndex={150}
       />
 
@@ -520,7 +637,19 @@ export const GalleryPage: React.FC = () => {
         isNewlyCreated={programNewlyCreated}
         initialDefaultTitle={programDefaultTitle}
         onUpdate={() => refetchPrograms()}
+        onScheduled={(sessionId) => setScheduledSessionId(sessionId)}
         zIndex={120}
+      />
+
+      <SessionDetailModal
+        isOpen={!!scheduledSessionId}
+        onClose={() => setScheduledSessionId(null)}
+        sessionId={scheduledSessionId}
+        onSwitchSession={(nextId) => setScheduledSessionId(nextId)}
+        onUpdate={() => {
+          queryClient.invalidateQueries({ queryKey: ['sessions'] });
+        }}
+        zIndex={300}
       />
     </div>
   );

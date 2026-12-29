@@ -1,9 +1,16 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
 import { useSessionRealtime } from '../../hooks/useSessionRealtime';
 import { haptic } from '../../hooks/useTelegram';
 import { Exercise, LastSetInfo, SessionExercise, SessionExerciseSet, WorkoutDay } from '../../types';
+import {
+  canResumeDoneSession,
+  classifySessionDate,
+  formatDurationMinutes,
+  getLocalTodayStr,
+  getSessionDurationMinutes,
+} from '../../utils/dates';
 import {
   computeWorkIndices,
   countActiveColumns,
@@ -15,6 +22,7 @@ import {
   parseRpe,
   SetColumns,
 } from '../../utils/format';
+import { computeWorkoutMuscleLoad, estimateWorkoutMinutes } from '../../utils/workoutLoad';
 import { CalendarPickerModal } from '../modals/CalendarPickerModal';
 import { ExerciseInfoModal } from '../modals/ExerciseInfoModal';
 import { ExerciseSelectorModal } from '../modals/ExerciseSelectorModal';
@@ -25,6 +33,9 @@ import { analyzeSetPlanVsActual, computeSessionComparison } from '../../utils/pl
 import { AddSetDragBar } from '../sets/AddSetDragBar';
 import { ColumnConfigButton } from '../sets/ColumnConfigButton';
 import { SetIndexBadge } from '../sets/SetIndexBadge';
+import { toast } from '../ui/ToastProvider';
+import { ReadOnlyExerciseCard } from '../workouts/ReadOnlyExerciseCard';
+import { WorkoutMuscleTab } from '../workouts/WorkoutMuscleTab';
 import { StepByStepModal } from './StepByStepModal';
 
 const fmt2 = (n: number) => String(n).padStart(2, '0');
@@ -37,25 +48,26 @@ const formatElapsed = (startedAt: string | null | undefined): string => {
   return `${fmt2(Math.floor(s / 3600))}:${fmt2(Math.floor((s % 3600) / 60))}:${fmt2(s % 60)}`;
 };
 
-const formatDuration = (startedAt?: string | null, finishedAt?: string | null): string => {
-  if (!startedAt) return '—';
-  const endMs = finishedAt
-    ? new Date(finishedAt.endsWith('Z') ? finishedAt : finishedAt + 'Z').getTime()
-    : Date.now();
-  const ms = endMs - new Date(startedAt.endsWith('Z') ? startedAt : startedAt + 'Z').getTime();
-  const s = Math.floor(Math.abs(ms) / 1000);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  if (h > 0) return `${h} год ${fmt2(m)} хв`;
-  return `${m} хв`;
-};
-
-const getTodayStr = (): string => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
-
 const fmtVal = formatNum;
+
+const playSetDoneBeep = () => {
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 880;
+    gain.gain.value = 0.08;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.2);
+  } catch {
+    // Web Audio може бути недоступний у WebView
+  }
+};
 
 interface SessionSetDraft {
   reps: string;
@@ -125,6 +137,133 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
   const [rpe, setRpe] = useState(initRpe);
   const [saving, setSaving] = useState(false);
   const [warmupSaving, setWarmupSaving] = useState(false);
+  const [swRunning, setSwRunning] = useState(false);
+  const swModeRef = useRef<'down' | 'up'>('up');
+  const swEndMsRef = useRef<number | null>(null);
+  const swStartMsRef = useRef<number | null>(null);
+  const swBaseSecRef = useRef<number>(0);
+  const swInitialTargetRef = useRef<number>(0);
+  const swPausedRemainingRef = useRef<number | null>(null);
+  const buildPayloadRef = useRef<typeof buildPayload | null>(null);
+
+  useEffect(() => {
+    if (!swRunning) return;
+    const id = window.setInterval(() => {
+      if (swModeRef.current === 'down') {
+        if (swEndMsRef.current == null) return;
+        const remaining = Math.max(0, Math.ceil((swEndMsRef.current - Date.now()) / 1000));
+        if (remaining <= 0) {
+          const completedDur = swInitialTargetRef.current;
+          const completedStr = String(completedDur);
+          window.clearInterval(id);
+          swEndMsRef.current = null;
+          swPausedRemainingRef.current = null;
+          swInitialTargetRef.current = 0;
+          setSwRunning(false);
+          setDur(completedStr);
+          onDraftChange(set.id, { reps, weight, dur: completedStr, rpe });
+          playSetDoneBeep();
+          haptic.success();
+          if (!set.completed && !(isPlanned && !canEditPlan) && buildPayloadRef.current) {
+            void api
+              .updateSessionSet(sessionId, seId, set.id, {
+                ...buildPayloadRef.current(),
+                actual_duration_sec: completedDur,
+              })
+              .then((updated) => onUpdated(updated))
+              .catch((e) => console.error(e));
+          }
+        } else {
+          const nextStr = String(remaining);
+          setDur(nextStr);
+          onDraftChange(set.id, { reps, weight, dur: nextStr, rpe });
+        }
+      } else {
+        if (swStartMsRef.current == null) return;
+        const elapsed = Math.floor((Date.now() - swStartMsRef.current) / 1000);
+        const nextStr = String(swBaseSecRef.current + elapsed);
+        setDur(nextStr);
+        onDraftChange(set.id, { reps, weight, dur: nextStr, rpe });
+      }
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [swRunning, set.id, set.completed, isPlanned, canEditPlan, sessionId, seId, reps, weight, rpe, onDraftChange, onUpdated]);
+
+  const toggleStopwatch = () => {
+    if (swRunning) {
+      if (swModeRef.current === 'down') {
+        const remaining =
+          swEndMsRef.current != null
+            ? Math.max(0, Math.ceil((swEndMsRef.current - Date.now()) / 1000))
+            : 0;
+        swEndMsRef.current = null;
+        swPausedRemainingRef.current = remaining > 0 ? remaining : null;
+        const remStr = String(remaining);
+        setDur(remStr);
+        onDraftChange(set.id, { reps, weight, dur: remStr, rpe });
+        setSwRunning(false);
+        return;
+      }
+
+      let finalDur = dur;
+      if (swStartMsRef.current != null) {
+        const elapsed = Math.floor((Date.now() - swStartMsRef.current) / 1000);
+        finalDur = String(swBaseSecRef.current + elapsed);
+        setDur(finalDur);
+        onDraftChange(set.id, { reps, weight, dur: finalDur, rpe });
+      }
+      swStartMsRef.current = null;
+      setSwRunning(false);
+      if (!set.completed && !(isPlanned && !canEditPlan)) {
+        const parsedDur = finalDur !== '' ? parseInt(finalDur, 10) : null;
+        void api
+          .updateSessionSet(sessionId, seId, set.id, {
+            ...buildPayload(),
+            actual_duration_sec: parsedDur != null && Number.isFinite(parsedDur) ? parsedDur : null,
+          })
+          .then((updated) => onUpdated(updated))
+          .catch((e) => console.error(e));
+      }
+    } else {
+      const pausedRem = swPausedRemainingRef.current;
+      if (pausedRem != null && pausedRem > 0 && swInitialTargetRef.current > 0) {
+        swModeRef.current = 'down';
+        swEndMsRef.current = Date.now() + pausedRem * 1000;
+        swPausedRemainingRef.current = null;
+        setSwRunning(true);
+        haptic.selection();
+        return;
+      }
+
+      const inputVal = dur !== '' ? parseInt(dur, 10) : NaN;
+      const targetSec =
+        Number.isFinite(inputVal) && inputVal > 0
+          ? inputVal
+          : set.planned_duration_sec != null && set.planned_duration_sec > 0
+          ? set.planned_duration_sec
+          : lastSetRef?.duration_sec != null && lastSetRef.duration_sec > 0
+          ? lastSetRef.duration_sec
+          : 0;
+
+      if (targetSec > 0) {
+        swModeRef.current = 'down';
+        swInitialTargetRef.current = targetSec;
+        swPausedRemainingRef.current = null;
+        swEndMsRef.current = Date.now() + targetSec * 1000;
+        const targetStr = String(targetSec);
+        setDur(targetStr);
+        onDraftChange(set.id, { reps, weight, dur: targetStr, rpe });
+      } else {
+        swModeRef.current = 'up';
+        swInitialTargetRef.current = 0;
+        swPausedRemainingRef.current = null;
+        swBaseSecRef.current = 0;
+        swStartMsRef.current = Date.now();
+      }
+      setSwRunning(true);
+      haptic.selection();
+    }
+  };
 
   useEffect(() => {
     const nextReps = getInitialRepsInput(set, isPlanned);
@@ -135,6 +274,8 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
     setWeight(nextWeight);
     setDur(nextDur);
     setRpe(nextRpe);
+    swPausedRemainingRef.current = null;
+    swInitialTargetRef.current = 0;
     onDraftChange(set.id, { reps: nextReps, weight: nextWeight, dur: nextDur, rpe: nextRpe });
   }, [
     set.id,
@@ -203,12 +344,51 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
     };
   };
 
+  buildPayloadRef.current = buildPayload;
+
   const handleComplete = async () => {
     if (isPlanned) return;
+    let overrideDur: string | undefined;
+    if (swRunning) {
+      if (swModeRef.current === 'down' && swEndMsRef.current != null && swInitialTargetRef.current > 0) {
+        const remaining = Math.max(0, Math.ceil((swEndMsRef.current - Date.now()) / 1000));
+        const doneSec = Math.max(1, swInitialTargetRef.current - remaining);
+        overrideDur = String(doneSec);
+        setDur(overrideDur);
+        onDraftChange(set.id, { reps, weight, dur: overrideDur, rpe });
+        swEndMsRef.current = null;
+        swInitialTargetRef.current = 0;
+        swPausedRemainingRef.current = null;
+      } else if (swStartMsRef.current != null) {
+        const elapsed = Math.floor((Date.now() - swStartMsRef.current) / 1000);
+        overrideDur = String(swBaseSecRef.current + elapsed);
+        setDur(overrideDur);
+        onDraftChange(set.id, { reps, weight, dur: overrideDur, rpe });
+        swStartMsRef.current = null;
+      }
+      setSwRunning(false);
+    } else if (
+      swModeRef.current === 'down' &&
+      swInitialTargetRef.current > 0 &&
+      swPausedRemainingRef.current != null &&
+      swPausedRemainingRef.current < swInitialTargetRef.current
+    ) {
+      const doneSec = Math.max(1, swInitialTargetRef.current - swPausedRemainingRef.current);
+      overrideDur = String(doneSec);
+      setDur(overrideDur);
+      onDraftChange(set.id, { reps, weight, dur: overrideDur, rpe });
+      swInitialTargetRef.current = 0;
+      swPausedRemainingRef.current = null;
+    }
     setSaving(true);
     try {
+      const payload = buildPayload({ forComplete: true });
+      if (overrideDur !== undefined) {
+        const parsed = parseInt(overrideDur, 10);
+        if (Number.isFinite(parsed)) payload.actual_duration_sec = parsed;
+      }
       const updated = await api.updateSessionSet(sessionId, seId, set.id, {
-        ...buildPayload({ forComplete: true }),
+        ...payload,
         completed: !set.completed,
       });
       haptic.success();
@@ -373,21 +553,41 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
       )}
 
       {cols.duration && (
-        <input
-          type="number"
-          inputMode="numeric"
-          min="0"
-          placeholder={durPlaceholder}
-          value={dur}
-          onChange={(e) => {
-            const v = e.target.value;
-            setDur(v);
-            onDraftChange(set.id, { reps, weight, dur: v, rpe });
-          }}
-          onBlur={() => handleBlurSave()}
-          disabled={inputDisabled}
-          className={`${compactExtraClass} text-center text-sm py-1.5 bg-slate-700 border border-slate-600 rounded-lg text-cyan-300 ${durPlaceholderClass} focus:outline-none focus:border-cyan-500 disabled:opacity-40 transition`}
-        />
+        <div className={`${isActive && !isCompleted ? 'flex items-center gap-1' : ''} ${compactExtraClass}`}>
+          <input
+            type="number"
+            inputMode="numeric"
+            min="0"
+            placeholder={durPlaceholder}
+            value={dur}
+            onChange={(e) => {
+              swPausedRemainingRef.current = null;
+              swInitialTargetRef.current = 0;
+              const v = e.target.value;
+              setDur(v);
+              onDraftChange(set.id, { reps, weight, dur: v, rpe });
+            }}
+            onBlur={() => handleBlurSave()}
+            disabled={inputDisabled}
+            className={`w-full min-w-0 text-center text-sm py-1.5 bg-slate-700 border rounded-lg text-cyan-300 ${durPlaceholderClass} focus:outline-none focus:border-cyan-500 disabled:opacity-40 transition ${
+              swRunning ? 'border-cyan-400 bg-cyan-950/50' : 'border-slate-600'
+            }`}
+          />
+          {isActive && !isCompleted && (
+            <button
+              type="button"
+              onClick={toggleStopwatch}
+              title={swRunning ? 'Зупинити секундомір' : 'Запустити секундомір'}
+              className={`w-7 h-7 flex-shrink-0 rounded-lg flex items-center justify-center text-[11px] font-bold border transition ${
+                swRunning
+                  ? 'bg-cyan-600 border-cyan-400 text-white animate-pulse'
+                  : 'bg-slate-700 border-slate-600 text-cyan-300 hover:bg-cyan-900/40'
+              }`}
+            >
+              {swRunning ? '⏸' : '▶'}
+            </button>
+          )}
+        </div>
       )}
 
       {cols.rpe && (
@@ -523,6 +723,7 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
 interface SessionExerciseBlockProps {
   canEditPlan: boolean;
   canAddExtraSet: boolean;
+  showPlanControls?: boolean;
   se: SessionExercise;
   sessionId: number;
   sessionStatus: string;
@@ -530,9 +731,18 @@ interface SessionExerciseBlockProps {
   onSetDeleted: (setId: number) => void;
   onAddSets: (
     count: number,
-    source?: { reps?: number; repsMax?: number; weight?: number; dur?: number; rpe?: number; isWarmup?: boolean }
+    source?: {
+      reps?: number;
+      repsMax?: number;
+      weight?: number;
+      dur?: number;
+      rpe?: number;
+      isWarmup?: boolean;
+      fillActual?: boolean;
+    }
   ) => Promise<void>;
   onRemove: () => void;
+  onSwap?: () => void;
   onInfoOpen: (ex: Exercise | null | undefined) => void;
   isDragging: boolean;
   isDragOver: boolean;
@@ -545,6 +755,7 @@ interface SessionExerciseBlockProps {
 const SessionExerciseBlock: React.FC<SessionExerciseBlockProps> = ({
   canEditPlan,
   canAddExtraSet,
+  showPlanControls = true,
   se,
   sessionId,
   sessionStatus,
@@ -552,6 +763,7 @@ const SessionExerciseBlock: React.FC<SessionExerciseBlockProps> = ({
   onSetDeleted,
   onAddSets,
   onRemove,
+  onSwap,
   onInfoOpen,
   isDragging,
   isDragOver,
@@ -726,14 +938,21 @@ const SessionExerciseBlock: React.FC<SessionExerciseBlockProps> = ({
 
   const lastSetsSummary = formatLastSetsSummary(se.last_sets);
 
+  const existingWorkingSets = se.sets.filter((s) => !s.is_warmup);
+  const missingLastSets =
+    canEditPlan && se.last_sets && se.last_sets.length > existingWorkingSets.length
+      ? se.last_sets.slice(existingWorkingSets.length)
+      : [];
+
   const fillableSets = (() => {
     if (!se.last_sets || se.last_sets.length === 0) return [];
     const targetSets = isPlanned
-      ? se.sets.filter((s) => !s.is_warmup)
-      : se.sets.filter((s) => !s.completed && !s.is_warmup);
+      ? existingWorkingSets
+      : existingWorkingSets.filter((s) => !s.completed);
     return targetSets
-      .map((s, i) => {
-        const ref = se.last_sets![Math.min(i, se.last_sets!.length - 1)];
+      .map((s) => {
+        const workIdx = existingWorkingSets.indexOf(s);
+        const ref = se.last_sets![Math.min(workIdx, se.last_sets!.length - 1)];
         const patch: Record<string, number> = {};
         if (isPlanned) {
           if (!canEditPlan) return null;
@@ -764,12 +983,13 @@ const SessionExerciseBlock: React.FC<SessionExerciseBlockProps> = ({
   })();
 
   const handleApplyLastSets = async () => {
-    if (applyingLastSets || fillableSets.length === 0) return;
+    if (applyingLastSets || (fillableSets.length === 0 && missingLastSets.length === 0)) return;
     setApplyingLastSets(true);
     try {
       let enabledWeight = false;
       let enabledReps = false;
       let enabledDur = false;
+      let enabledRpe = false;
       for (const { set: targetSet, patch } of fillableSets) {
         if ('actual_weight' in patch || 'planned_weight' in patch) enabledWeight = true;
         if ('actual_reps' in patch || 'planned_reps' in patch) enabledReps = true;
@@ -777,11 +997,28 @@ const SessionExerciseBlock: React.FC<SessionExerciseBlockProps> = ({
         const updated = await api.updateSessionSet(sessionId, se.id, targetSet.id, patch);
         onSetUpdated(updated);
       }
+      if (canEditPlan && missingLastSets.length > 0) {
+        for (const ref of missingLastSets) {
+          if (ref.weight != null) enabledWeight = true;
+          if (ref.reps != null) enabledReps = true;
+          if (ref.duration_sec != null) enabledDur = true;
+          if (ref.rpe != null) enabledRpe = true;
+          await onAddSets(1, {
+            reps: ref.reps ?? undefined,
+            weight: ref.weight ?? undefined,
+            dur: ref.duration_sec ?? undefined,
+            rpe: ref.rpe ?? undefined,
+            isWarmup: false,
+            fillActual: !isPlanned,
+          });
+        }
+      }
       setCols((prev) => ({
         ...prev,
         weight: prev.weight || enabledWeight,
         reps: prev.reps || enabledReps,
         duration: prev.duration || enabledDur,
+        rpe: prev.rpe || enabledRpe,
       }));
       haptic.selection();
     } catch (e) {
@@ -793,11 +1030,11 @@ const SessionExerciseBlock: React.FC<SessionExerciseBlockProps> = ({
 
   return (
     <div
-      draggable={canEditPlan}
-      onDragStart={canEditPlan ? onDragStart : undefined}
-      onDragOver={canEditPlan ? onDragOver : undefined}
-      onDrop={canEditPlan ? onDrop : undefined}
-      onDragEnd={canEditPlan ? onDragEnd : undefined}
+      draggable={canEditPlan && showPlanControls}
+      onDragStart={canEditPlan && showPlanControls ? onDragStart : undefined}
+      onDragOver={canEditPlan && showPlanControls ? onDragOver : undefined}
+      onDrop={canEditPlan && showPlanControls ? onDrop : undefined}
+      onDragEnd={canEditPlan && showPlanControls ? onDragEnd : undefined}
       className={`bg-slate-900 border rounded-2xl overflow-hidden transition-all ${
         isDragOver
           ? 'border-blue-500 bg-slate-800/80 scale-[1.01]'
@@ -807,7 +1044,7 @@ const SessionExerciseBlock: React.FC<SessionExerciseBlockProps> = ({
       }`}
     >
       <div className="flex items-center gap-2.5 p-3">
-        {canEditPlan && (
+        {canEditPlan && showPlanControls && (
           <div className="text-gray-600 text-base cursor-grab active:cursor-grabbing select-none flex-shrink-0">
             ⠿
           </div>
@@ -835,7 +1072,19 @@ const SessionExerciseBlock: React.FC<SessionExerciseBlockProps> = ({
 
         <ColumnConfigButton cols={cols} onChange={setCols} />
 
-        {canEditPlan && (
+        {canEditPlan && onSwap && (
+          <button
+            type="button"
+            onClick={onSwap}
+            className="w-7 h-7 flex items-center justify-center rounded-lg text-gray-400 hover:text-cyan-300 hover:bg-slate-800 text-sm flex-shrink-0 transition"
+            title="Замінити вправу"
+            aria-label="Замінити вправу"
+          >
+            ⇄
+          </button>
+        )}
+
+        {canEditPlan && showPlanControls && (
           <button
             onClick={openNoteEdit}
             className="text-gray-500 hover:text-blue-400 text-sm px-1 flex-shrink-0 transition"
@@ -845,7 +1094,7 @@ const SessionExerciseBlock: React.FC<SessionExerciseBlockProps> = ({
           </button>
         )}
 
-        {canEditPlan && (
+        {canEditPlan && showPlanControls && (
           <button
             onClick={handleRemoveClick}
             className={`text-xs px-2 py-1 rounded-lg transition flex-shrink-0 border ${
@@ -862,14 +1111,18 @@ const SessionExerciseBlock: React.FC<SessionExerciseBlockProps> = ({
       {lastSetsSummary && (
         <div className="mx-3 mb-2 px-2.5 py-1.5 bg-cyan-950/35 border border-cyan-800/30 rounded-xl flex items-center justify-between gap-2">
           <p className="text-[11px] text-cyan-300/90 truncate">↺ Минулого разу: {lastSetsSummary}</p>
-          {fillableSets.length > 0 && (
+          {(fillableSets.length > 0 || missingLastSets.length > 0) && (
             <button
               type="button"
               disabled={applyingLastSets}
               onClick={handleApplyLastSets}
               className="flex-shrink-0 px-2 py-0.5 rounded-lg bg-cyan-700/30 hover:bg-cyan-700/50 border border-cyan-600/40 text-[10px] font-semibold text-cyan-200 transition disabled:opacity-50"
             >
-              {applyingLastSets ? '...' : '↺ Підставити'}
+              {applyingLastSets
+                ? '...'
+                : missingLastSets.length > 0
+                ? `↺ Підставити (+${missingLastSets.length})`
+                : '↺ Підставити'}
             </button>
           )}
         </div>
@@ -944,7 +1197,7 @@ const SessionExerciseBlock: React.FC<SessionExerciseBlockProps> = ({
           );
         })}
 
-        {canEditPlan && (
+        {canEditPlan && showPlanControls && (
           <AddSetDragBar
             onAddSets={handleBarAddSets}
             previewReps={previewReps}
@@ -958,7 +1211,7 @@ const SessionExerciseBlock: React.FC<SessionExerciseBlockProps> = ({
           />
         )}
 
-        {!canEditPlan && canAddExtraSet && (
+        {((!canEditPlan && canAddExtraSet) || (canEditPlan && !showPlanControls && canAddExtraSet)) && (
           <button
             type="button"
             disabled={addingSets}
@@ -1006,6 +1259,11 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
 }) => {
   const queryClient = useQueryClient();
   const { data: user } = useQuery({ queryKey: ['me'], queryFn: api.getMe, enabled: isOpen });
+  const { data: muscleGroups = [] } = useQuery({
+    queryKey: ['muscle-groups'],
+    queryFn: api.getMuscleGroups,
+    enabled: isOpen,
+  });
   const {
     data: session,
     isLoading: loading,
@@ -1034,16 +1292,29 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
   const [timer, setTimer] = useState('00:00:00');
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  const [mode, setMode] = useState<'view' | 'edit'>(isNewlyCreated ? 'edit' : 'view');
+  const [viewTab, setViewTab] = useState<'exercises' | 'muscles'>('exercises');
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+
   const [titleInput, setTitleInput] = useState('');
   const [descInput, setDescInput] = useState('');
   const [dateInput, setDateInput] = useState('');
   const [restInput, setRestInput] = useState(90);
+  const [durationInput, setDurationInput] = useState('');
   const [showRestPicker, setShowRestPicker] = useState(false);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [isTemplateSelectorOpen, setIsTemplateSelectorOpen] = useState(false);
   const [notifyingStudent, setNotifyingStudent] = useState(false);
   const [studentNotified, setStudentNotified] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+
+  // Запис минулого тренування
+  const [isLogPastOpen, setIsLogPastOpen] = useState(false);
+  const [pastDurationInput, setPastDurationInput] = useState('');
+  const [pastMarkAllDone, setPastMarkAllDone] = useState(true);
+  const [pastFeedbackRating, setPastFeedbackRating] = useState<number | null>(null);
+  const [pastFeedbackComment, setPastFeedbackComment] = useState('');
+  const [loggingPast, setLoggingPast] = useState(false);
 
   // Фідбек учня при завершенні сесії
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
@@ -1066,6 +1337,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
   const deleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [isExerciseSelectorOpen, setIsExerciseSelectorOpen] = useState(false);
+  const [swappingSe, setSwappingSe] = useState<SessionExercise | null>(null);
   const [infoExercise, setInfoExercise] = useState<Exercise | null>(null);
   const [isStepByStepOpen, setIsStepByStepOpen] = useState(false);
   const [showStepHint, setShowStepHint] = useState(false);
@@ -1080,21 +1352,38 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
       setDescInput(session.description || '');
       setDateInput(session.planned_date || '');
       setRestInput(session.rest_duration_seconds ?? 90);
+      const mins = getSessionDurationMinutes(session.started_at, session.finished_at);
+      setDurationInput(mins != null ? String(mins) : '');
     }
-  }, [session?.id, session?.title, session?.description, session?.planned_date, session?.rest_duration_seconds]);
+  }, [
+    session?.id,
+    session?.title,
+    session?.description,
+    session?.planned_date,
+    session?.rest_duration_seconds,
+    session?.started_at,
+    session?.finished_at,
+  ]);
 
   useEffect(() => {
-    if (!isOpen) {
+    if (isOpen) {
+      setMode(isNewlyCreated ? 'edit' : 'view');
+      setViewTab('exercises');
+      setIsMenuOpen(false);
+      setIsLogPastOpen(false);
+    } else {
       setConfirmFinish(false);
       setConfirmDelete(false);
       setTemplateSaved(false);
       setShowRestPicker(false);
       setIsDatePickerOpen(false);
+      setIsMenuOpen(false);
+      setIsLogPastOpen(false);
       setStudentNotified(false);
       setDragSrcId(null);
       setDragOverId(null);
     }
-  }, [isOpen, sessionId]);
+  }, [isOpen, sessionId, isNewlyCreated]);
 
   useEffect(() => {
     if (timerRef.current) clearInterval(timerRef.current);
@@ -1107,7 +1396,6 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
     };
   }, [session?.status, session?.started_at]);
 
-  const todayStr = getTodayStr();
   const isPlanned = session?.status === 'PLANNED';
   const isActive = session?.status === 'IN_PROGRESS';
   const isDone = session?.status === 'DONE';
@@ -1116,16 +1404,42 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
   const isViewingAsTrainer = !!(session && user && session.owner_id !== user.id);
   const canEditPlan = session ? (isOwner ? session.trainer_id == null : true) : true;
   const canAddExtraSet = !canEditPlan && (isActive || isDone);
+  const canEditSession = canEditPlan || isDone;
 
-  const canStart = isPlanned && (session?.planned_date || '') <= todayStr;
-  const canResume = isDone;
+  const dateKind = session ? classifySessionDate(session.planned_date) : 'today';
+  const canStartNow = isPlanned && (dateKind === 'today' || dateKind === 'night_yesterday');
+  const isPastPlanned = isPlanned && dateKind === 'past';
+  const canResumeNow = session ? canResumeDoneSession(session) : false;
 
   const exercises = session?.exercises || [];
   const completedSets = exercises.flatMap((se) => se.sets).filter((s) => s.completed).length;
   const totalSets = exercises.flatMap((se) => se.sets).length;
   const comparison = session && isDone ? computeSessionComparison(session) : null;
+  const sessionDurationMin = session
+    ? getSessionDurationMinutes(session.started_at, session.finished_at)
+    : null;
 
-  const statusLabel = isActive ? `⏱ ${timer}` : isDone ? '✓ Виконано' : '📅 Заплановано';
+  const muscleLoad = useMemo(
+    () =>
+      computeWorkoutMuscleLoad(exercises, muscleGroups, {
+        mode: 'weighted',
+        setsScope: isDone ? 'actual' : 'planned',
+      }),
+    [exercises, muscleGroups, isDone]
+  );
+
+  const estimatedMinutes = useMemo(
+    () => estimateWorkoutMinutes(exercises, session?.rest_duration_seconds ?? 90),
+    [exercises, session?.rest_duration_seconds]
+  );
+
+  const statusLabel = isActive
+    ? `⏱ ${timer}`
+    : isDone
+    ? '✓ Виконано'
+    : dateKind === 'night_yesterday'
+    ? '🌙 Нічне'
+    : '📅 План';
 
   const patchLocalSession = (updater: (prev: any) => any) => {
     queryClient.setQueryData(['session', sessionId], (old: any) => (old ? updater(old) : old));
@@ -1136,6 +1450,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
     description?: string | null;
     planned_date?: string;
     rest_duration_seconds?: number;
+    duration_minutes?: number | null;
   }) => {
     if (!session || !canEditPlan) return;
     const nextTitle = (overrides?.title ?? titleInput).trim();
@@ -1149,8 +1464,10 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
         : descInput.trim() || null;
     const nextDate = overrides?.planned_date ?? dateInput;
     const nextRest = overrides?.rest_duration_seconds ?? restInput;
+    const hasDurationOverride = overrides !== undefined && 'duration_minutes' in overrides;
 
     if (
+      !hasDurationOverride &&
       nextTitle === session.title &&
       nextDesc === (session.description || null) &&
       nextDate === session.planned_date &&
@@ -1159,16 +1476,100 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
       return;
     }
     try {
-      const updated = await api.updateSession(session.id, {
+      const payload: Record<string, any> = {
         title: nextTitle,
         description: nextDesc,
         planned_date: nextDate || undefined,
         rest_duration_seconds: nextRest,
-      });
+        client_today: getLocalTodayStr(),
+      };
+      if (hasDurationOverride) {
+        payload.duration_minutes = overrides!.duration_minutes;
+      }
+      const updated = await api.updateSession(session.id, payload);
       patchLocalSession((prev) => ({ ...prev, ...updated }));
       onUpdate();
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
+    }
+  };
+
+  const handleSaveDurationInput = async () => {
+    if (!session || !canEditPlan || !isDone) return;
+    const trimmed = durationInput.trim();
+    if (!trimmed) {
+      if (sessionDurationMin != null) {
+        await handleSaveSessionMeta({ duration_minutes: null });
+      }
+      return;
+    }
+    const parsed = parseInt(trimmed, 10);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setDurationInput(sessionDurationMin != null ? String(sessionDurationMin) : '');
+      return;
+    }
+    const clamped = Math.min(1440, parsed);
+    if (clamped === sessionDurationMin) return;
+    await handleSaveSessionMeta({ duration_minutes: clamped });
+  };
+
+  const handleMoveToToday = async () => {
+    if (!session || !canEditPlan) return;
+    const todayStr = getLocalTodayStr();
+    setDateInput(todayStr);
+    await handleSaveSessionMeta({ planned_date: todayStr });
+    haptic.selection();
+  };
+
+  const openLogPastModal = () => {
+    setPastDurationInput(sessionDurationMin != null ? String(sessionDurationMin) : '');
+    setPastMarkAllDone(totalSets > 0);
+    setPastFeedbackRating(session?.student_feedback_rating ?? null);
+    setPastFeedbackComment(session?.student_feedback_comment ?? '');
+    setIsLogPastOpen(true);
+  };
+
+  const handleConfirmLogPast = async (manualEntry: boolean) => {
+    if (!session || loggingPast) return;
+    setLoggingPast(true);
+    try {
+      if (!manualEntry && pastMarkAllDone && totalSets > completedSets) {
+        const completed = await api.completeAllSessionSets(session.id);
+        queryClient.setQueryData(['session', session.id], completed);
+      }
+      const trimmedDur = pastDurationInput.trim();
+      const parsedDur = trimmedDur ? parseInt(trimmedDur, 10) : null;
+      const validDur =
+        parsedDur != null && Number.isFinite(parsedDur) && parsedDur > 0
+          ? Math.min(1440, parsedDur)
+          : undefined;
+      const payload: {
+        feedback_rating?: number | null;
+        feedback_comment?: string | null;
+        duration_minutes?: number | null;
+      } = {};
+      if (validDur !== undefined) payload.duration_minutes = validDur;
+      if (isOwner && session.trainer_id != null) {
+        payload.feedback_rating = pastFeedbackRating;
+        payload.feedback_comment = pastFeedbackComment.trim() || null;
+      }
+      const updated = await api.finishSession(session.id, payload);
+      patchLocalSession((prev) => ({ ...prev, ...updated }));
+      queryClient.invalidateQueries({ queryKey: ['stats'] });
+      queryClient.invalidateQueries({ queryKey: ['coaching'] });
+      setIsLogPastOpen(false);
+      haptic.success();
+      onUpdate();
+      if (manualEntry) {
+        setMode('edit');
+      } else {
+        setMode('view');
+        setViewTab('exercises');
+      }
+    } catch (e: any) {
+      toast.error(`Помилка: ${e.message}`);
+    } finally {
+      setLoggingPast(false);
     }
   };
 
@@ -1182,7 +1583,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
       setDescInput(updated.description || '');
       onUpdate();
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     }
   };
 
@@ -1196,7 +1597,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
       setStudentNotified(true);
       setTimeout(() => setStudentNotified(false), 3000);
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     } finally {
       setNotifyingStudent(false);
     }
@@ -1227,12 +1628,47 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
     onClose();
   };
 
+  const swapInitialMuscle = useMemo(() => {
+    const ex = swappingSe?.exercise;
+    if (!ex || !ex.muscles || ex.muscles.length === 0 || muscleGroups.length === 0) return null;
+    const primary = ex.muscles.find((m) => m.role === 'primary') || ex.muscles[0];
+    const byId = new Map(muscleGroups.map((g) => [g.id, g]));
+    let cur = byId.get(primary.muscle_group_id);
+    const seen = new Set<number>();
+    while (cur && cur.parent_group_id != null && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      const parent = byId.get(cur.parent_group_id);
+      if (!parent) break;
+      cur = parent;
+    }
+    return cur || null;
+  }, [swappingSe, muscleGroups]);
+
+  const handleSwapExercise = async (newExerciseId: number) => {
+    if (!session || !swappingSe) return;
+    if (newExerciseId === swappingSe.exercise_id) return;
+    const updatedSe = await api.updateSessionExercise(session.id, swappingSe.id, {
+      exercise_id: newExerciseId,
+    });
+    patchLocalSession((prev) => ({
+      ...prev,
+      exercises: (prev.exercises || []).map((item: SessionExercise) =>
+        item.id === updatedSe.id ? updatedSe : item
+      ),
+    }));
+    queryClient.invalidateQueries({ queryKey: ['sessions'] });
+    queryClient.invalidateQueries({ queryKey: ['active-session'] });
+    haptic.success();
+    toast.success('Вправу замінено');
+  };
+
   const handleStart = async () => {
     if (!session) return;
     try {
       const updated = await api.startSession(session.id);
       haptic.medium();
       patchLocalSession((prev) => ({ ...prev, ...updated }));
+      queryClient.invalidateQueries({ queryKey: ['active-session'] });
       onUpdate();
       setShowStepHint(true);
       setTimeout(() => {
@@ -1240,7 +1676,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
       }, 100);
       setTimeout(() => setShowStepHint(false), 5000);
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     }
   };
 
@@ -1249,9 +1685,10 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
     try {
       const updated = await api.resumeSession(session.id);
       patchLocalSession((prev) => ({ ...prev, ...updated }));
+      queryClient.invalidateQueries({ queryKey: ['active-session'] });
       onUpdate();
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     }
   };
 
@@ -1270,14 +1707,20 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
     }
     if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
     try {
-      await api.finishSession(session.id);
+      const updated = await api.finishSession(session.id);
+      patchLocalSession((prev) => ({ ...prev, ...updated }));
       haptic.success();
+      setIsStepByStepOpen(false);
+      setMode('view');
+      setViewTab('exercises');
+      setConfirmFinish(false);
       queryClient.invalidateQueries({ queryKey: ['stats'] });
       queryClient.invalidateQueries({ queryKey: ['coaching'] });
+      queryClient.invalidateQueries({ queryKey: ['active-session'] });
+      toast.success('Тренування завершено');
       onUpdate();
-      onClose();
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     }
   };
 
@@ -1285,18 +1728,23 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
     if (!session || finishingWithFeedback) return;
     setFinishingWithFeedback(true);
     try {
-      await api.finishSession(session.id, {
+      const updated = await api.finishSession(session.id, {
         feedback_rating: feedbackRating,
         feedback_comment: feedbackComment.trim() || null,
       });
+      patchLocalSession((prev) => ({ ...prev, ...updated }));
       haptic.success();
       setIsFeedbackModalOpen(false);
+      setIsStepByStepOpen(false);
+      setMode('view');
+      setViewTab('exercises');
       queryClient.invalidateQueries({ queryKey: ['stats'] });
       queryClient.invalidateQueries({ queryKey: ['coaching'] });
+      queryClient.invalidateQueries({ queryKey: ['active-session'] });
+      toast.success('Тренування завершено');
       onUpdate();
-      onClose();
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     } finally {
       setFinishingWithFeedback(false);
     }
@@ -1312,7 +1760,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
       haptic.success();
       onUpdate();
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     } finally {
       setReviewing(false);
     }
@@ -1338,6 +1786,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
         planned_date: iso,
         source_mode: dupMode,
         notify_student: false,
+        client_today: getLocalTodayStr(),
       });
       queryClient.setQueryData(['session', created.id], created);
       queryClient.invalidateQueries({ queryKey: ['sessions'] });
@@ -1350,7 +1799,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
         onClose();
       }
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     } finally {
       setDuplicating(false);
     }
@@ -1364,7 +1813,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
       queryClient.setQueryData(['session', session.id], updated);
       onUpdate();
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     }
   };
 
@@ -1378,7 +1827,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
       queryClient.invalidateQueries({ queryKey: ['workout-days'] });
       setTimeout(() => setTemplateSaved(false), 3000);
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     } finally {
       setSavingTemplate(false);
     }
@@ -1397,7 +1846,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
       onUpdate();
       onClose();
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     }
   };
 
@@ -1439,14 +1888,22 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
         ),
       }));
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     }
   };
 
   const handleAddSets = async (
     se: SessionExercise,
     count: number,
-    source?: { reps?: number; repsMax?: number; weight?: number; dur?: number; rpe?: number; isWarmup?: boolean }
+    source?: {
+      reps?: number;
+      repsMax?: number;
+      weight?: number;
+      dur?: number;
+      rpe?: number;
+      isWarmup?: boolean;
+      fillActual?: boolean;
+    }
   ) => {
     if (!session || (!canEditPlan && !canAddExtraSet) || count <= 0) return;
     const lastSet = se.sets[se.sets.length - 1];
@@ -1477,6 +1934,14 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
               planned_weight: weight,
               planned_duration_sec: dur,
               planned_rpe: rpe,
+              ...(source?.fillActual
+                ? {
+                    actual_reps: reps,
+                    actual_weight: weight,
+                    actual_duration_sec: dur,
+                    actual_rpe: rpe,
+                  }
+                : {}),
               is_warmup: isWarmup,
             })
           : await api.addSetToSessionExercise(session.id, se.id, {
@@ -1510,7 +1975,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
         ),
       }));
     } catch (e: any) {
-      alert(`Помилка: ${e.message}`);
+      toast.error(`Помилка: ${e.message}`);
     }
   };
 
@@ -1551,14 +2016,326 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
     setDragOverId(null);
   };
 
+  const isEditMode = mode === 'edit';
+  const showFullPlanEditor = isEditMode && canEditPlan;
+
+  const formattedSessionDate = session
+    ? new Date(session.planned_date + 'T00:00:00').toLocaleDateString('uk-UA', {
+        day: 'numeric',
+        month: 'long',
+      })
+    : '';
+  const formattedSessionDateShort = session
+    ? new Date(session.planned_date + 'T00:00:00').toLocaleDateString('uk-UA', {
+        day: 'numeric',
+        month: 'short',
+      })
+    : '';
+
+  const renderPlanVsActualCard = () => {
+    if (!isDone || !comparison || !session) return null;
+    return (
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <span className="text-xl">📊</span>
+            <div>
+              <p className="text-xs font-bold text-white">План vs Факт</p>
+              <p className="text-[11px] text-gray-400">
+                {sessionDurationMin != null
+                  ? `Тривалість: ${formatDurationMinutes(sessionDurationMin)}`
+                  : formattedSessionDate}
+              </p>
+            </div>
+          </div>
+          {isViewingAsTrainer && session.reviewed_at && (
+            <span className="text-[10px] px-2 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+              Перевірено ✓
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-3 gap-1.5 text-center">
+          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2">
+            <p className="text-sm font-bold text-emerald-400">
+              {comparison.completedPlannedCount}/{comparison.plannedCount}
+            </p>
+            <p className="text-[9px] text-gray-500 uppercase">
+              {comparison.plannedCount > 0 ? `${comparison.completionPct}% виконано` : 'Підходів'}
+            </p>
+          </div>
+          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2">
+            <p
+              className={`text-sm font-bold ${
+                comparison.avgRpeDelta == null
+                  ? 'text-gray-400'
+                  : comparison.avgRpeDelta >= 0.8
+                  ? 'text-rose-300'
+                  : comparison.avgRpeDelta <= -0.8
+                  ? 'text-sky-300'
+                  : 'text-white'
+              }`}
+            >
+              {comparison.avgRpeDelta == null
+                ? '—'
+                : `${comparison.avgRpeDelta > 0 ? '+' : ''}${formatNum(comparison.avgRpeDelta)}`}
+            </p>
+            <p className="text-[9px] text-gray-500 uppercase">Сер. Δ RPE</p>
+          </div>
+          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2">
+            <p className="text-sm font-bold text-cyan-300">
+              {comparison.extraCount > 0
+                ? `+${comparison.extraCount}`
+                : comparison.missedCount > 0
+                ? `-${comparison.missedCount}`
+                : '0'}
+            </p>
+            <p className="text-[9px] text-gray-500 uppercase">
+              {comparison.extraCount > 0 ? 'Дод. підх.' : 'Пропущено'}
+            </p>
+          </div>
+        </div>
+
+        {(session.student_feedback_rating != null || session.student_feedback_comment) && (
+          <div className="pt-2 border-t border-slate-800/80 space-y-1">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="text-gray-500 font-semibold">Відгук учня</span>
+              {session.student_feedback_rating != null && (
+                <span className="font-bold text-amber-300">
+                  Самопочуття: {session.student_feedback_rating}/5
+                </span>
+              )}
+            </div>
+            {session.student_feedback_comment && (
+              <p className="text-xs text-gray-300 leading-relaxed whitespace-pre-wrap">
+                {session.student_feedback_comment}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderFooter = (): React.ReactNode => {
+    if (loading || !session) return undefined;
+
+    if (isEditMode) {
+      if (isViewingAsTrainer && isPlanned) {
+        return (
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                await handleSaveSessionMeta();
+                await handleSaveDurationInput();
+                setMode('view');
+              }}
+              className="flex-1 py-3 rounded-2xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 text-white transition"
+            >
+              ✓ Готово
+            </button>
+            <button
+              type="button"
+              onClick={handleNotifyStudent}
+              disabled={notifyingStudent}
+              className={`flex-1 py-3 rounded-2xl font-bold text-sm transition ${
+                studentNotified
+                  ? 'bg-emerald-900/30 border border-emerald-700 text-emerald-300'
+                  : 'bg-fuchsia-600 hover:bg-fuchsia-500 text-white'
+              }`}
+            >
+              {notifyingStudent ? '⏳…' : studentNotified ? '✓ Надіслано' : '📩 Надіслати'}
+            </button>
+          </div>
+        );
+      }
+      return (
+        <button
+          type="button"
+          onClick={async () => {
+            await handleSaveSessionMeta();
+            await handleSaveDurationInput();
+            setMode('view');
+          }}
+          className="w-full py-3 rounded-2xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 text-white transition"
+        >
+          ✓ Готово
+        </button>
+      );
+    }
+
+    // View mode — ТРЕНЕР
+    if (isViewingAsTrainer) {
+      if (isPlanned) {
+        return (
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={handleNotifyStudent}
+              disabled={notifyingStudent}
+              className={`flex-1 py-3 rounded-2xl font-bold text-sm transition ${
+                studentNotified
+                  ? 'bg-emerald-900/30 border border-emerald-700 text-emerald-300'
+                  : 'bg-fuchsia-600 hover:bg-fuchsia-500 text-white'
+              }`}
+            >
+              {notifyingStudent
+                ? '⏳…'
+                : studentNotified
+                ? '✓ Надіслано учню'
+                : '📩 Надіслати учню'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('edit')}
+              className="px-4 py-3 rounded-2xl font-bold text-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white transition"
+            >
+              ✏️ Редагувати
+            </button>
+          </div>
+        );
+      }
+      if (isActive) {
+        return (
+          <div className="flex items-center gap-2">
+            <div className="flex-1 px-3 py-2.5 rounded-2xl bg-amber-950/30 border border-amber-800/40 flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+              <span className="text-xs font-bold text-amber-200">
+                LIVE · {completedSets}/{totalSets} підх.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMode('edit')}
+              className="px-4 py-2.5 rounded-2xl font-bold text-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white transition"
+            >
+              ✏️ План
+            </button>
+          </div>
+        );
+      }
+      if (isDone) {
+        if (!session.reviewed_at) {
+          return (
+            <button
+              type="button"
+              onClick={handleMarkReviewed}
+              disabled={reviewing}
+              className="w-full py-3 rounded-2xl font-bold text-sm bg-teal-600 hover:bg-teal-500 text-white transition disabled:opacity-50"
+            >
+              {reviewing ? '⏳…' : '✓ Позначити перевіреним'}
+            </button>
+          );
+        }
+        return (
+          <button
+            type="button"
+            onClick={openDuplicateModal}
+            className="w-full py-3 rounded-2xl font-bold text-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 text-teal-300 transition"
+          >
+            📑 Запланувати наступне
+          </button>
+        );
+      }
+      return undefined;
+    }
+
+    // View mode — АТЛЕТ / УЧЕНЬ
+    if (isPlanned && canStartNow) {
+      return (
+        <button
+          type="button"
+          onClick={handleStart}
+          className="w-full py-3.5 rounded-2xl font-bold text-sm bg-amber-600 hover:bg-amber-500 text-white transition"
+        >
+          {dateKind === 'night_yesterday'
+            ? '🌙 Почати нічне тренування'
+            : '▶ Почати тренування'}
+        </button>
+      );
+    }
+
+    if (isPlanned && dateKind === 'future') {
+      return (
+        <div className="flex items-center gap-2">
+          <div className="flex-1 text-center py-2.5 px-3 rounded-2xl text-xs font-semibold text-gray-400 bg-slate-900 border border-slate-800">
+            📅 {formattedSessionDate}
+          </div>
+          {canEditPlan && (
+            <button
+              type="button"
+              onClick={() => setMode('edit')}
+              className="px-4 py-2.5 rounded-2xl font-bold text-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white transition"
+            >
+              ✏️ Редагувати
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    if (isPlanned && isPastPlanned) {
+      return (
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={openLogPastModal}
+            className="flex-1 py-3 rounded-2xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 text-white transition"
+          >
+            📝 Записати виконання
+          </button>
+          {canEditPlan && (
+            <button
+              type="button"
+              onClick={handleMoveToToday}
+              className="px-3.5 py-3 rounded-2xl font-bold text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 text-blue-300 transition whitespace-nowrap"
+            >
+              📅 На сьогодні
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    if (isActive) {
+      return (
+        <div className="flex gap-2">
+          {totalSets > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsStepByStepOpen(true)}
+              className="px-4 py-3.5 rounded-2xl font-bold text-sm bg-blue-600 hover:bg-blue-500 text-white transition whitespace-nowrap"
+            >
+              ▶ Покроково
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleFinish}
+            className={`flex-1 py-3.5 rounded-2xl font-bold text-sm transition ${
+              confirmFinish
+                ? 'bg-emerald-600 text-white animate-pulse'
+                : 'bg-slate-800 border border-emerald-700/60 text-emerald-300 hover:bg-emerald-900/25'
+            }`}
+          >
+            {confirmFinish ? '⚠️ Підтвердити завершення' : '✓ Завершити'}
+          </button>
+        </div>
+      );
+    }
+
+    return undefined;
+  };
+
   return (
     <>
       <FullscreenModal
         isOpen={isOpen}
         onClose={handleClose}
-        title={canEditPlan ? undefined : session?.title || '…'}
+        title={showFullPlanEditor ? undefined : session?.title || '…'}
         titleNode={
-          canEditPlan && session ? (
+          showFullPlanEditor && session ? (
             <input
               type="text"
               value={titleInput}
@@ -1570,6 +2347,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
           ) : undefined
         }
         zIndex={zIndex}
+        footer={renderFooter()}
         headerCenter={
           session ? (
             <div className="flex items-center gap-1.5">
@@ -1580,16 +2358,43 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                 />
               )}
               <span
-                className={`text-xs font-mono px-2 py-1 rounded-full border ${
+                className={`text-[11px] font-mono px-2 py-1 rounded-full border ${
                   isActive
                     ? 'bg-amber-900/30 border-amber-700 text-amber-400'
                     : isDone
                     ? 'bg-emerald-900/20 border-emerald-800 text-emerald-400'
+                    : dateKind === 'night_yesterday'
+                    ? 'bg-indigo-900/30 border-indigo-700 text-indigo-300'
                     : 'bg-slate-800 border-slate-700 text-gray-400'
                 }`}
               >
                 {statusLabel}
               </span>
+              {!isEditMode && canEditSession && (
+                <button
+                  type="button"
+                  onClick={() => setMode('edit')}
+                  className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-sm text-gray-200 transition"
+                  aria-label="Редагувати"
+                  title="Редагувати"
+                >
+                  ✏️
+                </button>
+              )}
+              {!isEditMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDelete(false);
+                    setIsMenuOpen(true);
+                  }}
+                  className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-base text-gray-200 transition"
+                  aria-label="Меню дій"
+                  title="Дії"
+                >
+                  ⋯
+                </button>
+              )}
             </div>
           ) : undefined
         }
@@ -1633,382 +2438,639 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
               </div>
             )}
 
-            {!canEditPlan && (
-              <div className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-gray-400 flex items-center gap-2">
-                <span>📋</span>
-                <span>План веде тренер. Записуйте фактичні результати; за потреби можна додати додатковий підхід.</span>
-              </div>
-            )}
+            {/* VIEW MODE для PLANNED та DONE */}
+            {!isEditMode && (isPlanned || isDone) && (
+              <>
+                {isPlanned && dateKind === 'night_yesterday' && (
+                  <div className="px-3 py-2 bg-indigo-950/40 border border-indigo-700/40 rounded-xl text-xs text-indigo-200 flex items-center gap-2">
+                    <span>🌙</span>
+                    <span>Нічне тренування · запишеться за {formattedSessionDateShort}</span>
+                  </div>
+                )}
 
-            {canEditPlan ? (
-              <div className="space-y-2">
-                {/* Компактний рядок налаштувань: Дата / Відпочинок / З шаблону */}
-                <div className="flex flex-wrap items-center gap-1.5">
+                {!canEditPlan && isPlanned && (
+                  <div className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-gray-400 flex items-center gap-2">
+                    <span>📋</span>
+                    <span>План призначив тренер</span>
+                  </div>
+                )}
+
+                {isPlanned && (
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-gray-400 px-0.5">
+                    <span>📅 {formattedSessionDate}</span>
+                    <span>· ⏱ {Math.floor(restInput / 60)}:{fmt2(restInput % 60)}</span>
+                    <span>· {exercises.length} вправ</span>
+                    <span>· {muscleLoad.totalWorkingSets} роб. підх.</span>
+                    {estimatedMinutes > 0 && <span>· ~{estimatedMinutes} хв</span>}
+                  </div>
+                )}
+
+                {isDone && renderPlanVsActualCard()}
+
+                {session.description && (
+                  <p className="text-xs text-gray-400 leading-relaxed whitespace-pre-wrap px-0.5">
+                    {session.description}
+                  </p>
+                )}
+
+                {/* 2 вкладки: Вправи / М'язи */}
+                <div className="flex bg-slate-900 border border-slate-800 p-1 rounded-2xl gap-1">
                   <button
                     type="button"
-                    onClick={() => setIsDatePickerOpen(true)}
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-semibold text-gray-200 transition"
-                  >
-                    <span>📅</span>
-                    <span>
-                      {dateInput
-                        ? new Date(dateInput + 'T00:00:00').toLocaleDateString('uk-UA', {
-                            day: 'numeric',
-                            month: 'short',
-                          })
-                        : 'Дата'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowRestPicker((v) => !v)}
-                    className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${
-                      showRestPicker
-                        ? 'bg-blue-600/20 border-blue-500/40 text-blue-300'
-                        : 'bg-slate-900 border-slate-800 text-gray-300 hover:border-slate-700'
+                    onClick={() => setViewTab('exercises')}
+                    className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+                      viewTab === 'exercises'
+                        ? 'bg-slate-800 text-white'
+                        : 'text-gray-500 hover:text-white'
                     }`}
                   >
-                    ⏱ {Math.floor(restInput / 60)}:{fmt2(restInput % 60)}
+                    Вправи
                   </button>
-
                   <button
                     type="button"
-                    onClick={() => setIsTemplateSelectorOpen(true)}
-                    className="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-semibold text-blue-300 transition"
+                    onClick={() => setViewTab('muscles')}
+                    className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+                      viewTab === 'muscles'
+                        ? 'bg-slate-800 text-white'
+                        : 'text-gray-500 hover:text-white'
+                    }`}
                   >
-                    📋 З шаблону
+                    М&apos;язи
                   </button>
                 </div>
 
-                {showRestPicker && (
-                  <div className="flex items-center gap-1.5 flex-wrap p-2 bg-slate-900 border border-slate-800 rounded-xl">
-                    {[30, 60, 90, 120, 180].map((sec) => (
-                      <button
-                        key={sec}
-                        type="button"
-                        onClick={() => {
-                          setRestInput(sec);
-                          handleSaveSessionMeta({ rest_duration_seconds: sec });
+                {viewTab === 'exercises' ? (
+                  <div className="space-y-3">
+                    {exercises.length === 0 ? (
+                      <div className="border border-dashed border-slate-700 rounded-2xl p-8 text-center space-y-2">
+                        <div className="text-4xl">💪</div>
+                        <p className="text-gray-500 text-sm">Вправ ще немає</p>
+                        {canEditPlan && (
+                          <button
+                            type="button"
+                            onClick={() => setMode('edit')}
+                            className="mt-1 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white transition"
+                          >
+                            ✏️ Додати вправи
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      exercises.map((se) => (
+                        <ReadOnlyExerciseCard
+                          key={se.id}
+                          exercise={se.exercise}
+                          note={se.note}
+                          sets={se.sets}
+                          mode={isDone ? 'done' : 'planned'}
+                          lastSets={se.last_sets}
+                          onInfoOpen={(ex) => ex && setInfoExercise(ex)}
+                        />
+                      ))
+                    )}
+                  </div>
+                ) : (
+                  <WorkoutMuscleTab
+                    exercises={exercises}
+                    muscleGroups={muscleGroups}
+                    setsScope={isDone ? 'actual' : 'planned'}
+                    subtitle={isDone ? 'Навантаження за фактом' : 'Планове навантаження'}
+                  />
+                )}
+              </>
+            )}
+
+            {/* ACTIVE (IN_PROGRESS) view mode */}
+            {!isEditMode && isActive && (
+              <>
+                {!canEditPlan && (
+                  <div className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-gray-400 flex items-center gap-2">
+                    <span>📋</span>
+                    <span>План веде тренер. Записуйте фактичні результати; за потреби можна додати додатковий підхід.</span>
+                  </div>
+                )}
+
+                {session.description && (
+                  <p className="text-xs text-gray-400 leading-relaxed px-0.5">
+                    {session.description}
+                  </p>
+                )}
+
+                {totalSets > 0 && (
+                  <button
+                    ref={progressBarRef}
+                    onClick={() => setIsStepByStepOpen(true)}
+                    className={`w-full border rounded-2xl p-3 transition-all duration-500 group ${
+                      showStepHint
+                        ? 'border-blue-400 bg-blue-900/20 shadow-lg shadow-blue-500/20 animate-pulse'
+                        : 'bg-slate-900 border-slate-700 hover:border-blue-600 hover:bg-blue-900/10'
+                    }`}
+                  >
+                    <div className="flex justify-between text-xs text-gray-400 mb-1.5">
+                      <span className="flex items-center gap-1.5">
+                        <span className="text-blue-500 text-base">📋</span>
+                        <span>Підходів виконано</span>
+                        {showStepHint ? (
+                          <span className="text-[10px] text-blue-400 font-bold ml-1">
+                            Натисніть для покрокового режиму!
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-blue-500 opacity-0 group-hover:opacity-100 transition">
+                            → покроковий режим
+                          </span>
+                        )}
+                      </span>
+                      <span className="font-bold text-white">
+                        {completedSets} / {totalSets}
+                      </span>
+                    </div>
+                    <div className="h-1.5 bg-slate-700 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                        style={{
+                          width: totalSets > 0 ? `${(completedSets / totalSets) * 100}%` : '0%',
                         }}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
-                          restInput === sec
-                            ? 'bg-blue-600 border-blue-500 text-white'
-                            : 'bg-slate-950 border-slate-800 text-gray-400'
+                      />
+                    </div>
+                  </button>
+                )}
+
+                {exercises.length === 0 ? (
+                  <div className="border border-dashed border-slate-700 rounded-2xl p-8 text-center">
+                    <div className="text-4xl mb-3">💪</div>
+                    <p className="text-gray-500 text-sm">Вправ ще немає</p>
+                  </div>
+                ) : (
+                  exercises.map((se) => (
+                    <SessionExerciseBlock
+                      key={se.id}
+                      canEditPlan={canEditPlan}
+                      canAddExtraSet={canAddExtraSet}
+                      showPlanControls={false}
+                      se={se}
+                      sessionId={session.id}
+                      sessionStatus={session.status}
+                      onSetUpdated={(updatedSet) => handleSetUpdated(se.id, updatedSet)}
+                      onSetDeleted={(setId) => handleSetDeleted(se.id, setId)}
+                      onAddSets={(count, source) => handleAddSets(se, count, source)}
+                      onRemove={() => handleRemoveExercise(se.id)}
+                      onSwap={canEditPlan ? () => setSwappingSe(se) : undefined}
+                      onInfoOpen={(ex) => ex && setInfoExercise(ex)}
+                      isDragging={false}
+                      isDragOver={false}
+                      onDragStart={() => {}}
+                      onDragOver={() => {}}
+                      onDrop={() => {}}
+                      onDragEnd={() => {}}
+                    />
+                  ))
+                )}
+              </>
+            )}
+
+            {/* EDIT MODE */}
+            {isEditMode && (
+              <>
+                {!canEditPlan && (
+                  <div className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-gray-400 flex items-center gap-2">
+                    <span>📋</span>
+                    <span>План веде тренер. Записуйте фактичні результати; за потреби можна додати додатковий підхід.</span>
+                  </div>
+                )}
+
+                {canEditPlan && (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setIsDatePickerOpen(true)}
+                        className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-semibold text-gray-200 transition"
+                      >
+                        <span>📅</span>
+                        <span>{formattedSessionDateShort || 'Дата'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowRestPicker((v) => !v)}
+                        className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${
+                          showRestPicker
+                            ? 'bg-blue-600/20 border-blue-500/40 text-blue-300'
+                            : 'bg-slate-900 border-slate-800 text-gray-300 hover:border-slate-700'
                         }`}
                       >
-                        {sec < 60 ? `0:${sec}` : `${Math.floor(sec / 60)}:${fmt2(sec % 60)}`}
+                        ⏱ {Math.floor(restInput / 60)}:{fmt2(restInput % 60)}
                       </button>
-                    ))}
-                    <input
-                      type="number"
-                      min="10"
-                      max="600"
-                      value={restInput}
-                      onChange={(e) => setRestInput(Math.max(10, Number(e.target.value) || 90))}
-                      onBlur={() => handleSaveSessionMeta({ rest_duration_seconds: restInput })}
-                      className="w-14 text-center px-1.5 py-1 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-blue-500"
-                    />
-                    <span className="text-[11px] text-gray-500">с</span>
-                  </div>
-                )}
 
-                <textarea
-                  value={descInput}
-                  onChange={(e) => setDescInput(e.target.value)}
-                  onBlur={() => handleSaveSessionMeta()}
-                  placeholder="Опис / цілі тренування (необов'язково)..."
-                  rows={2}
-                  className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500 transition resize-none"
-                />
-              </div>
-            ) : (
-              session.description && (
-                <div className="px-1">
-                  <p className="text-xs text-gray-400 leading-relaxed">{session.description}</p>
-                </div>
-              )
-            )}
-
-            {isActive && totalSets > 0 && (
-              <button
-                ref={progressBarRef}
-                onClick={() => setIsStepByStepOpen(true)}
-                className={`w-full border rounded-2xl p-3 transition-all duration-500 group ${
-                  showStepHint
-                    ? 'border-blue-400 bg-blue-900/20 shadow-lg shadow-blue-500/20 animate-pulse'
-                    : 'bg-slate-900 border-slate-700 hover:border-blue-600 hover:bg-blue-900/10'
-                }`}
-              >
-                <div className="flex justify-between text-xs text-gray-400 mb-1.5">
-                  <span className="flex items-center gap-1.5">
-                    <span className="text-blue-500 text-base">📋</span>
-                    <span>Підходів виконано</span>
-                    {showStepHint ? (
-                      <span className="text-[10px] text-blue-400 font-bold ml-1">
-                        Натисніть для покрокового режиму!
-                      </span>
-                    ) : (
-                      <span className="text-[10px] text-blue-500 opacity-0 group-hover:opacity-100 transition">
-                        → покроковий режим
-                      </span>
-                    )}
-                  </span>
-                  <span className="font-bold text-white">
-                    {completedSets} / {totalSets}
-                  </span>
-                </div>
-                <div className="h-1.5 bg-slate-700 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-emerald-500 rounded-full transition-all duration-500"
-                    style={{
-                      width: totalSets > 0 ? `${(completedSets / totalSets) * 100}%` : '0%',
-                    }}
-                  />
-                </div>
-              </button>
-            )}
-
-            {isDone && comparison && (
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-xl">📊</span>
-                    <div>
-                      <p className="text-xs font-bold text-white">План vs Факт</p>
-                      <p className="text-[11px] text-gray-400">
-                        {session.started_at
-                          ? `Тривалість: ${formatDuration(session.started_at, session.finished_at)}`
-                          : 'Завершене тренування'}
-                      </p>
-                    </div>
-                  </div>
-                  {isViewingAsTrainer && !session.reviewed_at && (
-                    <button
-                      type="button"
-                      onClick={handleMarkReviewed}
-                      disabled={reviewing}
-                      className="px-2.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-[11px] font-bold transition disabled:opacity-50"
-                    >
-                      {reviewing ? '…' : '✓ Перевірено'}
-                    </button>
-                  )}
-                  {isViewingAsTrainer && session.reviewed_at && (
-                    <span className="text-[10px] px-2 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
-                      Перевірено ✓
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-3 gap-1.5 text-center">
-                  <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2">
-                    <p className="text-sm font-bold text-emerald-400">
-                      {comparison.completedPlannedCount}/{comparison.plannedCount}
-                    </p>
-                    <p className="text-[9px] text-gray-500 uppercase">
-                      {comparison.plannedCount > 0 ? `${comparison.completionPct}% виконано` : 'Підходів'}
-                    </p>
-                  </div>
-                  <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2">
-                    <p
-                      className={`text-sm font-bold ${
-                        comparison.avgRpeDelta == null
-                          ? 'text-gray-400'
-                          : comparison.avgRpeDelta >= 0.8
-                          ? 'text-rose-300'
-                          : comparison.avgRpeDelta <= -0.8
-                          ? 'text-sky-300'
-                          : 'text-white'
-                      }`}
-                    >
-                      {comparison.avgRpeDelta == null
-                        ? '—'
-                        : `${comparison.avgRpeDelta > 0 ? '+' : ''}${formatNum(comparison.avgRpeDelta)}`}
-                    </p>
-                    <p className="text-[9px] text-gray-500 uppercase">Сер. Δ RPE</p>
-                  </div>
-                  <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2">
-                    <p className="text-sm font-bold text-cyan-300">
-                      {comparison.extraCount > 0
-                        ? `+${comparison.extraCount}`
-                        : comparison.missedCount > 0
-                        ? `-${comparison.missedCount}`
-                        : '0'}
-                    </p>
-                    <p className="text-[9px] text-gray-500 uppercase">
-                      {comparison.extraCount > 0 ? 'Дод. підх.' : 'Пропущено'}
-                    </p>
-                  </div>
-                </div>
-
-                {(session.student_feedback_rating != null || session.student_feedback_comment) && (
-                  <div className="pt-2 border-t border-slate-800/80 space-y-1">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-gray-500 font-semibold">Відгук учня</span>
-                      {session.student_feedback_rating != null && (
-                        <span className="font-bold text-amber-300">
-                          Самопочуття: {session.student_feedback_rating}/5
-                        </span>
+                      {!isDone && (
+                        <button
+                          type="button"
+                          onClick={() => setIsTemplateSelectorOpen(true)}
+                          className="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-semibold text-blue-300 transition"
+                        >
+                          📋 З шаблону
+                        </button>
                       )}
                     </div>
-                    {session.student_feedback_comment && (
-                      <p className="text-xs text-gray-300 leading-relaxed whitespace-pre-wrap">
-                        {session.student_feedback_comment}
-                      </p>
+
+                    {showRestPicker && (
+                      <div className="flex items-center gap-1.5 flex-wrap p-2 bg-slate-900 border border-slate-800 rounded-xl">
+                        {[30, 60, 90, 120, 180].map((sec) => (
+                          <button
+                            key={sec}
+                            type="button"
+                            onClick={() => {
+                              setRestInput(sec);
+                              handleSaveSessionMeta({ rest_duration_seconds: sec });
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
+                              restInput === sec
+                                ? 'bg-blue-600 border-blue-500 text-white'
+                                : 'bg-slate-950 border-slate-800 text-gray-400'
+                            }`}
+                          >
+                            {sec < 60 ? `0:${sec}` : `${Math.floor(sec / 60)}:${fmt2(sec % 60)}`}
+                          </button>
+                        ))}
+                        <input
+                          type="number"
+                          min="10"
+                          max="600"
+                          value={restInput}
+                          onChange={(e) => setRestInput(Math.max(10, Number(e.target.value) || 90))}
+                          onBlur={() => handleSaveSessionMeta({ rest_duration_seconds: restInput })}
+                          className="w-14 text-center px-1.5 py-1 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-blue-500"
+                        />
+                        <span className="text-[11px] text-gray-500">с</span>
+                      </div>
                     )}
+
+                    {/* Ненав'язливе поле тривалості для DONE-сесії */}
+                    {isDone && (
+                      <div className="flex items-center gap-2 px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl">
+                        <span className="text-xs text-gray-400">⏱ Тривалість (необов&apos;язково):</span>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min="0"
+                          max="1440"
+                          value={durationInput}
+                          onChange={(e) => setDurationInput(e.target.value)}
+                          onBlur={handleSaveDurationInput}
+                          placeholder="—"
+                          className="w-16 text-center px-2 py-1 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white placeholder-gray-600 focus:outline-none focus:border-teal-500"
+                        />
+                        <span className="text-[11px] text-gray-500">хв</span>
+                      </div>
+                    )}
+
+                    <textarea
+                      value={descInput}
+                      onChange={(e) => setDescInput(e.target.value)}
+                      onBlur={() => handleSaveSessionMeta()}
+                      placeholder="Опис / цілі тренування (необов'язково)..."
+                      rows={2}
+                      className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500 transition resize-none"
+                    />
                   </div>
                 )}
-              </div>
+
+                {exercises.length === 0 && (
+                  <div className="border border-dashed border-slate-700 rounded-2xl p-8 text-center">
+                    <div className="text-4xl mb-3">💪</div>
+                    <p className="text-gray-500 text-sm">Вправ ще немає</p>
+                  </div>
+                )}
+
+                {exercises.map((se) => (
+                  <SessionExerciseBlock
+                    key={se.id}
+                    canEditPlan={canEditPlan}
+                    canAddExtraSet={canAddExtraSet}
+                    showPlanControls={canEditPlan}
+                    se={se}
+                    sessionId={session.id}
+                    sessionStatus={session.status}
+                    onSetUpdated={(updatedSet) => handleSetUpdated(se.id, updatedSet)}
+                    onSetDeleted={(setId) => handleSetDeleted(se.id, setId)}
+                    onAddSets={(count, source) => handleAddSets(se, count, source)}
+                    onRemove={() => handleRemoveExercise(se.id)}
+                    onSwap={canEditPlan ? () => setSwappingSe(se) : undefined}
+                    onInfoOpen={(ex) => ex && setInfoExercise(ex)}
+                    isDragging={dragSrcId === se.id}
+                    isDragOver={dragOverId === se.id}
+                    onDragStart={() => handleDragStart(se.id)}
+                    onDragOver={(e) => handleDragOver(e, se.id)}
+                    onDrop={() => handleDrop(se.id)}
+                    onDragEnd={handleDragEnd}
+                  />
+                ))}
+
+                {canEditPlan && (
+                  <button
+                    onClick={() => setIsExerciseSelectorOpen(true)}
+                    className="w-full py-3 rounded-2xl text-sm font-bold text-emerald-400 border border-dashed border-emerald-800 hover:bg-emerald-900/20 transition flex items-center justify-center gap-2"
+                  >
+                    <span className="text-lg">+</span> Додати вправу
+                  </button>
+                )}
+              </>
             )}
 
-            {exercises.length === 0 && (
-              <div className="border border-dashed border-slate-700 rounded-2xl p-8 text-center">
-                <div className="text-4xl mb-3">💪</div>
-                <p className="text-gray-500 text-sm">Вправ ще немає</p>
-              </div>
-            )}
-
-            {exercises.map((se) => (
-              <SessionExerciseBlock
-                key={se.id}
-                canEditPlan={canEditPlan}
-                canAddExtraSet={canAddExtraSet}
-                se={se}
-                sessionId={session.id}
-                sessionStatus={session.status}
-                onSetUpdated={(updatedSet) => handleSetUpdated(se.id, updatedSet)}
-                onSetDeleted={(setId) => handleSetDeleted(se.id, setId)}
-                onAddSets={(count, source) => handleAddSets(se, count, source)}
-                onRemove={() => handleRemoveExercise(se.id)}
-                onInfoOpen={(ex) => ex && setInfoExercise(ex)}
-                isDragging={dragSrcId === se.id}
-                isDragOver={dragOverId === se.id}
-                onDragStart={() => handleDragStart(se.id)}
-                onDragOver={(e) => handleDragOver(e, se.id)}
-                onDrop={() => handleDrop(se.id)}
-                onDragEnd={handleDragEnd}
-              />
-            ))}
-
-            {canEditPlan && (
-              <button
-                onClick={() => setIsExerciseSelectorOpen(true)}
-                className="w-full py-3 rounded-2xl text-sm font-bold text-emerald-400 border border-dashed border-emerald-800 hover:bg-emerald-900/20 transition flex items-center justify-center gap-2"
-              >
-                <span className="text-lg">+</span> Додати вправу
-              </button>
-            )}
-
-            <div className="space-y-2 pt-1">
-              {canStart && (
-                <button
-                  onClick={handleStart}
-                  className="w-full py-3.5 rounded-2xl font-bold text-sm bg-amber-600 hover:bg-amber-500 transition"
-                >
-                  ▶ Почати тренування
-                </button>
-              )}
-
-              {isPlanned && !canStart && (
-                <div className="w-full py-3 rounded-2xl text-center text-sm text-gray-500 border border-slate-800">
-                  📅 Заплановано на{' '}
-                  {new Date(session.planned_date + 'T00:00:00').toLocaleDateString('uk-UA', {
-                    day: 'numeric',
-                    month: 'long',
-                  })}
-                </div>
-              )}
-
-              {isActive && totalSets > completedSets && (
-                <button
-                  onClick={handleCompleteAll}
-                  className="w-full py-2.5 rounded-2xl font-bold text-xs bg-slate-900 border border-slate-800 text-blue-400 hover:bg-slate-800 transition"
-                >
-                  ✓ Позначити всі підходи виконаними
-                </button>
-              )}
-
-              {isActive && (
-                <button
-                  onClick={handleFinish}
-                  className={`w-full py-3.5 rounded-2xl font-bold text-sm transition ${
-                    confirmFinish
-                      ? 'bg-emerald-600 animate-pulse'
-                      : 'bg-slate-800 border border-slate-700 text-emerald-400 hover:bg-emerald-900/20'
-                  }`}
-                >
-                  {confirmFinish ? '⚠️ Натисніть ще раз — завершити' : '✓ Завершити тренування'}
-                </button>
-              )}
-
-              {canResume && (
-                <button
-                  onClick={handleResume}
-                  className="w-full py-3 rounded-2xl font-bold text-sm bg-slate-800 border border-amber-800/50 text-amber-400 hover:bg-amber-900/20 transition"
-                >
-                  ↩ Продовжити тренування
-                </button>
-              )}
-
-              {isViewingAsTrainer && (
-                <button
-                  onClick={handleNotifyStudent}
-                  disabled={notifyingStudent}
-                  className={`w-full py-3 rounded-2xl font-bold text-sm transition border ${
-                    studentNotified
-                      ? 'bg-emerald-900/30 border-emerald-700 text-emerald-400'
-                      : 'bg-fuchsia-600 hover:bg-fuchsia-500 border-fuchsia-500 text-white'
-                  }`}
-                >
-                  {notifyingStudent
-                    ? '⏳ Надсилання...'
-                    : studentNotified
-                    ? '✓ Надіслано учню'
-                    : '📩 Надіслати учню'}
-                </button>
-              )}
-
-              <button
-                onClick={openDuplicateModal}
-                className="w-full py-2.5 rounded-2xl font-bold text-xs border bg-slate-900 border-slate-800 text-teal-300 hover:border-teal-700 transition"
-              >
-                {isDone ? '📑 Запланувати на основі цієї' : '📑 Копіювати на іншу дату'}
-              </button>
-
-              <button
-                onClick={handleSaveAsTemplate}
-                disabled={savingTemplate}
-                className={`w-full py-2.5 rounded-2xl font-bold text-xs border transition ${
-                  templateSaved
-                    ? 'bg-emerald-900/30 border-emerald-700 text-emerald-400'
-                    : 'bg-slate-900 border-slate-800 text-gray-300 hover:border-blue-700 hover:text-blue-400'
-                }`}
-              >
-                {savingTemplate
-                  ? '⏳ Збереження...'
-                  : templateSaved
-                  ? '✓ Збережено в Галерею як шаблон'
-                  : '📋 Зберегти як шаблон тренування'}
-              </button>
-
-              {canEditPlan && (
-                <button
-                  onClick={handleDelete}
-                  className={`w-full py-2.5 rounded-2xl font-bold text-xs transition border ${
-                    confirmDelete
-                      ? 'bg-red-600 border-red-500 text-white'
-                      : 'bg-transparent border-slate-800 text-gray-500 hover:border-red-900 hover:text-red-400'
-                  }`}
-                >
-                  {confirmDelete ? '⚠️ Підтвердити видалення' : '🗑 Видалити тренування'}
-                </button>
-              )}
-            </div>
-
-            <div className="h-8" />
+            <div className="h-6" />
           </div>
         )}
       </FullscreenModal>
+
+      {/* Меню дій ⋯ */}
+      {session && (
+        <PopupModal
+          isOpen={isMenuOpen}
+          onClose={() => {
+            setIsMenuOpen(false);
+            setConfirmDelete(false);
+          }}
+          title="Дії з тренуванням"
+          zIndex={zIndex + 45}
+        >
+          <div className="space-y-2">
+            {canEditPlan && !isDone && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  setIsTemplateSelectorOpen(true);
+                }}
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-semibold text-white text-left transition"
+              >
+                <span>📋</span>
+                <span>Заповнити з шаблону</span>
+              </button>
+            )}
+
+            {canEditPlan && isPlanned && dateKind !== 'today' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  handleMoveToToday();
+                }}
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-semibold text-blue-300 text-left transition"
+              >
+                <span>📅</span>
+                <span>Перенести на сьогодні</span>
+              </button>
+            )}
+
+            {canEditPlan && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  setIsDatePickerOpen(true);
+                }}
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-semibold text-white text-left transition"
+              >
+                <span>📅</span>
+                <span>Змінити дату</span>
+              </button>
+            )}
+
+            {isViewingAsTrainer && isPlanned && canStartNow && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  handleStart();
+                }}
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-amber-800/50 text-sm font-semibold text-amber-300 text-left transition"
+              >
+                <span>▶</span>
+                <span>Почати за учня</span>
+              </button>
+            )}
+
+            {isViewingAsTrainer && isPlanned && isPastPlanned && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  openLogPastModal();
+                }}
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-emerald-800/50 text-sm font-semibold text-emerald-300 text-left transition"
+              >
+                <span>📝</span>
+                <span>Записати як виконане</span>
+              </button>
+            )}
+
+            {(isActive || (isDone && completedSets < totalSets)) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  handleCompleteAll();
+                }}
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-semibold text-blue-300 text-left transition"
+              >
+                <span>✓</span>
+                <span>Позначити всі підходи виконаними</span>
+              </button>
+            )}
+
+            {isViewingAsTrainer && isActive && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  handleFinish();
+                }}
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-emerald-800/50 text-sm font-semibold text-emerald-300 text-left transition"
+              >
+                <span>✓</span>
+                <span>Завершити за учня</span>
+              </button>
+            )}
+
+            {canResumeNow && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  handleResume();
+                }}
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-amber-800/50 text-sm font-semibold text-amber-300 text-left transition"
+              >
+                <span>↩</span>
+                <span>Повернути в активні</span>
+              </button>
+            )}
+
+            {isViewingAsTrainer && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  handleNotifyStudent();
+                }}
+                disabled={notifyingStudent}
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-semibold text-fuchsia-300 text-left transition disabled:opacity-50"
+              >
+                <span>📩</span>
+                <span>
+                  {notifyingStudent
+                    ? 'Надсилання...'
+                    : studentNotified
+                    ? '✓ Надіслано учню'
+                    : 'Надіслати учню в Telegram'}
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsMenuOpen(false);
+                openDuplicateModal();
+              }}
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-semibold text-teal-300 text-left transition"
+            >
+              <span>📑</span>
+              <span>{isDone ? 'Запланувати на основі цієї' : 'Копіювати на іншу дату'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSaveAsTemplate}
+              disabled={savingTemplate}
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-semibold text-gray-200 text-left transition disabled:opacity-50"
+            >
+              <span>💾</span>
+              <span>
+                {savingTemplate
+                  ? 'Збереження...'
+                  : templateSaved
+                  ? '✓ Збережено в Галерею'
+                  : 'Зберегти як шаблон у Галерею'}
+              </span>
+            </button>
+
+            {canEditPlan && (
+              <>
+                <div className="h-px bg-slate-800 my-1" />
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold text-left border transition ${
+                    confirmDelete
+                      ? 'bg-red-600 border-red-500 text-white'
+                      : 'bg-slate-900 border-slate-800 text-red-400 hover:bg-red-950/30'
+                  }`}
+                >
+                  <span>{confirmDelete ? '⚠️' : '🗑'}</span>
+                  <span>
+                    {confirmDelete ? 'Підтвердити видалення' : 'Видалити тренування'}
+                  </span>
+                </button>
+              </>
+            )}
+          </div>
+        </PopupModal>
+      )}
+
+      {/* Модал «Записати минуле тренування» */}
+      <PopupModal
+        isOpen={isLogPastOpen}
+        onClose={() => setIsLogPastOpen(false)}
+        title="📝 Записати минуле тренування"
+        zIndex={zIndex + 80}
+      >
+        <div className="space-y-3">
+          <p className="text-xs text-gray-400">
+            Тренування за {formattedSessionDate} буде збережене як виконане без запуску таймера.
+          </p>
+
+          <div>
+            <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1.5">
+              Тривалість, хв (необов&apos;язково)
+            </label>
+            <input
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="1440"
+              value={pastDurationInput}
+              onChange={(e) => setPastDurationInput(e.target.value)}
+              placeholder="Напр., 50"
+              className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-sm text-white placeholder-gray-600 focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+
+          {totalSets > 0 && (
+            <label className="flex items-center gap-2.5 px-3 py-2.5 bg-slate-900 border border-slate-800 rounded-xl cursor-pointer">
+              <input
+                type="checkbox"
+                checked={pastMarkAllDone}
+                onChange={(e) => setPastMarkAllDone(e.target.checked)}
+                className="w-4 h-4 rounded accent-emerald-500"
+              />
+              <span className="text-xs text-gray-200">
+                Позначити заплановані підходи виконаними ({totalSets})
+              </span>
+            </label>
+          )}
+
+          {isOwner && session?.trainer_id != null && (
+            <div className="space-y-2 pt-1">
+              <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
+                Самопочуття (1–5, необов&apos;язково)
+              </p>
+              <div className="grid grid-cols-5 gap-1.5">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setPastFeedbackRating((prev) => (prev === n ? null : n))}
+                    className={`py-2 rounded-xl border text-sm font-bold transition ${
+                      pastFeedbackRating === n
+                        ? 'bg-amber-500/25 border-amber-500 text-amber-200'
+                        : 'bg-slate-900 border-slate-800 text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                value={pastFeedbackComment}
+                onChange={(e) => setPastFeedbackComment(e.target.value)}
+                placeholder="Коментар для тренера..."
+                rows={2}
+                className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white placeholder-gray-600 focus:outline-none focus:border-emerald-500 resize-none"
+              />
+            </div>
+          )}
+
+          <div className="space-y-2 pt-1">
+            <button
+              type="button"
+              onClick={() => handleConfirmLogPast(false)}
+              disabled={loggingPast}
+              className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition disabled:opacity-50"
+            >
+              {loggingPast ? '⏳ Збереження...' : '✓ Зберегти як виконане'}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleConfirmLogPast(true)}
+              disabled={loggingPast}
+              className="w-full py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-gray-200 font-semibold text-xs transition disabled:opacity-50"
+            >
+              Ввести підходи вручну
+            </button>
+          </div>
+        </div>
+      </PopupModal>
 
       <CalendarPickerModal
         isOpen={isDatePickerOpen}
@@ -2163,6 +3225,17 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
         zIndex={zIndex + 50}
       />
 
+      <ExerciseSelectorModal
+        isOpen={!!swappingSe}
+        onClose={() => setSwappingSe(null)}
+        onAddExercises={async () => {}}
+        singleSelect
+        onSelectSingle={handleSwapExercise}
+        initialMuscleFilter={swapInitialMuscle}
+        title="⇄ Замінити вправу"
+        zIndex={zIndex + 85}
+      />
+
       <ExerciseInfoModal
         isOpen={!!infoExercise}
         onClose={() => setInfoExercise(null)}
@@ -2178,7 +3251,12 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
           onClose={() => setIsStepByStepOpen(false)}
           session={session}
           myUserId={user?.id}
+          canEditPlan={canEditPlan}
+          canAddExtraSet={canAddExtraSet}
           onSetUpdated={(seId, updatedSet) => handleSetUpdated(seId, updatedSet)}
+          onAddSets={(se, count, source) => handleAddSets(se, count, source)}
+          onSwapExercise={canEditPlan ? (se) => setSwappingSe(se) : undefined}
+          onRequestFinish={handleFinish}
           zIndex={zIndex + 70}
         />
       )}

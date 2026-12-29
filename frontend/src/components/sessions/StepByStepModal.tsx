@@ -100,6 +100,16 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
   const [rpe, setRpe] = useState(initRpe);
   const [saving, setSaving] = useState(false);
 
+  // Таймер підходу: зворотний відлік (якщо задано цільовий час > 0), інакше секундомір угору
+  const [swRunning, setSwRunning] = useState(false);
+  const swModeRef = useRef<'down' | 'up'>('up');
+  const swEndMsRef = useRef<number | null>(null);
+  const swStartMsRef = useRef<number | null>(null);
+  const swBaseSecRef = useRef<number>(0);
+  const swInitialTargetRef = useRef<number>(0);
+  const swPausedRemainingRef = useRef<number | null>(null);
+  const buildPayloadRef = useRef<typeof buildPayload | null>(null);
+
   useEffect(() => {
     const nextReps = getInitialStepReps(set, isPlanned);
     const nextWeight = isPlanned ? fmtVal(set.planned_weight) : fmtVal(set.actual_weight ?? set.planned_weight);
@@ -109,6 +119,8 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
     setWeight(nextWeight);
     setDur(nextDur);
     setRpe(nextRpe);
+    swPausedRemainingRef.current = null;
+    swInitialTargetRef.current = 0;
     onDraftChange(set.id, { reps: nextReps, weight: nextWeight, dur: nextDur, rpe: nextRpe });
   }, [
     set.id,
@@ -125,6 +137,51 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
     onDraftChange,
   ]);
 
+  useEffect(() => {
+    if (!swRunning) return;
+    const id = window.setInterval(() => {
+      if (swModeRef.current === 'down') {
+        if (swEndMsRef.current == null) return;
+        const remaining = Math.max(0, Math.ceil((swEndMsRef.current - Date.now()) / 1000));
+        if (remaining <= 0) {
+          const completedDur = swInitialTargetRef.current;
+          const completedStr = String(completedDur);
+          window.clearInterval(id);
+          swEndMsRef.current = null;
+          swPausedRemainingRef.current = null;
+          swInitialTargetRef.current = 0;
+          setSwRunning(false);
+          setDur(completedStr);
+          onDraftChange(set.id, { reps, weight, dur: completedStr, rpe });
+          playRestDoneBeep();
+          haptic.success();
+          if (!set.completed && !isPlanned && buildPayloadRef.current) {
+            void api
+              .updateSessionSet(
+                sessionId,
+                seId,
+                set.id,
+                buildPayloadRef.current({ overrideDur: completedStr })
+              )
+              .then((updated) => onUpdated(updated))
+              .catch((e) => console.error(e));
+          }
+        } else {
+          const nextStr = String(remaining);
+          setDur(nextStr);
+          onDraftChange(set.id, { reps, weight, dur: nextStr, rpe });
+        }
+      } else {
+        if (swStartMsRef.current == null) return;
+        const elapsed = Math.floor((Date.now() - swStartMsRef.current) / 1000);
+        const nextStr = String(swBaseSecRef.current + elapsed);
+        setDur(nextStr);
+        onDraftChange(set.id, { reps, weight, dur: nextStr, rpe });
+      }
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [swRunning, set.id, set.completed, isPlanned, sessionId, seId, reps, weight, rpe, onDraftChange, onUpdated]);
+
   const updateReps = (v: string) => {
     setReps(v);
     onDraftChange(set.id, { reps: v, weight, dur, rpe });
@@ -134,6 +191,8 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
     onDraftChange(set.id, { reps, weight: v, dur, rpe });
   };
   const updateDur = (v: string) => {
+    swPausedRemainingRef.current = null;
+    swInitialTargetRef.current = 0;
     setDur(v);
     onDraftChange(set.id, { reps, weight, dur: v, rpe });
   };
@@ -142,13 +201,19 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
     onDraftChange(set.id, { reps, weight, dur, rpe: v });
   };
 
-  const buildPayload = (opts?: { forComplete?: boolean; overrideReps?: string; overrideRpe?: string }) => {
+  const buildPayload = (opts?: {
+    forComplete?: boolean;
+    overrideReps?: string;
+    overrideDur?: string;
+    overrideRpe?: string;
+  }) => {
     const rVal = opts?.overrideReps ?? reps;
+    const dVal = opts?.overrideDur ?? dur;
     const rpeVal = opts?.overrideRpe ?? rpe;
     if (isPlanned) {
       const parsedReps = parseRepsRange(rVal);
       const parsedWeight = weight !== '' ? parseFloat(weight) : null;
-      const parsedDur = dur !== '' ? parseInt(dur, 10) : null;
+      const parsedDur = dVal !== '' ? parseInt(dVal, 10) : null;
       return {
         planned_reps: parsedReps.min,
         planned_reps_max: parsedReps.max,
@@ -160,7 +225,7 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
 
     const parsedReps = rVal !== '' ? parseInt(rVal, 10) : null;
     const parsedWeight = weight !== '' ? parseFloat(weight) : null;
-    const parsedDur = dur !== '' ? parseInt(dur, 10) : null;
+    const parsedDur = dVal !== '' ? parseInt(dVal, 10) : null;
     const parsedRpe = parseRpe(rpeVal);
     return {
       actual_reps:
@@ -192,12 +257,125 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
     };
   };
 
+  buildPayloadRef.current = buildPayload;
+
+  const toggleStopwatch = async () => {
+    if (swRunning) {
+      if (swModeRef.current === 'down') {
+        const remaining =
+          swEndMsRef.current != null
+            ? Math.max(0, Math.ceil((swEndMsRef.current - Date.now()) / 1000))
+            : 0;
+        swEndMsRef.current = null;
+        swPausedRemainingRef.current = remaining > 0 ? remaining : null;
+        const remStr = String(remaining);
+        setDur(remStr);
+        onDraftChange(set.id, { reps, weight, dur: remStr, rpe });
+        setSwRunning(false);
+        return;
+      }
+
+      let finalDur = dur;
+      if (swStartMsRef.current != null) {
+        const elapsed = Math.floor((Date.now() - swStartMsRef.current) / 1000);
+        finalDur = String(swBaseSecRef.current + elapsed);
+        setDur(finalDur);
+        onDraftChange(set.id, { reps, weight, dur: finalDur, rpe });
+      }
+      swStartMsRef.current = null;
+      setSwRunning(false);
+      if (!set.completed && !isPlanned) {
+        try {
+          const updated = await api.updateSessionSet(
+            sessionId,
+            seId,
+            set.id,
+            buildPayload({ overrideDur: finalDur })
+          );
+          onUpdated(updated);
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    } else {
+      const pausedRem = swPausedRemainingRef.current;
+      if (pausedRem != null && pausedRem > 0 && swInitialTargetRef.current > 0) {
+        swModeRef.current = 'down';
+        swEndMsRef.current = Date.now() + pausedRem * 1000;
+        swPausedRemainingRef.current = null;
+        setSwRunning(true);
+        haptic.selection();
+        return;
+      }
+
+      const inputVal = dur !== '' ? parseInt(dur, 10) : NaN;
+      const targetSec =
+        Number.isFinite(inputVal) && inputVal > 0
+          ? inputVal
+          : set.planned_duration_sec != null && set.planned_duration_sec > 0
+          ? set.planned_duration_sec
+          : lastSetRef?.duration_sec != null && lastSetRef.duration_sec > 0
+          ? lastSetRef.duration_sec
+          : 0;
+
+      if (targetSec > 0) {
+        swModeRef.current = 'down';
+        swInitialTargetRef.current = targetSec;
+        swPausedRemainingRef.current = null;
+        swEndMsRef.current = Date.now() + targetSec * 1000;
+        const targetStr = String(targetSec);
+        setDur(targetStr);
+        onDraftChange(set.id, { reps, weight, dur: targetStr, rpe });
+      } else {
+        swModeRef.current = 'up';
+        swInitialTargetRef.current = 0;
+        swPausedRemainingRef.current = null;
+        swBaseSecRef.current = 0;
+        swStartMsRef.current = Date.now();
+      }
+      setSwRunning(true);
+      haptic.selection();
+    }
+  };
+
   const handleComplete = async () => {
     if (isPlanned) return;
+    let overrideDur: string | undefined;
+    if (swRunning) {
+      if (swModeRef.current === 'down' && swEndMsRef.current != null && swInitialTargetRef.current > 0) {
+        const remaining = Math.max(0, Math.ceil((swEndMsRef.current - Date.now()) / 1000));
+        const doneSec = Math.max(1, swInitialTargetRef.current - remaining);
+        overrideDur = String(doneSec);
+        setDur(overrideDur);
+        onDraftChange(set.id, { reps, weight, dur: overrideDur, rpe });
+        swEndMsRef.current = null;
+        swInitialTargetRef.current = 0;
+        swPausedRemainingRef.current = null;
+      } else if (swStartMsRef.current != null) {
+        const elapsed = Math.floor((Date.now() - swStartMsRef.current) / 1000);
+        overrideDur = String(swBaseSecRef.current + elapsed);
+        setDur(overrideDur);
+        onDraftChange(set.id, { reps, weight, dur: overrideDur, rpe });
+        swStartMsRef.current = null;
+      }
+      setSwRunning(false);
+    } else if (
+      swModeRef.current === 'down' &&
+      swInitialTargetRef.current > 0 &&
+      swPausedRemainingRef.current != null &&
+      swPausedRemainingRef.current < swInitialTargetRef.current
+    ) {
+      const doneSec = Math.max(1, swInitialTargetRef.current - swPausedRemainingRef.current);
+      overrideDur = String(doneSec);
+      setDur(overrideDur);
+      onDraftChange(set.id, { reps, weight, dur: overrideDur, rpe });
+      swInitialTargetRef.current = 0;
+      swPausedRemainingRef.current = null;
+    }
     setSaving(true);
     try {
       const updated = await api.updateSessionSet(sessionId, seId, set.id, {
-        ...buildPayload({ forComplete: true }),
+        ...buildPayload({ forComplete: true, overrideDur }),
         completed: !set.completed,
       });
       haptic.success();
@@ -271,17 +449,19 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
 
   return (
     <div
-      className={`flex items-center gap-2 px-3 py-3 rounded-2xl border-2 transition-all ${
+      className={`flex items-center gap-2 px-3 py-2.5 rounded-2xl border transition-all ${
         isCurrent && !isCompleted
-          ? 'border-blue-500 bg-blue-900/15 shadow-lg shadow-blue-900/20'
+          ? 'border-blue-500/80 bg-blue-950/35 shadow-lg shadow-blue-950/40'
           : isCompleted
-          ? 'border-emerald-700/40 bg-emerald-900/15'
+          ? 'border-emerald-700/40 bg-emerald-950/25'
+          : set.is_extra
+          ? 'border-cyan-700/40 bg-cyan-950/25'
           : isWarmup
-          ? 'border-amber-800/25 bg-amber-900/10'
-          : 'border-slate-700/60 bg-slate-800/50'
+          ? 'border-amber-800/30 bg-amber-950/15'
+          : 'border-slate-800 bg-slate-900/75'
       }`}
     >
-      <div className="w-7 flex items-center justify-center flex-shrink-0">
+      <div className="w-6 flex items-center justify-center flex-shrink-0">
         {isWarmup ? (
           <span className="w-6 h-6 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 flex items-center justify-center text-xs font-bold">
             Р
@@ -292,7 +472,7 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
               isCurrent && !isCompleted
                 ? 'text-blue-400'
                 : isCompleted
-                ? 'text-emerald-500'
+                ? 'text-emerald-400'
                 : 'text-gray-500'
             }`}
           >
@@ -311,12 +491,12 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
           onChange={(e) => updateReps(e.target.value)}
           onBlur={handleRepsBlur}
           disabled={inputDisabled}
-          className={`flex-1 min-w-0 text-center text-base font-semibold py-2 rounded-xl bg-slate-700/80 border border-slate-600 text-white ${repsPlaceholderClass} focus:outline-none focus:border-blue-500 disabled:opacity-40`}
+          className={`flex-1 min-w-0 text-center text-base font-semibold py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-white ${repsPlaceholderClass} focus:outline-none focus:border-blue-500 disabled:opacity-40`}
         />
       )}
 
       {cols.reps && cols.weight && (
-        <span className="text-gray-500 text-sm flex-shrink-0 font-bold select-none">×</span>
+        <span className="text-gray-600 text-xs flex-shrink-0 font-bold select-none">×</span>
       )}
 
       {cols.weight && (
@@ -330,22 +510,40 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
           onChange={(e) => updateWeight(e.target.value)}
           onBlur={() => handleBlurSave()}
           disabled={inputDisabled}
-          className={`flex-1 min-w-0 text-center text-base font-semibold py-2 rounded-xl bg-slate-700/80 border border-slate-600 text-white ${weightPlaceholderClass} focus:outline-none focus:border-blue-500 disabled:opacity-40`}
+          className={`flex-1 min-w-0 text-center text-base font-semibold py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-white ${weightPlaceholderClass} focus:outline-none focus:border-blue-500 disabled:opacity-40`}
         />
       )}
 
       {cols.duration && (
-        <input
-          type="number"
-          inputMode="numeric"
-          min="0"
-          placeholder={durPlaceholder}
-          value={dur}
-          onChange={(e) => updateDur(e.target.value)}
-          onBlur={() => handleBlurSave()}
-          disabled={inputDisabled}
-          className={`${compactExtraClass} text-center text-base font-semibold py-2 rounded-xl bg-slate-700/80 border border-slate-600 text-cyan-300 ${durPlaceholderClass} focus:outline-none focus:border-cyan-500 disabled:opacity-40`}
-        />
+        <div className={`${!isCompleted && !isPlanned ? 'flex items-center gap-1' : ''} ${compactExtraClass}`}>
+          <input
+            type="number"
+            inputMode="numeric"
+            min="0"
+            placeholder={durPlaceholder}
+            value={dur}
+            onChange={(e) => updateDur(e.target.value)}
+            onBlur={() => handleBlurSave()}
+            disabled={inputDisabled}
+            className={`w-full min-w-0 text-center text-base font-semibold py-2 rounded-xl bg-slate-800/90 border text-cyan-300 ${durPlaceholderClass} focus:outline-none focus:border-cyan-500 disabled:opacity-40 ${
+              swRunning ? 'border-cyan-400 bg-cyan-950/60' : 'border-slate-700'
+            }`}
+          />
+          {!isCompleted && !isPlanned && (
+            <button
+              type="button"
+              onClick={toggleStopwatch}
+              title={swRunning ? 'Зупинити секундомір' : 'Запустити секундомір'}
+              className={`w-9 h-10 flex-shrink-0 rounded-xl flex items-center justify-center text-xs font-bold border transition ${
+                swRunning
+                  ? 'bg-cyan-600 border-cyan-400 text-white animate-pulse'
+                  : 'bg-slate-800 border-slate-700 text-cyan-300 hover:bg-cyan-900/40'
+              }`}
+            >
+              {swRunning ? '⏸' : '▶'}
+            </button>
+          )}
+        </div>
       )}
 
       {cols.rpe && (
@@ -360,19 +558,19 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
           onChange={(e) => updateRpe(e.target.value)}
           onBlur={handleRpeBlur}
           disabled={inputDisabled}
-          className={`${compactExtraClass} text-center text-base font-semibold py-2 rounded-xl bg-slate-700/80 border border-slate-600 text-violet-300 ${rpePlaceholderClass} focus:outline-none focus:border-violet-500 disabled:opacity-40`}
+          className={`${compactExtraClass} text-center text-base font-semibold py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-violet-300 ${rpePlaceholderClass} focus:outline-none focus:border-violet-500 disabled:opacity-40`}
         />
       )}
 
       <button
         onClick={handleComplete}
         disabled={saving || isPlanned}
-        className={`w-11 h-10 flex-shrink-0 rounded-xl flex items-center justify-center text-base font-bold transition ${
+        className={`w-10 h-10 flex-shrink-0 rounded-xl flex items-center justify-center text-base font-bold transition ${
           isCompleted
-            ? 'bg-emerald-600 text-white shadow-md shadow-emerald-900/40'
+            ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950/60'
             : isCurrent
-            ? 'bg-blue-700/40 text-blue-300 hover:bg-emerald-700/60 border border-blue-600/50'
-            : 'bg-slate-700 text-gray-400 hover:bg-emerald-700/60 border border-slate-600'
+            ? 'bg-blue-600/25 text-blue-300 hover:bg-emerald-700/60 border border-blue-500/50'
+            : 'bg-slate-800 text-gray-400 hover:bg-emerald-700/60 border border-slate-700'
         }`}
       >
         {saving ? (
@@ -393,39 +591,109 @@ interface RestTimerProps {
 }
 
 const RestTimer: React.FC<RestTimerProps> = ({ running, seconds, onAdd, onToggle }) => {
-  const urgent = seconds > 0 && seconds <= 10;
+  const urgent = running && seconds > 0 && seconds <= 10;
   const expired = seconds === 0 && !running;
 
+  const dragStartXRef = useRef<number | null>(null);
+  const lastStepRef = useRef<number>(0);
+  const isDraggingRef = useRef<boolean>(false);
+  const [dragging, setDragging] = useState(false);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    dragStartXRef.current = e.clientX;
+    lastStepRef.current = 0;
+    isDraggingRef.current = false;
+    setDragging(false);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (dragStartXRef.current === null) return;
+    const dx = e.clientX - dragStartXRef.current;
+    if (!isDraggingRef.current && Math.abs(dx) >= 8) {
+      isDraggingRef.current = true;
+      setDragging(true);
+    }
+    if (!isDraggingRef.current) return;
+    const step = Math.trunc(dx / 16);
+    const deltaSteps = step - lastStepRef.current;
+    if (deltaSteps !== 0) {
+      lastStepRef.current = step;
+      onAdd(deltaSteps * 10);
+      haptic.selection();
+    }
+  };
+
+  const finishPointer = (e: React.PointerEvent<HTMLButtonElement>, allowToggle: boolean) => {
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      /* ignore */
+    }
+    const wasDragging = isDraggingRef.current;
+    dragStartXRef.current = null;
+    lastStepRef.current = 0;
+    isDraggingRef.current = false;
+    setDragging(false);
+    if (allowToggle && !wasDragging) {
+      onToggle();
+    }
+  };
+
   return (
-    <div className="flex items-center gap-1 h-10">
+    <div className="flex items-center justify-center gap-2 w-full">
       <button
-        onClick={onToggle}
-        className={`h-full flex items-center gap-1.5 px-3 rounded-xl font-mono font-bold text-sm transition ${
-          running
+        type="button"
+        onClick={() => {
+          onAdd(-30);
+          haptic.selection();
+        }}
+        disabled={seconds <= 0}
+        className="h-10 px-3 text-xs font-bold text-gray-300 hover:text-amber-300 bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-xl transition disabled:opacity-35"
+      >
+        −0:30
+      </button>
+
+      <button
+        type="button"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={(e) => finishPointer(e, true)}
+        onPointerCancel={(e) => finishPointer(e, false)}
+        title="Натисніть для старту/паузи або потягніть ліворуч/праворуч (±10с)"
+        className={`h-10 min-w-[128px] px-4 rounded-xl font-mono font-bold text-sm transition touch-none select-none flex items-center justify-center gap-2 border cursor-ew-resize ${
+          dragging
+            ? 'bg-blue-950/60 text-blue-200 border-blue-400 scale-105'
+            : running
             ? urgent
-              ? 'bg-red-900/40 text-red-300 border border-red-700'
-              : 'bg-amber-900/30 text-amber-300 border border-amber-700/60'
+              ? 'bg-red-950/50 text-red-300 border-red-600'
+              : 'bg-amber-950/40 text-amber-300 border-amber-600/60'
             : expired
-            ? 'bg-slate-800 text-gray-500 border border-slate-700'
-            : 'bg-slate-800 text-gray-400 border border-slate-700 hover:text-white'
+            ? 'bg-slate-900 text-gray-500 border-slate-800'
+            : 'bg-slate-900 text-gray-200 border-slate-700 hover:border-slate-600'
         }`}
       >
-        <span className={`text-base ${running ? 'animate-pulse' : ''}`}>⏱</span>
-        <span className={urgent ? 'animate-pulse' : ''}>{fmtTimer(seconds)}</span>
+        <span className="text-xs opacity-45">‹</span>
+        <span className={`text-sm ${running && !dragging ? 'animate-pulse' : ''}`}>⏱</span>
+        <span className={urgent && !dragging ? 'animate-pulse' : ''}>{fmtTimer(seconds)}</span>
+        <span className="text-xs opacity-45">›</span>
       </button>
 
       <button
-        onClick={() => onAdd(30)}
-        className="h-full px-2 text-xs font-bold text-gray-400 hover:text-amber-400 bg-slate-800 border border-slate-700 rounded-lg transition flex items-center justify-center"
+        type="button"
+        onClick={() => {
+          onAdd(30);
+          haptic.selection();
+        }}
+        className="h-10 px-3 text-xs font-bold text-gray-300 hover:text-amber-300 bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-xl transition"
       >
         +0:30
-      </button>
-
-      <button
-        onClick={() => onAdd(60)}
-        className="h-full px-2 text-xs font-bold text-gray-400 hover:text-amber-400 bg-slate-800 border border-slate-700 rounded-lg transition flex items-center justify-center"
-      >
-        +1:00
       </button>
     </div>
   );
@@ -437,6 +705,7 @@ interface ExerciseInfoSectionProps {
   lastSets?: LastSetInfo[];
   onOpenInfo: () => void;
   onApplyLastSets?: () => void;
+  missingCount?: number;
   applyingLastSets?: boolean;
 }
 
@@ -446,67 +715,48 @@ const ExerciseInfoSection: React.FC<ExerciseInfoSectionProps> = ({
   lastSets,
   onOpenInfo,
   onApplyLastSets,
+  missingCount = 0,
   applyingLastSets,
 }) => {
   const images = (exercise?.media || []).filter((m) => m.media_type === 'image');
   const firstImg = images[0];
-  const muscles = (exercise?.muscles || [])
-    .map((m) => m.muscle_group?.name || '')
-    .filter(Boolean);
-
   const lastSummary = formatLastSetsSummary(lastSets);
 
   return (
-    <div className="cursor-pointer" onClick={onOpenInfo}>
-      {firstImg ? (
-        <div className="relative">
-          <img src={firstImg.url} alt={exercise?.name} className="w-full h-44 object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-transparent" />
-          <div className="absolute top-2 right-2 bg-slate-900/70 backdrop-blur-sm px-2 py-1 rounded-lg">
-            <span className="text-xs text-gray-300">ℹ Докладніше</span>
+    <div className="px-4 pt-3 space-y-2">
+      <div
+        onClick={onOpenInfo}
+        className="rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 hover:border-slate-700 transition cursor-pointer"
+      >
+        {firstImg ? (
+          <div className="relative">
+            <img src={firstImg.url} alt={exercise?.name} className="w-full h-36 object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-transparent" />
+            <div className="absolute top-2 right-2 bg-slate-900/75 backdrop-blur-sm px-2 py-0.5 rounded-lg border border-slate-700/50">
+              <span className="text-[10px] text-gray-200 font-semibold">ℹ Техніка</span>
+            </div>
+            <div className="absolute bottom-0 left-0 right-0 px-3.5 py-2.5">
+              <h2 className="text-base font-extrabold text-white leading-snug">{exercise?.name}</h2>
+            </div>
           </div>
-          <div className="absolute bottom-0 left-0 right-0 p-4">
-            <h2 className="text-lg font-bold text-white">{exercise?.name}</h2>
-            {muscles.length > 0 && (
-              <div className="flex flex-wrap gap-1 mt-1">
-                {muscles.slice(0, 4).map((m, i) => (
-                  <span
-                    key={i}
-                    className="text-[10px] px-2 py-0.5 bg-slate-900/70 border border-slate-700/60 rounded-full text-gray-300 capitalize"
-                  >
-                    {m}
-                  </span>
-                ))}
-              </div>
-            )}
+        ) : (
+          <div className="flex items-center gap-3 px-3.5 py-3">
+            <div className="w-12 h-12 rounded-xl bg-slate-800 flex items-center justify-center text-2xl flex-shrink-0">
+              💪
+            </div>
+            <div className="flex-1 min-w-0">
+              <h2 className="text-base font-extrabold text-white truncate">{exercise?.name}</h2>
+              {exercise?.description && (
+                <p className="text-[11px] text-gray-400 truncate mt-0.5">{exercise.description}</p>
+              )}
+            </div>
+            <span className="text-gray-500 text-sm flex-shrink-0">›</span>
           </div>
-        </div>
-      ) : (
-        <div className="flex items-center gap-4 px-4 py-4 bg-slate-900 border-b border-slate-800 relative">
-          <div className="w-14 h-14 rounded-2xl bg-slate-800 flex items-center justify-center text-3xl flex-shrink-0">
-            💪
-          </div>
-          <div className="flex-1 min-w-0">
-            <h2 className="text-lg font-bold text-white">{exercise?.name}</h2>
-            {muscles.length > 0 && (
-              <div className="flex flex-wrap gap-1 mt-1">
-                {muscles.slice(0, 3).map((m, i) => (
-                  <span
-                    key={i}
-                    className="text-[10px] px-2 py-0.5 bg-slate-800 border border-slate-700 rounded-full text-gray-400 capitalize"
-                  >
-                    {m}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-          <span className="text-gray-500 text-xs flex-shrink-0">ℹ</span>
-        </div>
-      )}
+        )}
+      </div>
 
       {lastSummary && (
-        <div className="mx-4 mt-2 px-3 py-2 bg-cyan-900/15 border border-cyan-800/30 rounded-xl flex items-center justify-between gap-2">
+        <div className="px-3 py-2 bg-cyan-950/35 border border-cyan-800/30 rounded-xl flex items-center justify-between gap-2">
           <p className="text-xs text-cyan-300 truncate">↺ Минулого разу: {lastSummary}</p>
           {onApplyLastSets && (
             <button
@@ -518,21 +768,25 @@ const ExerciseInfoSection: React.FC<ExerciseInfoSectionProps> = ({
               }}
               className="flex-shrink-0 px-2.5 py-1 rounded-lg bg-cyan-700/30 hover:bg-cyan-700/50 border border-cyan-600/40 text-[11px] font-semibold text-cyan-200 transition disabled:opacity-50"
             >
-              {applyingLastSets ? '...' : '↺ Підставити'}
+              {applyingLastSets
+                ? '...'
+                : missingCount > 0
+                ? `↺ Підставити (+${missingCount})`
+                : '↺ Підставити'}
             </button>
           )}
         </div>
       )}
 
       {exercise?.personal_note && (
-        <div className="mx-4 mt-2 px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl">
+        <div className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl">
           <p className="text-xs text-gray-300 leading-relaxed">{exercise.personal_note}</p>
         </div>
       )}
 
       {note && (
-        <div className="mx-4 mt-2 px-3 py-2 bg-blue-900/15 border border-blue-800/30 rounded-xl">
-          <p className="text-xs text-blue-300 leading-relaxed">💬 {note}</p>
+        <div className="px-3 py-2 bg-blue-950/30 border border-blue-800/30 rounded-xl">
+          <p className="text-xs text-blue-200 leading-relaxed">💬 {note}</p>
         </div>
       )}
     </div>
@@ -544,7 +798,24 @@ interface StepByStepModalProps {
   onClose: () => void;
   session: TrainingSession;
   myUserId?: number | null;
+  canEditPlan?: boolean;
+  canAddExtraSet?: boolean;
   onSetUpdated: (seId: number, updatedSet: SessionExerciseSet) => void;
+  onAddSets?: (
+    se: SessionExercise,
+    count: number,
+    source?: {
+      reps?: number;
+      repsMax?: number;
+      weight?: number;
+      dur?: number;
+      rpe?: number;
+      isWarmup?: boolean;
+      fillActual?: boolean;
+    }
+  ) => Promise<void>;
+  onSwapExercise?: (se: SessionExercise) => void;
+  onRequestFinish?: () => void;
   zIndex?: number;
 }
 
@@ -553,7 +824,12 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
   onClose,
   session,
   myUserId,
+  canEditPlan = false,
+  canAddExtraSet = false,
   onSetUpdated,
+  onAddSets,
+  onSwapExercise,
+  onRequestFinish,
   zIndex = 200,
 }) => {
   useTelegramBackButton(isOpen, onClose);
@@ -564,6 +840,7 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
   const [autoAdvanceMsg, setAutoAdvanceMsg] = useState(false);
   const [infoExercise, setInfoExercise] = useState<Exercise | null>(null);
   const [applyingLastSets, setApplyingLastSets] = useState(false);
+  const [addingSet, setAddingSet] = useState(false);
 
   const restDefault = session?.rest_duration_seconds ?? 90;
   const [restSeconds, setRestSeconds] = useState(restDefault);
@@ -605,13 +882,21 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
   const addRestTime = useCallback(
     (delta: number) => {
       if (restRunning && restEndTimeRef.current) {
-        restEndTimeRef.current += delta * 1000;
-        syncRestTimer();
+        const nextEnd = restEndTimeRef.current + delta * 1000;
+        const remaining = Math.ceil((nextEnd - Date.now()) / 1000);
+        if (remaining <= 0) {
+          restEndTimeRef.current = null;
+          setRestSeconds(0);
+          setRestRunning(false);
+        } else {
+          restEndTimeRef.current = nextEnd;
+          setRestSeconds(remaining);
+        }
       } else {
         setRestSeconds((s) => Math.max(0, s + delta));
       }
     },
-    [restRunning, syncRestTimer]
+    [restRunning]
   );
 
   const toggleRestTimer = useCallback(() => {
@@ -663,7 +948,7 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
 
   useEffect(() => {
     if (!topBarRef.current) return;
-    const itemW = 52;
+    const itemW = 50;
     const containerW = topBarRef.current.clientWidth;
     topBarRef.current.scrollTo({
       left: Math.max(0, currentExIdx * itemW - containerW / 2 + itemW / 2),
@@ -712,7 +997,7 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
       advanceTimerRef.current = setTimeout(() => {
         goToExercise(nextExIdx);
         setAutoAdvanceMsg(false);
-      }, 1200);
+      }, 1100);
     },
     [goToExercise]
   );
@@ -778,15 +1063,26 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
     }
   };
 
+  const existingWorkingSets = currentEx ? currentEx.sets.filter((s) => !s.is_warmup) : [];
+  const missingLastSets =
+    canEditPlan && currentEx?.last_sets && currentEx.last_sets.length > existingWorkingSets.length
+      ? currentEx.last_sets.slice(existingWorkingSets.length)
+      : [];
+
   const handleApplyLastSets = useCallback(async () => {
     if (!currentEx || !currentEx.last_sets?.length || applyingLastSets) return;
-    const targetSets = currentEx.sets.filter((s) => !s.completed && !s.is_warmup);
-    if (!targetSets.length) return;
+    const workSets = currentEx.sets.filter((s) => !s.is_warmup);
+    const targetSets = workSets.filter((s) => !s.completed);
+    const missing =
+      canEditPlan && onAddSets && currentEx.last_sets.length > workSets.length
+        ? currentEx.last_sets.slice(workSets.length)
+        : [];
+    if (targetSets.length === 0 && missing.length === 0) return;
     setApplyingLastSets(true);
     try {
-      for (let i = 0; i < targetSets.length; i++) {
-        const s = targetSets[i];
-        const ref = currentEx.last_sets[Math.min(i, currentEx.last_sets.length - 1)];
+      for (const s of targetSets) {
+        const workIdx = workSets.indexOf(s);
+        const ref = currentEx.last_sets[Math.min(workIdx, currentEx.last_sets.length - 1)];
         const patch: Record<string, number> = {};
         if (s.actual_weight == null && s.planned_weight == null && ref.weight != null) {
           patch.actual_weight = ref.weight;
@@ -810,13 +1106,36 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
           onSetUpdated(currentEx.id, updated);
         }
       }
+      if (canEditPlan && onAddSets && missing.length > 0) {
+        for (const ref of missing) {
+          await onAddSets(currentEx, 1, {
+            reps: ref.reps ?? undefined,
+            weight: ref.weight ?? undefined,
+            dur: ref.duration_sec ?? undefined,
+            rpe: ref.rpe ?? undefined,
+            isWarmup: false,
+            fillActual: true,
+          });
+        }
+      }
       haptic.selection();
     } catch (e) {
       console.error(e);
     } finally {
       setApplyingLastSets(false);
     }
-  }, [currentEx, applyingLastSets, session.id, onSetUpdated]);
+  }, [currentEx, applyingLastSets, session.id, onSetUpdated, canEditPlan, onAddSets]);
+
+  const handleQuickAddSet = async () => {
+    if (!currentEx || !onAddSets || addingSet) return;
+    setAddingSet(true);
+    try {
+      await onAddSets(currentEx, 1, { isWarmup: false, fillActual: false });
+      haptic.selection();
+    } finally {
+      setAddingSet(false);
+    }
+  };
 
   const handleBottomSkip = () => {
     if (!currentEx) return;
@@ -905,23 +1224,42 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
   const doneExCount = exercises.filter(
     (ex) => ex.sets.length > 0 && ex.sets.every((s) => s.completed)
   ).length;
+  const totalAllSets = exercises.reduce((acc, ex) => acc + ex.sets.length, 0);
+  const completedAllSets = exercises.reduce(
+    (acc, ex) => acc + ex.sets.filter((s) => s.completed).length,
+    0
+  );
+  const totalProgressPct =
+    totalAllSets > 0 ? Math.round((completedAllSets / totalAllSets) * 100) : 0;
+
   const completedSetsInCurrent = currentEx?.sets?.filter((s) => s.completed).length ?? 0;
   const totalSetsInCurrent = currentEx?.sets?.length ?? 0;
   const allDone = doneExCount === exercises.length && exercises.length > 0;
-  const cols = detectSessionColumns(currentEx?.sets || [], currentEx?.last_sets);
+  const cols = detectSessionColumns(
+    currentEx?.sets || [],
+    currentEx?.last_sets,
+    currentEx?.exercise?.tracking_type
+  );
+  const activeColCount = countActiveColumns(cols);
+  const compactExtraClass = activeColCount >= 3 ? 'w-14 flex-shrink-0' : 'flex-1 min-w-0';
+
   const canApplyLastSets =
     session.status === 'IN_PROGRESS' &&
     !!currentEx?.last_sets?.length &&
-    currentEx.sets
-      .filter((s) => !s.completed && !s.is_warmup)
-      .some((s, i) => {
-        const ref = currentEx.last_sets![Math.min(i, currentEx.last_sets!.length - 1)];
-        return (
-          (s.actual_weight == null && s.planned_weight == null && ref.weight != null) ||
-          (s.actual_reps == null && (s.planned_reps == null || s.planned_reps_max != null) && ref.reps != null) ||
-          (s.actual_duration_sec == null && s.planned_duration_sec == null && ref.duration_sec != null)
-        );
-      });
+    (missingLastSets.length > 0 ||
+      existingWorkingSets
+        .filter((s) => !s.completed)
+        .some((s) => {
+          const workIdx = existingWorkingSets.indexOf(s);
+          const ref = currentEx.last_sets![Math.min(workIdx, currentEx.last_sets!.length - 1)];
+          return (
+            (s.actual_weight == null && s.planned_weight == null && ref.weight != null) ||
+            (s.actual_reps == null &&
+              (s.planned_reps == null || s.planned_reps_max != null) &&
+              ref.reps != null) ||
+            (s.actual_duration_sec == null && s.planned_duration_sec == null && ref.duration_sec != null)
+          );
+        }));
 
   const summaryWorkSets = exercises
     .flatMap((ex) => ex.sets)
@@ -951,30 +1289,50 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
 
   return (
     <>
-      <div className="fixed inset-0 flex flex-col bg-slate-950 text-white max-w-md mx-auto tg-safe-top" style={{ zIndex }}>
-        <div className="flex-shrink-0 px-4 pt-3 pb-2 border-b border-slate-800 flex items-center gap-3">
+      <div
+        className="fixed inset-0 flex flex-col bg-slate-950 text-white max-w-md mx-auto tg-safe-top"
+        style={{ zIndex }}
+      >
+        {/* Шапка */}
+        <div className="flex-shrink-0 px-4 pt-3 pb-2 flex items-center gap-2.5">
           <div className="flex-1 min-w-0">
-            <p className="text-[10px] text-gray-500 uppercase tracking-widest">Покроковий режим</p>
+            <p className="text-[10px] text-gray-500 uppercase tracking-widest">
+              Вправа {Math.min(currentExIdx + 1, Math.max(1, exercises.length))}/{exercises.length} · {completedAllSets}/{totalAllSets} підх.
+            </p>
             <p className="text-sm font-bold text-white truncate">{session?.title}</p>
           </div>
-          <div className="text-right flex-shrink-0 mr-2">
-            <p className="text-[10px] text-gray-500">Вправ</p>
-            <p className="text-xs font-bold">
-              <span className="text-emerald-400">{doneExCount}</span>
-              <span className="text-gray-600">/{exercises.length}</span>
-            </p>
-          </div>
+          {canEditPlan && onSwapExercise && currentEx && (
+            <button
+              type="button"
+              onClick={() => onSwapExercise(currentEx)}
+              className="w-9 h-9 flex items-center justify-center rounded-full bg-slate-800 border border-slate-700 text-cyan-300 hover:bg-slate-700 transition flex-shrink-0 text-sm"
+              title="Замінити поточну вправу"
+              aria-label="Замінити вправу"
+            >
+              ⇄
+            </button>
+          )}
           <button
             onClick={onClose}
             className="w-9 h-9 flex items-center justify-center rounded-full bg-slate-800 text-gray-400 hover:text-white transition flex-shrink-0"
+            aria-label="Закрити"
           >
             ✕
           </button>
         </div>
 
+        {/* Тонка смуга загального прогресу */}
+        <div className="flex-shrink-0 h-1 bg-slate-900 w-full">
+          <div
+            className="h-full bg-emerald-500 transition-all duration-500"
+            style={{ width: `${totalProgressPct}%` }}
+          />
+        </div>
+
+        {/* Пілюлі вправ */}
         <div
           ref={topBarRef}
-          className="flex-shrink-0 flex items-center gap-2 px-4 py-3 overflow-x-auto border-b border-slate-800 scrollbar-none"
+          className="flex-shrink-0 flex items-center gap-2 px-4 py-2.5 overflow-x-auto border-b border-slate-800/80 scrollbar-none"
         >
           {exercises.map((ex, i) => {
             const status = getExStatus(ex);
@@ -983,14 +1341,14 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
               <button
                 key={ex.id}
                 onClick={() => goToExercise(i)}
-                className={`flex-shrink-0 w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold transition-all border-2 ${
+                className={`flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold transition-all border-2 ${
                   isCurrent
-                    ? 'border-amber-500 bg-amber-900/30 text-amber-300 scale-110'
+                    ? 'border-amber-400 bg-amber-500/20 text-amber-200 scale-110'
                     : status === 'done'
-                    ? 'border-emerald-600 bg-emerald-900/20 text-emerald-400'
+                    ? 'border-emerald-600/80 bg-emerald-950/50 text-emerald-400'
                     : status === 'partial'
-                    ? 'border-blue-700 bg-blue-900/20 text-blue-400'
-                    : 'border-slate-700 bg-slate-800/60 text-gray-500'
+                    ? 'border-blue-600/80 bg-blue-950/40 text-blue-300'
+                    : 'border-slate-800 bg-slate-900 text-gray-500'
                 }`}
               >
                 {status === 'done' && !isCurrent ? '✓' : i + 1}
@@ -1015,17 +1373,38 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
                 lastSets={currentEx.last_sets}
                 onOpenInfo={() => currentEx.exercise && setInfoExercise(currentEx.exercise)}
                 onApplyLastSets={canApplyLastSets ? handleApplyLastSets : undefined}
+                missingCount={missingLastSets.length}
                 applyingLastSets={applyingLastSets}
               />
 
               <div className="px-4 pt-3 pb-2">
-                <div className="flex items-center justify-between mb-2">
-                  <p className="text-[10px] text-gray-500 uppercase tracking-widest">Підходи</p>
+                <div className="flex items-center justify-between mb-1.5">
+                  <p className="text-[10px] text-gray-500 uppercase tracking-widest font-semibold">
+                    Підходи
+                  </p>
                   <p className="text-xs text-gray-500">
                     <span className="text-emerald-400 font-bold">{completedSetsInCurrent}</span>/
                     {totalSetsInCurrent}
                   </p>
                 </div>
+
+                {/* Заголовки колонок */}
+                {currentEx.sets.length > 0 && (
+                  <div className="flex items-center gap-2 px-3 pb-1 text-[10px] text-gray-500 uppercase tracking-wider font-semibold">
+                    <div className="w-6 text-center flex-shrink-0">#</div>
+                    {cols.reps && <div className="flex-1 min-w-0 text-center">Повт</div>}
+                    {cols.reps && cols.weight && <div className="w-2.5 flex-shrink-0" />}
+                    {cols.weight && <div className="flex-1 min-w-0 text-center">Вага</div>}
+                    {cols.duration && (
+                      <div className={`${compactExtraClass} text-center text-cyan-400/80`}>Сек</div>
+                    )}
+                    {cols.rpe && (
+                      <div className={`${compactExtraClass} text-center text-violet-400/80`}>RPE</div>
+                    )}
+                    <div className="w-10 flex-shrink-0" />
+                  </div>
+                )}
+
                 <div className="space-y-2">
                   {(() => {
                     const workIndices = computeWorkIndices(currentEx.sets);
@@ -1059,11 +1438,30 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
                       Підходів для цієї вправи немає
                     </p>
                   )}
+
+                  {onAddSets && (canEditPlan || canAddExtraSet) && (
+                    <button
+                      type="button"
+                      disabled={addingSet}
+                      onClick={handleQuickAddSet}
+                      className={`w-full py-2.5 rounded-2xl border border-dashed text-xs font-bold transition disabled:opacity-50 ${
+                        canEditPlan
+                          ? 'border-slate-700 text-gray-400 hover:text-white hover:border-slate-600'
+                          : 'border-cyan-800/60 bg-cyan-950/20 text-cyan-300 hover:bg-cyan-950/35'
+                      }`}
+                    >
+                      {addingSet
+                        ? 'Додавання...'
+                        : canEditPlan
+                        ? '+ Підхід'
+                        : '+ Додатковий підхід'}
+                    </button>
+                  )}
                 </div>
               </div>
 
-              <p className="text-center text-[10px] text-gray-700 pb-28 pt-1">
-                ← свайп для навігації →
+              <p className="text-center text-[10px] text-gray-700 pb-6 pt-2">
+                ← свайп між вправами →
               </p>
             </>
           ) : (
@@ -1074,7 +1472,8 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
           )}
         </div>
 
-        <div className="flex-shrink-0 border-t border-slate-800 bg-slate-950/95 backdrop-blur-sm px-4 pb-5 pt-3 tg-safe-bottom">
+        {/* Дворядна нижня панель */}
+        <div className="flex-shrink-0 border-t border-slate-800 bg-slate-950/95 backdrop-blur-sm px-4 pb-4 pt-3 tg-safe-bottom">
           {allDone ? (
             <div className="space-y-2.5">
               <div className="grid grid-cols-3 gap-2 text-center bg-slate-900 border border-slate-800 rounded-2xl p-2.5">
@@ -1096,44 +1495,52 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
                 </div>
               </div>
               <button
-                onClick={onClose}
-                className="w-full py-3.5 rounded-2xl font-bold text-base bg-emerald-700 hover:bg-emerald-600 text-white transition"
+                onClick={() => {
+                  if (onRequestFinish) {
+                    onRequestFinish();
+                  } else {
+                    onClose();
+                  }
+                }}
+                className="w-full py-3.5 rounded-2xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 text-white transition"
               >
-                🎉 Тренування завершено!
+                ✓ Завершити тренування
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleBottomSkip}
-                className="w-14 h-14 flex-shrink-0 rounded-2xl bg-slate-800 border border-slate-700 flex flex-col items-center justify-center gap-0.5 text-gray-400 hover:text-white transition"
-              >
-                <span className="text-lg font-bold leading-none">✕</span>
-                <span className="text-[9px] uppercase tracking-wide">пропуск</span>
-              </button>
+            <div className="space-y-2.5">
+              <RestTimer
+                running={restRunning}
+                seconds={restSeconds}
+                onAdd={addRestTime}
+                onToggle={toggleRestTimer}
+              />
 
-              <div className="flex-1 flex justify-center">
-                <RestTimer
-                  running={restRunning}
-                  seconds={restSeconds}
-                  onAdd={addRestTime}
-                  onToggle={toggleRestTimer}
-                />
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleBottomSkip}
+                  className="px-4 h-12 flex-shrink-0 rounded-2xl bg-slate-900 border border-slate-800 text-xs font-bold text-gray-300 hover:text-white transition"
+                >
+                  Пропустити
+                </button>
+
+                <button
+                  onClick={handleBottomComplete}
+                  className="flex-1 h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-500 flex items-center justify-center gap-2 text-sm font-bold text-white transition shadow-lg shadow-emerald-950/50"
+                >
+                  <span>✓</span>
+                  <span>Виконати підхід</span>
+                </button>
               </div>
-
-              <button
-                onClick={handleBottomComplete}
-                className="w-14 h-14 flex-shrink-0 rounded-2xl bg-emerald-700 hover:bg-emerald-600 flex flex-col items-center justify-center gap-0.5 text-white transition shadow-lg shadow-emerald-900/40"
-              >
-                <span className="text-xl font-bold leading-none">✓</span>
-                <span className="text-[9px] uppercase tracking-wide">готово</span>
-              </button>
             </div>
           )}
         </div>
 
         {autoAdvanceMsg && (
-          <div className="absolute bottom-24 left-0 right-0 flex justify-center pointer-events-none" style={{ zIndex: 10 }}>
+          <div
+            className="absolute bottom-32 left-0 right-0 flex justify-center pointer-events-none"
+            style={{ zIndex: 10 }}
+          >
             <div className="flex items-center gap-2.5 px-5 py-3 bg-emerald-950/95 border border-emerald-700 rounded-2xl backdrop-blur-sm shadow-xl">
               <div className="w-4 h-4 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin flex-shrink-0" />
               <span className="text-sm font-semibold text-emerald-300">Наступна вправа…</span>

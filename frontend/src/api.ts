@@ -167,6 +167,7 @@ export const api = {
   deleteProgram: (id: number) => request<void>(`/programs/${id}`, 'DELETE'),
 
   getProgramDays: (programId: number) => request<WorkoutDay[]>(`/programs/${programId}/days`),
+  getMyNextProgramDay: () => request<NextProgramDayResponse>('/programs/next-day'),
   addNewDayToProgram: (programId: number, data: { title: string; description?: string }) =>
     request<WorkoutDay>(`/programs/${programId}/days`, 'POST', data),
   addGalleryDayToProgram: (programId: number, galleryDayId: number) =>
@@ -182,17 +183,29 @@ export const api = {
     const q = qs.toString();
     return request<TrainingSession[]>(`/sessions/${q ? '?' + q : ''}`);
   },
+  getActiveSession: () => request<TrainingSession | null>('/sessions/active'),
   createSession: (data: any) => request<TrainingSession>('/sessions/', 'POST', data),
   getSession: (id: number) => request<TrainingSession>(`/sessions/${id}`),
   updateSession: (id: number, data: any) => request<TrainingSession>(`/sessions/${id}`, 'PATCH', data),
   deleteSession: (id: number) => request<void>(`/sessions/${id}`, 'DELETE'),
   startSession: (id: number) => request<TrainingSession>(`/sessions/${id}/start`, 'PATCH'),
-  finishSession: (id: number, feedback?: { feedback_rating?: number | null; feedback_comment?: string | null }) =>
-    request<TrainingSession>(`/sessions/${id}/finish`, 'PATCH', feedback),
+  finishSession: (
+    id: number,
+    feedback?: {
+      feedback_rating?: number | null;
+      feedback_comment?: string | null;
+      duration_minutes?: number | null;
+    }
+  ) => request<TrainingSession>(`/sessions/${id}/finish`, 'PATCH', feedback),
   reviewSession: (id: number) => request<TrainingSession>(`/sessions/${id}/review`, 'POST'),
   duplicateSession: (
     id: number,
-    data: { planned_date: string; source_mode: 'plan' | 'actual'; notify_student?: boolean }
+    data: {
+      planned_date: string;
+      source_mode: 'plan' | 'actual';
+      notify_student?: boolean;
+      client_today?: string;
+    }
   ) => request<TrainingSession>(`/sessions/${id}/duplicate`, 'POST', data),
   resumeSession: (id: number) => request<TrainingSession>(`/sessions/${id}/resume`, 'PATCH'),
   saveSessionAsTemplate: (id: number) =>
@@ -205,7 +218,11 @@ export const api = {
     request<TrainingSession>(`/sessions/${sessionId}/exercises`, 'POST', data),
   removeExerciseFromSession: (sessionId: number, seId: number) =>
     request<void>(`/sessions/${sessionId}/exercises/${seId}`, 'DELETE'),
-  updateSessionExercise: (sessionId: number, seId: number, data: { note?: string | null }) =>
+  updateSessionExercise: (
+    sessionId: number,
+    seId: number,
+    data: { note?: string | null; exercise_id?: number }
+  ) =>
     request<SessionExercise>(`/sessions/${sessionId}/exercises/${seId}`, 'PATCH', data),
   reorderSessionExercises: (sessionId: number, order: { se_id: number; position: number }[]) =>
     request<void>(`/sessions/${sessionId}/exercises/reorder`, 'PUT', order),

@@ -2,7 +2,7 @@ from datetime import date as date_type, datetime
 from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, status
-from sqlalchemy import and_, select, update as sql_update
+from sqlalchemy import and_, desc, select, update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -48,12 +48,15 @@ from app.services.exercises import (
 from app.services.notifications import notify_session_assigned, notify_session_finished
 from app.services.realtime import session_broadcaster
 from app.services.sessions import (
+    apply_session_duration,
     check_plan_edit_permission,
     get_last_sets_map,
     get_session_with_access,
     save_session_as_template,
     serialize_session_detail,
+    serialize_session_summary_list,
     session_detail_options,
+    session_list_summary_options,
 )
 
 router = APIRouter(prefix="/api/sessions", tags=["Sessions"])
@@ -87,6 +90,7 @@ async def list_sessions(
     query = (
         select(TrainingSession)
         .where(TrainingSession.owner_id == current_user.id)
+        .options(*session_list_summary_options())
         .order_by(TrainingSession.planned_date, TrainingSession.created_at)
     )
     if date_from:
@@ -95,7 +99,7 @@ async def list_sessions(
         query = query.where(TrainingSession.planned_date <= date_to)
 
     result = await db.execute(query)
-    return result.scalars().all()
+    return await serialize_session_summary_list(db, result.scalars().unique().all())
 
 
 @router.post("/", response_model=TrainingSessionDetailResponse, status_code=201)
@@ -105,12 +109,14 @@ async def create_session(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    today = date_type.today()
-    if data.planned_date < today:
+    effective_today = data.client_today or date_type.today()
+    is_night_yesterday = data.is_night_window and data.planned_date == date_type.fromordinal(
+        effective_today.toordinal() - 1
+    )
+    if data.planned_date < effective_today and not is_night_yesterday:
         status_val = "DONE"
-        now = datetime.utcnow()
-        started_at = now
-        finished_at = now
+        started_at = None
+        finished_at = None
     elif data.start_immediately:
         status_val = "IN_PROGRESS"
         started_at = datetime.utcnow()
@@ -171,6 +177,8 @@ async def create_session(
         started_at=started_at,
         finished_at=finished_at,
     )
+    if status_val == "DONE" and data.duration_minutes is not None and data.duration_minutes > 0:
+        apply_session_duration(session, data.duration_minutes, effective_today)
     db.add(session)
     await db.flush()
 
@@ -228,12 +236,11 @@ async def create_session_from_draft(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    today = date_type.today()
-    if data.planned_date < today:
+    effective_today = data.client_today or date_type.today()
+    if data.planned_date < effective_today:
         status_val = "DONE"
-        now = datetime.utcnow()
-        started_at = now
-        finished_at = now
+        started_at = None
+        finished_at = None
     else:
         status_val = "PLANNED"
         started_at = None
@@ -381,6 +388,27 @@ async def create_session_from_draft(
     return await serialize_session_detail(db, loaded, current_user)
 
 
+@router.get("/active", response_model=Optional[TrainingSessionResponse])
+async def get_active_session(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(TrainingSession)
+        .where(
+            TrainingSession.owner_id == current_user.id,
+            TrainingSession.status == "IN_PROGRESS",
+        )
+        .options(*session_list_summary_options())
+        .order_by(desc(TrainingSession.started_at), desc(TrainingSession.id))
+        .limit(1)
+    )
+    sess = result.scalars().unique().one_or_none()
+    if not sess:
+        return None
+    return (await serialize_session_summary_list(db, [sess]))[0]
+
+
 @router.get("/{session_id}", response_model=TrainingSessionDetailResponse)
 async def get_session(
     session_id: int,
@@ -401,10 +429,12 @@ async def update_session(
     session = await get_session_with_access(db, session_id, current_user)
     check_plan_edit_permission(session, current_user)
 
+    effective_today = data.client_today or date_type.today()
+
     if data.title is not None:
         session.title = data.title
     if data.planned_date is not None:
-        if session.status == "DONE" and data.planned_date > date_type.today():
+        if session.status == "DONE" and data.planned_date > effective_today:
             raise HTTPException(
                 status_code=400,
                 detail="Завершене тренування не можна переносити на майбутню дату — скористайтесь копіюванням",
@@ -416,6 +446,8 @@ async def update_session(
         session.rest_duration_seconds = data.rest_duration_seconds
     if data.is_editable_by_student is not None and session.owner_id != current_user.id:
         session.is_editable_by_student = data.is_editable_by_student
+    if "duration_minutes" in data.model_fields_set:
+        apply_session_duration(session, data.duration_minutes, effective_today)
 
     await db.commit()
     await db.refresh(session)
@@ -462,7 +494,11 @@ async def finish_session(
 ):
     session = await get_session_with_access(db, session_id, current_user)
     session.status = "DONE"
-    session.finished_at = datetime.utcnow()
+    if data is not None and "duration_minutes" in data.model_fields_set and data.duration_minutes is not None:
+        session.finished_at = session.finished_at or datetime.utcnow()
+        apply_session_duration(session, data.duration_minutes, date_type.today())
+    else:
+        session.finished_at = datetime.utcnow()
 
     if data is not None:
         if data.feedback_rating is not None:
@@ -521,8 +557,8 @@ async def duplicate_session(
 ):
     """Копіює сесію на іншу дату (за плановими або фактичними значеннями)."""
     source = await get_session_with_access(db, session_id, current_user, detail=True)
-    today = date_type.today()
-    is_past = data.planned_date < today
+    effective_today = data.client_today or date_type.today()
+    is_past = data.planned_date < effective_today
     now = datetime.utcnow()
 
     is_trainer_action = source.owner_id != current_user.id
@@ -536,8 +572,8 @@ async def duplicate_session(
         rest_duration_seconds=source.rest_duration_seconds,
         is_editable_by_student=not is_trainer_action,
         status="DONE" if is_past else "PLANNED",
-        started_at=now if is_past else None,
-        finished_at=now if is_past else None,
+        started_at=None,
+        finished_at=None,
         reviewed_at=now if is_past else None,
     )
     db.add(new_session)
@@ -841,11 +877,26 @@ async def update_session_exercise(
     se = result.scalar_one_or_none()
     if not se:
         raise HTTPException(status_code=404, detail="Вправу не знайдено")
+    swapped = False
+    if data.exercise_id is not None and data.exercise_id != se.exercise_id:
+        await ensure_exercise_accessible(
+            db,
+            data.exercise_id,
+            current_user,
+            extra_allowed_owner_id=session.owner_id,
+        )
+        se.exercise_id = data.exercise_id
+        swapped = True
+
     if data.note is not None:
         se.note = data.note
 
     await db.commit()
-    await session_broadcaster.publish(session_id, "exercise_note_updated", current_user.id)
+    await session_broadcaster.publish(
+        session_id,
+        "exercise_swapped" if swapped else "exercise_note_updated",
+        current_user.id,
+    )
 
     result2 = await db.execute(
         select(SessionExercise)
@@ -856,6 +907,7 @@ async def update_session_exercise(
             selectinload(SessionExercise.exercise).selectinload(Exercise.exercise_tags).selectinload(ExerciseTag.tag),
             selectinload(SessionExercise.sets),
         )
+        .execution_options(populate_existing=True)
     )
     loaded_se = result2.scalars().unique().one()
     notes_map = await get_personal_notes_map(db, current_user.id, [loaded_se.exercise_id])

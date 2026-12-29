@@ -6,6 +6,7 @@ import { haptic } from '../../hooks/useTelegram';
 import { formatDuration, formatNum } from '../../utils/format';
 import { ROLE_LABELS } from '../../utils/muscles';
 import { BodyMapSvg } from '../muscles/BodyMapSvg';
+import { toast } from '../ui/ToastProvider';
 import { BottomSheet } from './BottomSheet';
 import { MediaLightboxModal } from './MediaLightboxModal';
 
@@ -19,6 +20,7 @@ interface ExerciseInfoModalProps {
   onToggleSelect?: () => void;
   isSelected?: boolean;
   onExerciseSaved?: (saved: Exercise) => void;
+  onEdit?: () => void;
 }
 
 const ROLE_ORDER: Record<MuscleRole, number> = {
@@ -37,6 +39,7 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
   onToggleSelect,
   isSelected = false,
   onExerciseSaved,
+  onEdit,
 }) => {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<'overview' | 'history'>('overview');
@@ -112,7 +115,7 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
       if (e.message?.includes('вже зберегли')) {
         setAlreadySaved(true);
       } else {
-        alert(`Помилка: ${e.message}`);
+        toast.error(`Помилка: ${e.message}`);
       }
     } finally {
       setSavingCopy(false);
@@ -134,7 +137,7 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
       queryClient.invalidateQueries({ queryKey: ['workout-days'] });
       setTimeout(() => setNoteSavedBadge(false), 2000);
     } catch (e: any) {
-      alert(`Помилка збереження нотатки: ${e.message}`);
+      toast.error(`Помилка збереження нотатки: ${e.message}`);
     } finally {
       setSavingNote(false);
     }
@@ -182,33 +185,46 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
         )}
       </div>
 
-      {/* Справа: компактна мініатюра медіа */}
-      {firstMedia && (
-        <button
-          type="button"
-          onClick={() => setLightboxOpen(true)}
-          className="relative w-20 h-20 rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 flex-shrink-0 hover:border-teal-500/50 transition"
-          aria-label="Відкрити медіа"
-        >
-          {firstMedia.media_type === 'image' ? (
-            <img
-              src={firstMedia.url}
-              alt={exercise.name}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center bg-slate-800 text-2xl">
-              🎥
-              <span className="text-[9px] text-gray-400 mt-0.5">Відео</span>
-            </div>
-          )}
-          {media.length > 1 && (
-            <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-full bg-black/70 text-[9px] font-bold text-white">
-              {media.length}
-            </span>
-          )}
-        </button>
-      )}
+      {/* Справа: кнопка редагування + компактна мініатюра медіа */}
+      <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
+        {onEdit && (
+          <button
+            type="button"
+            onClick={onEdit}
+            className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-sm text-gray-200 transition"
+            aria-label="Редагувати вправу"
+            title="Редагувати"
+          >
+            ✏️
+          </button>
+        )}
+        {firstMedia && (
+          <button
+            type="button"
+            onClick={() => setLightboxOpen(true)}
+            className="relative w-20 h-20 rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 flex-shrink-0 hover:border-teal-500/50 transition"
+            aria-label="Відкрити медіа"
+          >
+            {firstMedia.media_type === 'image' ? (
+              <img
+                src={firstMedia.url}
+                alt={exercise.name}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center bg-slate-800 text-2xl">
+                🎥
+                <span className="text-[9px] text-gray-400 mt-0.5">Відео</span>
+              </div>
+            )}
+            {media.length > 1 && (
+              <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-full bg-black/70 text-[9px] font-bold text-white">
+                {media.length}
+              </span>
+            )}
+          </button>
+        )}
+      </div>
     </div>
   );
 

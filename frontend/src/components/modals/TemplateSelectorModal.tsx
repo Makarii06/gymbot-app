@@ -62,7 +62,9 @@ export const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
     setLoadingPrograms(true);
     Promise.all([
       api.getPrograms(),
-      studentId ? api.getNextProgramDay(studentId).catch(() => null) : Promise.resolve(null),
+      studentId
+        ? api.getNextProgramDay(studentId).catch(() => null)
+        : api.getMyNextProgramDay().catch(() => null),
     ])
       .then(([progs, nextInfo]) => {
         setPrograms(progs);
@@ -73,6 +75,12 @@ export const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
             setTab('programs');
             setExpandedProgramId(assigned.id);
             loadProgramDays(assigned.id);
+          }
+        } else if (nextInfo?.program_id) {
+          const ownProg = progs.find((p) => p.id === nextInfo.program_id);
+          if (ownProg) {
+            setExpandedProgramId(ownProg.id);
+            loadProgramDays(ownProg.id);
           }
         }
       })

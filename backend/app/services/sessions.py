@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional, Set
 
 from fastapi import HTTPException
@@ -10,6 +10,7 @@ from app.models import (
     Exercise,
     ExerciseMuscle,
     ExerciseTag,
+    MuscleGroup,
     SessionExercise,
     SessionExerciseSet,
     TrainerRelationship,
@@ -24,6 +25,163 @@ from app.services.exercises import (
     get_personal_notes_map,
     get_saved_source_ids,
 )
+
+
+def session_list_summary_options():
+    return [
+        selectinload(TrainingSession.exercises).selectinload(SessionExercise.sets),
+        selectinload(TrainingSession.exercises)
+        .selectinload(SessionExercise.exercise)
+        .selectinload(Exercise.muscles)
+        .selectinload(ExerciseMuscle.muscle_group),
+    ]
+
+
+def apply_session_duration(
+    session: TrainingSession,
+    duration_minutes: Optional[int],
+    reference_today: date,
+) -> None:
+    """Встановлює або очищає тривалість сесії через пару started_at / finished_at."""
+    if duration_minutes is None or duration_minutes <= 0:
+        session.started_at = None
+        return
+
+    end_dt = session.finished_at
+    if end_dt is None:
+        if session.planned_date == reference_today:
+            end_dt = datetime.utcnow()
+        else:
+            end_dt = datetime(
+                session.planned_date.year,
+                session.planned_date.month,
+                session.planned_date.day,
+                12,
+                0,
+            )
+    session.finished_at = end_dt
+    session.started_at = end_dt - timedelta(minutes=duration_minutes)
+
+
+async def serialize_session_summary_list(
+    db: AsyncSession,
+    sessions: List[TrainingSession],
+) -> List[dict]:
+    """Серіалізує список сесій із легкими зведеними полями (вправи, підходи, топ-м'язи, highlights)."""
+    if not sessions:
+        return []
+
+    mg_res = await db.execute(select(MuscleGroup))
+    all_groups = mg_res.scalars().all()
+    groups_by_id: dict[int, MuscleGroup] = {g.id: g for g in all_groups}
+
+    l1_cache: dict[int, Optional[MuscleGroup]] = {}
+
+    def l1_root_for(group_id: int) -> Optional[MuscleGroup]:
+        if group_id in l1_cache:
+            return l1_cache[group_id]
+        cur = groups_by_id.get(group_id)
+        visited: set[int] = set()
+        while cur is not None and cur.parent_group_id is not None:
+            if cur.id in visited:
+                break
+            visited.add(cur.id)
+            parent = groups_by_id.get(cur.parent_group_id)
+            if parent is None:
+                break
+            cur = parent
+        l1_cache[group_id] = cur
+        return cur
+
+    items: List[dict] = []
+    for s in sessions:
+        ordered_ex = sorted(s.exercises, key=lambda x: x.position)
+        exercise_names = [se.exercise.name for se in ordered_ex if se.exercise]
+        total_sets_count = 0
+        completed_sets_count = 0
+        working_sets_count = 0
+        leaf_totals: dict[str, float] = {}
+        l1_totals: dict[int, float] = {}
+
+        for se in ordered_ex:
+            all_sets = se.sets
+            total_sets_count += len(all_sets)
+            completed_sets_count += sum(1 for st in all_sets if st.completed)
+
+            if s.status == "DONE":
+                work_sets = [st for st in all_sets if st.completed and not st.is_warmup]
+                if not work_sets:
+                    work_sets = [st for st in all_sets if not st.is_warmup]
+            else:
+                work_sets = [st for st in all_sets if not st.is_warmup and not st.is_extra]
+
+            working_sets_count += len(work_sets)
+            if not work_sets or not se.exercise or not se.exercise.muscles:
+                continue
+
+            em_list = [em for em in se.exercise.muscles if em.muscle_group_id in groups_by_id]
+            if not em_list:
+                continue
+
+            set_count = len(work_sets)
+            # По листках (кожен підхід додає activation_weight)
+            per_set_l1_max: dict[int, float] = {}
+            for em in em_list:
+                w = float(em.activation_weight)
+                mg = em.muscle_group or groups_by_id.get(em.muscle_group_id)
+                if mg and mg.slug:
+                    leaf_totals[mg.slug] = leaf_totals.get(mg.slug, 0.0) + w * set_count
+                root = l1_root_for(em.muscle_group_id)
+                if root is not None:
+                    prev_max = per_set_l1_max.get(root.id, 0.0)
+                    if w > prev_max:
+                        per_set_l1_max[root.id] = w
+
+            for root_id, max_w in per_set_l1_max.items():
+                l1_totals[root_id] = l1_totals.get(root_id, 0.0) + max_w * set_count
+
+        top_muscles = [
+            groups_by_id[gid].name
+            for gid, val in sorted(l1_totals.items(), key=lambda kv: kv[1], reverse=True)
+            if val > 0 and gid in groups_by_id
+        ][:3]
+
+        muscle_highlights: dict[str, float] = {}
+        if leaf_totals:
+            max_leaf = max(leaf_totals.values())
+            if max_leaf > 0:
+                for slug, val in leaf_totals.items():
+                    if val > 0:
+                        muscle_highlights[slug] = round(max(0.22, val / max_leaf), 3)
+
+        items.append(
+            {
+                "id": s.id,
+                "owner_id": s.owner_id,
+                "trainer_id": s.trainer_id,
+                "source_workout_day_id": s.source_workout_day_id,
+                "title": s.title,
+                "description": s.description,
+                "status": s.status,
+                "planned_date": s.planned_date,
+                "rest_duration_seconds": s.rest_duration_seconds,
+                "is_editable_by_student": s.is_editable_by_student,
+                "reviewed_at": s.reviewed_at,
+                "student_feedback_rating": s.student_feedback_rating,
+                "student_feedback_comment": s.student_feedback_comment,
+                "started_at": s.started_at,
+                "finished_at": s.finished_at,
+                "created_at": s.created_at,
+                "exercise_count": len(ordered_ex),
+                "working_sets_count": working_sets_count,
+                "completed_sets_count": completed_sets_count,
+                "total_sets_count": total_sets_count,
+                "exercise_names": exercise_names,
+                "top_muscles": top_muscles,
+                "muscle_highlights": muscle_highlights,
+            }
+        )
+    return items
 
 
 def session_detail_options():
