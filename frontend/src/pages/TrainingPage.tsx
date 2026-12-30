@@ -1,5 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  ArrowRight,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardList,
+  Dumbbell,
+  Loader2,
+  Play,
+  Plus,
+} from 'lucide-react';
 import { api } from '../api';
 import { CalendarPickerModal, getDayStatusStyle } from '../components/modals/CalendarPickerModal';
 import { TemplateSelectorModal } from '../components/modals/TemplateSelectorModal';
@@ -203,29 +214,34 @@ export const TrainingPage: React.FC<TrainingPageProps> = ({ studentId }) => {
     : `${weekDays[0].getDate()} ${MONTHS_SHORT[weekDays[0].getMonth()]} – ${weekDays[6].getDate()} ${MONTHS_SHORT[weekDays[6].getMonth()]}`;
 
   return (
-    <div className="bg-slate-950 text-white">
-      <div className="sticky top-0 z-30 bg-slate-950 border-b border-slate-800 pb-2">
-        <div className="flex items-center justify-between px-4 pt-3 pb-2">
+    <div className="bg-surface text-on-surface">
+      <div className="sticky top-0 z-30 bg-surface/95 backdrop-blur-md border-b border-outline pb-2.5">
+        <div className="flex items-center justify-between px-4 pt-3 pb-2.5">
           <button
+            type="button"
             onClick={() => setWeekOffset((w) => w - 1)}
-            className="w-8 h-8 rounded-xl bg-slate-800 flex items-center justify-center text-gray-400 hover:text-white transition text-lg"
+            className="h-9 w-9 rounded-lg border border-outline bg-surface-elevated flex items-center justify-center text-on-surface-muted hover:text-primary hover:border-outline-strong transition"
+            aria-label="Попередній тиждень"
           >
-            ‹
+            <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
           </button>
 
           <button
+            type="button"
             onClick={() => setIsMonthPickerOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 rounded-xl border border-slate-700 text-sm font-semibold text-gray-300 hover:text-white hover:bg-slate-700 transition"
+            className="flex items-center gap-2 px-3.5 py-2 bg-surface-card rounded-xl border border-outline hover:border-outline-strong font-mono text-xs font-medium text-on-surface tabular-nums transition"
           >
-            <span className="text-base">📅</span>
+            <Calendar className="h-3.5 w-3.5 text-on-surface-muted" strokeWidth={1.5} />
             <span>{weekLabel}</span>
           </button>
 
           <button
+            type="button"
             onClick={() => setWeekOffset((w) => w + 1)}
-            className="w-8 h-8 rounded-xl bg-slate-800 flex items-center justify-center text-gray-400 hover:text-white transition text-lg"
+            className="h-9 w-9 rounded-lg border border-outline bg-surface-elevated flex items-center justify-center text-on-surface-muted hover:text-primary hover:border-outline-strong transition"
+            aria-label="Наступний тиждень"
           >
-            ›
+            <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
 
@@ -244,22 +260,25 @@ export const TrainingPage: React.FC<TrainingPageProps> = ({ studentId }) => {
             return (
               <button
                 key={i}
+                type="button"
                 onClick={() => setSelectedDate(new Date(d))}
                 className={`flex flex-col items-center py-1.5 rounded-xl transition ${cellClass}`}
               >
                 <span
-                  className={`text-[9px] font-bold uppercase ${
-                    isSelected ? 'text-blue-100' : 'text-current opacity-70'
+                  className={`text-[10px] font-medium ${
+                    isSelected ? 'text-on-primary/80' : 'text-current opacity-70'
                   }`}
                 >
                   {DAYS_SHORT[i]}
                 </span>
-                <span className="text-sm font-bold leading-snug">{d.getDate()}</span>
+                <span className="font-mono text-sm font-semibold tabular-nums leading-snug">
+                  {d.getDate()}
+                </span>
                 <div className="h-1 flex gap-0.5 mt-0.5">
                   {dots.slice(0, 3).map((dotClass, di) => (
                     <div
                       key={di}
-                      className={`w-1 h-1 rounded-full ${isSelected ? 'bg-white/90' : dotClass}`}
+                      className={`w-1 h-1 rounded-full ${isSelected ? 'bg-on-primary/70' : dotClass}`}
                     />
                   ))}
                 </div>
@@ -269,23 +288,29 @@ export const TrainingPage: React.FC<TrainingPageProps> = ({ studentId }) => {
         </div>
       </div>
 
-      <div className="p-4 space-y-3 pb-4">
+      <div className="p-4 space-y-3.5 pb-4">
         {activeSession && activeSession.planned_date !== toLocalDateStr(selectedDate) && (
           <button
+            type="button"
             onClick={() => handleOpenSession(activeSession.id)}
-            className="w-full flex items-center gap-3 p-3.5 bg-amber-900/20 border border-amber-700/50 rounded-2xl text-left hover:bg-amber-900/30 transition"
+            className="w-full flex items-center gap-3 p-3.5 bg-surface-card border border-warning/40 hover:border-warning/60 rounded-2xl text-left transition"
           >
-            <span className="text-xl animate-pulse">▶</span>
-            <div>
-              <p className="text-sm font-bold text-amber-400">Активне тренування</p>
-              <p className="text-xs text-amber-500/80">{activeSession.title}</p>
+            <span className="h-9 w-9 rounded-lg bg-warning/12 border border-warning/30 flex items-center justify-center flex-shrink-0">
+              <Play className="h-4 w-4 text-warning fill-current animate-pulse" strokeWidth={1.75} />
+            </span>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-semibold text-warning">Активне тренування</p>
+              <p className="text-xs text-on-surface-muted truncate">{activeSession.title}</p>
             </div>
-            <span className="ml-auto text-amber-400 text-sm">Відкрити →</span>
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-on-surface flex-shrink-0">
+              Відкрити
+              <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </span>
           </button>
         )}
 
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xs font-bold text-gray-500 uppercase tracking-widest truncate">
+          <h2 className="text-headline-md-mobile font-semibold text-on-surface capitalize truncate">
             {isTodaySelected
               ? 'Сьогодні'
               : selectedDate.toLocaleDateString('uk-UA', {
@@ -302,35 +327,50 @@ export const TrainingPage: React.FC<TrainingPageProps> = ({ studentId }) => {
                   setSelectedDate(new Date(today));
                   setWeekOffset(0);
                 }}
-                className="px-2.5 py-1 rounded-full bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-[11px] font-bold text-blue-300 transition"
+                className="px-2.5 py-1 rounded-lg border border-outline bg-surface-elevated hover:border-outline-strong text-xs font-medium text-on-surface transition"
               >
                 Сьогодні
               </button>
             )}
             {loading && (
-              <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+              <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
             )}
           </div>
         </div>
 
         {selectedSessions.length === 0 && !loading && (
-          <div className="flex flex-col items-center py-10 text-center">
-            <div className="text-5xl mb-4 opacity-20">🏋️</div>
-            <p className="text-gray-500 text-sm">Тренувань немає на цей день</p>
-            <div className="flex items-center gap-2 mt-4">
+          <div className="rounded-2xl border border-outline bg-surface-card flex flex-col items-center py-10 px-4 text-center space-y-4">
+            <div className="h-16 w-16 rounded-full border border-outline bg-surface-elevated flex items-center justify-center">
+              <Dumbbell className="h-7 w-7 text-on-surface-muted" strokeWidth={1.5} />
+            </div>
+            <p className="text-on-surface-muted text-sm">Тренувань немає на цей день</p>
+            <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={() => setIsTemplateSelectorOpen(true)}
                 disabled={isCreatingSession}
-                className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-2xl text-sm font-bold text-blue-300 transition disabled:opacity-60"
+                className="px-4 py-2.5 bg-surface-elevated hover:border-outline-strong border border-outline rounded-xl text-sm font-medium text-on-surface transition disabled:opacity-60 inline-flex items-center gap-1.5"
               >
-                📋 З шаблону
+                <ClipboardList className="h-4 w-4 text-on-surface-muted" strokeWidth={1.5} />
+                <span>З шаблону</span>
               </button>
               <button
+                type="button"
                 onClick={handleCreateSessionInstant}
                 disabled={isCreatingSession}
-                className="px-5 py-2.5 bg-amber-600 hover:bg-amber-500 rounded-2xl text-sm font-bold text-white transition disabled:opacity-60"
+                className="px-5 py-2.5 bg-primary hover:opacity-90 rounded-xl text-sm font-semibold text-on-primary transition disabled:opacity-60 inline-flex items-center gap-1.5"
               >
-                {isCreatingSession ? '⏳ Створення...' : '+ Нове'}
+                {isCreatingSession ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                    <span>Створення...</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-4 w-4" strokeWidth={2} />
+                    <span>Нове</span>
+                  </>
+                )}
               </button>
             </div>
           </div>
@@ -349,12 +389,21 @@ export const TrainingPage: React.FC<TrainingPageProps> = ({ studentId }) => {
       </div>
 
       <button
+        type="button"
         onClick={handleCreateSessionInstant}
         disabled={isCreatingSession}
-        className="fixed bottom-24 right-4 w-14 h-14 rounded-full bg-amber-600 hover:bg-amber-500 shadow-lg shadow-amber-900/40 flex items-center justify-center text-2xl font-light transition z-30 disabled:opacity-60"
+        className={`fixed bottom-24 right-4 h-13 w-13 rounded-full shadow-xl flex items-center justify-center transition active:scale-95 z-30 disabled:opacity-60 ${
+          selectedSessions.length === 0
+            ? 'border border-outline-strong bg-surface-elevated text-primary hover:border-primary/50'
+            : 'bg-primary text-on-primary hover:opacity-90'
+        }`}
         aria-label="Нове тренування"
       >
-        {isCreatingSession ? '…' : '+'}
+        {isCreatingSession ? (
+          <Loader2 className="h-5 w-5 animate-spin" strokeWidth={1.75} />
+        ) : (
+          <Plus className="h-6 w-6" strokeWidth={1.75} />
+        )}
       </button>
 
       <CalendarPickerModal

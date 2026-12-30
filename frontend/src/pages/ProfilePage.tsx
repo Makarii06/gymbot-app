@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Calendar, Check, Loader2, Plus, Ruler, X } from 'lucide-react';
 import { api } from '../api';
 import { CalendarPickerModal } from '../components/modals/CalendarPickerModal';
 import { PopupModal } from '../components/modals/PopupModal';
@@ -102,7 +103,7 @@ export const ProfilePage: React.FC = () => {
   if (loadingUser) {
     return (
       <div className="flex justify-center py-16">
-        <div className="w-8 h-8 border-2 border-rose-500 border-t-transparent rounded-full animate-spin" />
+        <div className="w-7 h-7 border-2 border-primary border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -115,32 +116,32 @@ export const ProfilePage: React.FC = () => {
       : null;
 
   return (
-    <div className="p-4 text-white space-y-5 pb-24">
-      <h1 className="text-xl font-bold text-rose-400">👤 Профіль</h1>
+    <div className="p-4 text-on-surface space-y-5 pb-24">
+      <h1 className="text-headline-lg-mobile font-semibold text-on-surface">Профіль</h1>
 
-      <div className="p-4 bg-slate-900 rounded-2xl space-y-3 text-sm border border-slate-800 shadow-xl">
-        <div className="flex justify-between border-b border-slate-800 pb-2">
-          <span className="text-gray-400">Telegram ID</span>
-          <span className="font-mono text-gray-200">{user?.tg_id || '—'}</span>
+      <div className="p-4 bg-surface-card rounded-2xl text-sm border border-outline">
+        <div className="flex items-center justify-between border-b border-outline pb-2.5">
+          <span className="text-on-surface-muted">Telegram ID</span>
+          <span className="font-mono text-on-surface tabular-nums">{user?.tg_id || '—'}</span>
         </div>
-        <div className="flex justify-between border-b border-slate-800 pb-2">
-          <span className="text-gray-400">Ім&apos;я</span>
-          <span className="font-semibold text-gray-100">{user?.full_name || '—'}</span>
+        <div className="flex items-center justify-between border-b border-outline py-2.5">
+          <span className="text-on-surface-muted">Ім&apos;я</span>
+          <span className="font-semibold text-on-surface">{user?.full_name || '—'}</span>
         </div>
-        <div className="flex justify-between border-b border-slate-800 pb-2">
-          <span className="text-gray-400">Username</span>
-          <span className="text-blue-400">{user?.username ? `@${user.username}` : '—'}</span>
+        <div className="flex items-center justify-between border-b border-outline py-2.5">
+          <span className="text-on-surface-muted">Username</span>
+          <span className="text-on-surface">{user?.username ? `@${user.username}` : '—'}</span>
         </div>
-        <div className="flex justify-between border-b border-slate-800 pb-2">
-          <span className="text-gray-400">Роль</span>
-          <span className={user?.is_trainer ? 'text-fuchsia-400 font-bold' : 'text-amber-400 font-bold'}>
+        <div className="flex items-center justify-between border-b border-outline py-2.5">
+          <span className="text-on-surface-muted">Роль</span>
+          <span className="rounded-md border border-outline-strong bg-surface-elevated px-2 py-0.5 font-mono text-[11px] font-medium text-on-surface">
             {user?.is_trainer ? 'Тренер' : 'Атлет'}
             {user?.is_admin ? ' · Admin' : ''}
           </span>
         </div>
-        <div className="flex justify-between">
-          <span className="text-gray-400">Дата реєстрації</span>
-          <span className="text-gray-300">
+        <div className="flex items-center justify-between pt-2.5">
+          <span className="text-on-surface-muted">Дата реєстрації</span>
+          <span className="font-mono text-on-surface-muted tabular-nums">
             {user?.created_at ? new Date(user.created_at).toLocaleDateString('uk-UA') : '—'}
           </span>
         </div>
@@ -149,34 +150,42 @@ export const ProfilePage: React.FC = () => {
       {/* Заміри тіла */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-gray-300 uppercase tracking-wider">📏 Заміри тіла</h2>
+          <h2 className="text-title-sm text-on-surface inline-flex items-center gap-1.5">
+            <Ruler className="h-4 w-4 text-on-surface-muted" strokeWidth={1.5} />
+            <span>Заміри тіла</span>
+          </h2>
           <button
+            type="button"
             onClick={() => {
               const today = getLocalTodayStr();
               setMDate(today);
               populateFormForDate(today);
               setIsAddOpen(true);
             }}
-            className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold transition"
+            className="px-3 py-1.5 rounded-xl bg-primary hover:opacity-90 text-on-primary text-xs font-semibold transition inline-flex items-center gap-1"
           >
-            + Замір
+            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            <span>Замір</span>
           </button>
         </div>
 
         {latest?.weight_kg != null && (
-          <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl flex items-center justify-between">
+          <div className="p-4 bg-surface-card border border-outline rounded-2xl flex items-center justify-between">
             <div>
-              <p className="text-xs text-gray-500">Актуальна вага</p>
-              <p className="text-2xl font-bold text-white">{formatNum(latest.weight_kg)} кг</p>
+              <p className="text-xs text-on-surface-subtle">Актуальна вага</p>
+              <p className="font-mono text-kpi-lg text-on-surface tabular-nums mt-0.5">
+                {formatNum(latest.weight_kg)}{' '}
+                <span className="text-sm font-sans font-medium text-on-surface-muted">кг</span>
+              </p>
             </div>
             {weightDelta !== null && (
               <span
-                className={`text-xs font-bold px-2.5 py-1 rounded-full ${
+                className={`font-mono text-xs font-semibold tabular-nums px-2.5 py-1 rounded-full ${
                   weightDelta > 0
-                    ? 'bg-amber-500/15 text-amber-400'
+                    ? 'bg-warning/10 text-warning'
                     : weightDelta < 0
-                    ? 'bg-emerald-500/15 text-emerald-400'
-                    : 'bg-slate-800 text-gray-400'
+                    ? 'bg-success/10 text-success'
+                    : 'bg-surface-elevated text-on-surface-muted'
                 }`}
               >
                 {weightDelta > 0 ? `+${weightDelta.toFixed(1)}` : weightDelta.toFixed(1)} кг
@@ -187,10 +196,10 @@ export const ProfilePage: React.FC = () => {
 
         {loadingMeas ? (
           <div className="flex justify-center py-6">
-            <div className="w-6 h-6 border-2 border-rose-500 border-t-transparent rounded-full animate-spin" />
+            <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
           </div>
         ) : measurements.length === 0 ? (
-          <div className="p-6 bg-slate-900 border border-slate-800 rounded-2xl text-center text-xs text-gray-500">
+          <div className="p-6 bg-surface-card border border-outline rounded-2xl text-center text-xs text-on-surface-subtle">
             Ще немає записів антропометрії
           </div>
         ) : (
@@ -199,29 +208,75 @@ export const ProfilePage: React.FC = () => {
               <div
                 key={m.id}
                 onClick={() => openEditMeasurement(m)}
-                className="p-3 bg-slate-900 border border-slate-800 hover:border-rose-500/40 rounded-2xl flex items-start justify-between gap-2 text-xs cursor-pointer transition"
+                className="p-3.5 bg-surface-card border border-outline hover:border-outline-strong rounded-2xl flex items-start justify-between gap-2 text-xs cursor-pointer transition"
               >
-                <div className="space-y-1">
-                  <p className="font-bold text-white">
+                <div className="space-y-1.5 min-w-0">
+                  <p className="font-mono font-semibold text-on-surface tabular-nums">
                     {new Date(m.measurement_date + 'T00:00:00').toLocaleDateString('uk-UA')}
                   </p>
-                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-gray-400">
-                    {m.weight_kg != null && <span>Вага: <b className="text-gray-200">{formatNum(m.weight_kg)} кг</b></span>}
-                    {m.body_fat_percent != null && <span>Жир: <b className="text-gray-200">{formatNum(m.body_fat_percent)}%</b></span>}
-                    {m.chest_cm != null && <span>Груди: {formatNum(m.chest_cm)} см</span>}
-                    {m.waist_cm != null && <span>Талія: {formatNum(m.waist_cm)} см</span>}
-                    {m.hips_cm != null && <span>Стегна: {formatNum(m.hips_cm)} см</span>}
-                    {m.arm_cm != null && <span>Рука: {formatNum(m.arm_cm)} см</span>}
-                    {m.thigh_cm != null && <span>Стегно: {formatNum(m.thigh_cm)} см</span>}
-                    {m.calf_cm != null && <span>Ікра: {formatNum(m.calf_cm)} см</span>}
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-on-surface-muted">
+                    {m.weight_kg != null && (
+                      <span>
+                        Вага:{' '}
+                        <b className="font-mono text-on-surface tabular-nums">
+                          {formatNum(m.weight_kg)} кг
+                        </b>
+                      </span>
+                    )}
+                    {m.body_fat_percent != null && (
+                      <span>
+                        Жир:{' '}
+                        <b className="font-mono text-on-surface tabular-nums">
+                          {formatNum(m.body_fat_percent)}%
+                        </b>
+                      </span>
+                    )}
+                    {m.chest_cm != null && (
+                      <span>
+                        Груди:{' '}
+                        <span className="font-mono tabular-nums">{formatNum(m.chest_cm)} см</span>
+                      </span>
+                    )}
+                    {m.waist_cm != null && (
+                      <span>
+                        Талія:{' '}
+                        <span className="font-mono tabular-nums">{formatNum(m.waist_cm)} см</span>
+                      </span>
+                    )}
+                    {m.hips_cm != null && (
+                      <span>
+                        Стегна:{' '}
+                        <span className="font-mono tabular-nums">{formatNum(m.hips_cm)} см</span>
+                      </span>
+                    )}
+                    {m.arm_cm != null && (
+                      <span>
+                        Рука:{' '}
+                        <span className="font-mono tabular-nums">{formatNum(m.arm_cm)} см</span>
+                      </span>
+                    )}
+                    {m.thigh_cm != null && (
+                      <span>
+                        Стегно:{' '}
+                        <span className="font-mono tabular-nums">{formatNum(m.thigh_cm)} см</span>
+                      </span>
+                    )}
+                    {m.calf_cm != null && (
+                      <span>
+                        Ікра:{' '}
+                        <span className="font-mono tabular-nums">{formatNum(m.calf_cm)} см</span>
+                      </span>
+                    )}
                   </div>
                 </div>
                 <button
+                  type="button"
                   onClick={(e) => handleDeleteMeasurement(m.id, e)}
-                  className="text-gray-600 hover:text-red-400 px-2 py-1"
+                  className="h-7 w-7 flex items-center justify-center rounded-lg text-on-surface-dim hover:text-danger transition flex-shrink-0"
                   title="Видалити"
+                  aria-label="Видалити замір"
                 >
-                  ✕
+                  <X className="h-4 w-4" strokeWidth={1.5} />
                 </button>
               </div>
             ))}
@@ -232,15 +287,15 @@ export const ProfilePage: React.FC = () => {
       <PopupModal
         isOpen={isAddOpen}
         onClose={() => setIsAddOpen(false)}
-        title={isEditingExisting ? '📏 Редагувати замір' : '📏 Новий замір'}
+        title={isEditingExisting ? 'Редагувати замір' : 'Новий замір'}
       >
         <div className="space-y-3">
           <div>
-            <label className="block text-xs text-gray-400 mb-1">Дата</label>
+            <label className="block text-xs text-on-surface-muted mb-1">Дата</label>
             <button
               type="button"
               onClick={() => setIsDatePickerOpen(true)}
-              className="w-full flex items-center justify-between px-3 py-2.5 bg-slate-900 border border-slate-800 hover:border-rose-500/50 rounded-xl text-sm text-white transition"
+              className="w-full flex items-center justify-between px-3 py-2.5 bg-surface border border-outline hover:border-outline-strong rounded-xl text-sm text-on-surface transition"
             >
               <span>
                 {new Date(mDate + 'T00:00:00').toLocaleDateString('uk-UA', {
@@ -250,7 +305,7 @@ export const ProfilePage: React.FC = () => {
                   year: 'numeric',
                 })}
               </span>
-              <span className="text-gray-400">📅</span>
+              <Calendar className="h-4 w-4 text-on-surface-muted" strokeWidth={1.5} />
             </button>
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -265,24 +320,35 @@ export const ProfilePage: React.FC = () => {
               ['Ікра (см)', calf, setCalf],
             ].map(([label, val, setter]: any) => (
               <div key={label}>
-                <label className="block text-[11px] text-gray-500 mb-1">{label}</label>
+                <label className="block text-[11px] text-on-surface-subtle mb-1">{label}</label>
                 <input
                   type="number"
                   step="0.1"
                   value={val}
                   onChange={(e) => setter(e.target.value)}
                   placeholder="—"
-                  className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-sm text-white"
+                  className="w-full px-3 py-2 bg-surface border border-outline focus:border-primary focus:outline-none rounded-xl font-mono text-sm text-on-surface tabular-nums placeholder:text-on-surface-dim transition"
                 />
               </div>
             ))}
           </div>
           <button
+            type="button"
             onClick={handleSaveMeasurement}
             disabled={saving}
-            className="w-full py-3 rounded-2xl font-bold text-sm bg-rose-600 hover:bg-rose-500 disabled:opacity-50 transition"
+            className="w-full py-3 rounded-xl font-semibold text-sm bg-primary hover:opacity-90 text-on-primary disabled:opacity-50 transition inline-flex items-center justify-center gap-2"
           >
-            {saving ? '⏳ Збереження...' : '✓ Зберегти замір'}
+            {saving ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                <span>Збереження...</span>
+              </>
+            ) : (
+              <>
+                <Check className="h-4 w-4" strokeWidth={2} />
+                <span>Зберегти замір</span>
+              </>
+            )}
           </button>
         </div>
       </PopupModal>

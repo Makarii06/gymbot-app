@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Dumbbell } from 'lucide-react';
 import { api } from '../api';
 import { MuscleDetailPanel } from '../components/muscles/MuscleDetailPanel';
 import { SessionDetailModal } from '../components/sessions/SessionDetailModal';
@@ -74,36 +75,45 @@ export const StatisticsPage: React.FC<{ studentId?: number }> = ({ studentId }) 
   }, [l1Groups, selectedL1Slug]);
 
   return (
-    <div className="p-4 text-white space-y-4 pb-24">
+    <div className="p-4 text-on-surface space-y-4 pb-24">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-teal-400">📊 Статистика</h1>
+        <h1 className="text-headline-lg-mobile font-semibold text-on-surface">Статистика</h1>
       </div>
 
       {overview && (
         <div className="grid grid-cols-3 gap-2">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 text-center">
-            <p className="text-xl font-bold text-white">{overview.total_sessions}</p>
-            <p className="text-[10px] text-gray-500 uppercase tracking-wide mt-0.5">Тренувань</p>
+          <div className="bg-surface-card border border-outline rounded-xl p-3 text-center">
+            <p className="font-mono text-kpi-lg text-on-surface tabular-nums">
+              {overview.total_sessions}
+            </p>
+            <p className="text-label-xs text-on-surface-subtle mt-1">Тренувань</p>
           </div>
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 text-center">
-            <p className="text-xl font-bold text-white">{overview.total_sets}</p>
-            <p className="text-[10px] text-gray-500 uppercase tracking-wide mt-0.5">Підходів</p>
+          <div className="bg-surface-card border border-outline rounded-xl p-3 text-center">
+            <p className="font-mono text-kpi-lg text-on-surface tabular-nums">
+              {overview.total_sets}
+            </p>
+            <p className="text-label-xs text-on-surface-subtle mt-1">Підходів</p>
           </div>
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 text-center">
-            <p className="text-xl font-bold text-emerald-400">{overview.week_sessions}</p>
-            <p className="text-[10px] text-gray-500 uppercase tracking-wide mt-0.5">За тиждень</p>
+          <div className="bg-surface-card border border-outline rounded-xl p-3 text-center">
+            <p className="font-mono text-kpi-lg text-primary tabular-nums">
+              {overview.week_sessions}
+            </p>
+            <p className="text-label-xs text-on-surface-subtle mt-1">За тиждень</p>
           </div>
         </div>
       )}
 
       {/* Період */}
-      <div className="flex bg-slate-900 border border-slate-800 p-1 rounded-2xl gap-1">
+      <div className="flex bg-surface-card border border-outline p-1 rounded-xl gap-1">
         {PERIODS.map((p) => (
           <button
             key={p.value}
+            type="button"
             onClick={() => setDays(p.value)}
-            className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
-              days === p.value ? 'bg-teal-700 text-white' : 'text-gray-500 hover:text-white'
+            className={`flex-1 py-2 rounded-lg font-mono text-label-sm tabular-nums transition ${
+              days === p.value
+                ? 'bg-primary text-on-primary font-semibold'
+                : 'text-on-surface-subtle hover:text-on-surface'
             }`}
           >
             {p.label}
@@ -112,23 +122,25 @@ export const StatisticsPage: React.FC<{ studentId?: number }> = ({ studentId }) 
       </div>
 
       {/* Перемикач режиму розрахунку */}
-      <div className="flex bg-slate-900 border border-slate-800 p-1 rounded-2xl gap-1">
+      <div className="flex bg-surface-card border border-outline p-1 rounded-xl gap-1">
         <button
+          type="button"
           onClick={() => setMode('weighted')}
-          className={`flex-1 py-1.5 rounded-xl text-[11px] font-semibold transition ${
+          className={`flex-1 py-1.5 rounded-lg text-label-sm transition ${
             mode === 'weighted'
-              ? 'bg-teal-500/20 text-teal-300 border border-teal-500/30'
-              : 'text-gray-400 border border-transparent hover:text-white'
+              ? 'bg-primary text-on-primary font-semibold'
+              : 'text-on-surface-subtle hover:text-on-surface'
           }`}
         >
           Із коефіцієнтами
         </button>
         <button
+          type="button"
           onClick={() => setMode('primary_only')}
-          className={`flex-1 py-1.5 rounded-xl text-[11px] font-semibold transition ${
+          className={`flex-1 py-1.5 rounded-lg text-label-sm transition ${
             mode === 'primary_only'
-              ? 'bg-teal-500/20 text-teal-300 border border-teal-500/30'
-              : 'text-gray-400 border border-transparent hover:text-white'
+              ? 'bg-primary text-on-primary font-semibold'
+              : 'text-on-surface-subtle hover:text-on-surface'
           }`}
         >
           Тільки Primary
@@ -136,21 +148,26 @@ export const StatisticsPage: React.FC<{ studentId?: number }> = ({ studentId }) 
       </div>
 
       {muscleData && (
-        <div className="flex items-center justify-between px-1 text-xs text-gray-500">
+        <div className="flex items-center justify-between px-1 text-xs text-on-surface-subtle">
           <span>
-            За {days} днів:{' '}
-            <span className="text-white font-bold">{muscleData.session_count}</span> тр.
+            За <span className="font-mono tabular-nums">{days}</span> днів:{' '}
+            <span className="text-on-surface font-mono font-semibold tabular-nums">
+              {muscleData.session_count}
+            </span>{' '}
+            тр.
           </span>
           <span>
             Робочих підходів:{' '}
-            <span className="text-white font-bold">{muscleData.total_working_sets}</span>
+            <span className="text-on-surface font-mono font-semibold tabular-nums">
+              {muscleData.total_working_sets}
+            </span>
           </span>
         </div>
       )}
 
       {loadingMuscles ? (
         <div className="flex justify-center py-12">
-          <div className="w-6 h-6 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+          <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
         </div>
       ) : l1Groups.length > 0 && activeL1Group ? (
         <>
@@ -169,29 +186,39 @@ export const StatisticsPage: React.FC<{ studentId?: number }> = ({ studentId }) 
           />
         </>
       ) : (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center space-y-2">
-          <p className="text-4xl">🏋️</p>
-          <p className="text-sm text-gray-500">Немає даних за цей період</p>
-          <p className="text-xs text-gray-600">
-            Виконайте тренування та прив&apos;яжіть групи м&apos;язів до вправ
-          </p>
+        <div className="bg-surface-card border border-outline rounded-2xl p-8 text-center space-y-3">
+          <div className="h-14 w-14 rounded-full border border-outline bg-surface-elevated flex items-center justify-center mx-auto">
+            <Dumbbell className="h-6 w-6 text-on-surface-muted" strokeWidth={1.5} />
+          </div>
+          <div className="space-y-1">
+            <p className="text-sm text-on-surface font-medium">Немає даних за цей період</p>
+            <p className="text-xs text-on-surface-subtle">
+              Виконайте тренування та прив&apos;яжіть групи м&apos;язів до вправ
+            </p>
+          </div>
         </div>
       )}
 
       {/* Виконані тренування за обраний проміжок */}
       <div className="space-y-3 pt-2">
         <div className="flex items-center justify-between px-1">
-          <h2 className="text-xs font-bold text-gray-400 uppercase tracking-widest">
-            Виконані тренування ({doneSessions.length})
+          <h2 className="text-title-sm text-on-surface">
+            Виконані тренування{' '}
+            <span className="font-mono text-on-surface-subtle font-normal tabular-nums">
+              ({doneSessions.length})
+            </span>
           </h2>
           {loadingSessions && (
-            <div className="w-4 h-4 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+            <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
           )}
         </div>
 
         {!loadingSessions && doneSessions.length === 0 ? (
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center">
-            <p className="text-xs text-gray-500">Немає виконаних тренувань за останні {days} днів</p>
+          <div className="bg-surface-card border border-outline rounded-2xl p-6 text-center">
+            <p className="text-xs text-on-surface-subtle">
+              Немає виконаних тренувань за останні{' '}
+              <span className="font-mono tabular-nums">{days}</span> днів
+            </p>
           </div>
         ) : (
           <div className="space-y-3">

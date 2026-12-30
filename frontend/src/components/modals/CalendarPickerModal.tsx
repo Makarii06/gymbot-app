@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { api } from '../../api';
 import { useTelegramBackButton } from '../../hooks/useTelegram';
 
@@ -35,31 +36,31 @@ export function getDayStatusStyle({
   const hasPlanned = statuses.includes('PLANNED');
 
   const dots: string[] = [];
-  if (hasActive) dots.push('bg-amber-400');
-  if (hasDone) dots.push('bg-emerald-400');
-  if (hasPlanned) dots.push('bg-indigo-300');
+  if (hasActive) dots.push('bg-warning');
+  if (hasDone) dots.push('bg-success');
+  if (hasPlanned) dots.push('bg-on-surface-muted');
 
   if (isSelected) {
     return {
-      cellClass: `bg-blue-600 text-white shadow-md border border-blue-500 ${
-        isToday ? 'ring-2 ring-amber-300/90 ring-inset' : ''
+      cellClass: `bg-primary text-on-primary border border-primary ${
+        isToday ? 'ring-1 ring-outline-strong ring-offset-1 ring-offset-surface' : ''
       }`,
       dots: dots.length > 0 ? dots : [],
     };
   }
 
-  let base = 'text-gray-300 hover:bg-slate-800 border border-transparent';
+  let base = 'text-on-surface-muted hover:bg-surface-elevated border border-transparent';
   if (hasActive) {
-    base = 'bg-amber-500/20 text-amber-200 border border-amber-500/40 hover:bg-amber-500/30';
+    base = 'bg-warning/12 text-warning border border-warning/35 hover:bg-warning/20';
   } else if (hasDone) {
-    base = 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/35 hover:bg-emerald-500/30';
+    base = 'bg-surface-elevated text-on-surface border border-outline-strong hover:border-primary/40';
   } else if (hasPlanned) {
-    base = 'bg-indigo-500/25 text-indigo-200 border border-indigo-400/40 hover:bg-indigo-500/35';
+    base = 'bg-surface-card text-on-surface-muted border border-outline hover:border-outline-strong';
   } else if (isToday) {
-    base = 'bg-slate-800/80 text-amber-300 border border-transparent hover:bg-slate-700';
+    base = 'bg-surface-elevated text-primary border border-outline-strong';
   }
 
-  const todayRing = isToday ? 'ring-2 ring-amber-400/80 ring-inset' : '';
+  const todayRing = isToday ? 'ring-1 ring-primary/50 ring-inset' : '';
 
   return {
     cellClass: `${base} ${todayRing}`.trim(),
@@ -140,37 +141,39 @@ export const CalendarPickerModal: React.FC<CalendarPickerModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 pointer-events-auto"
+      className="fixed inset-0 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-4 pointer-events-auto"
       style={{ zIndex }}
       data-modal-layer=""
       data-modal-z={zIndex}
       onClick={onClose}
     >
       <div
-        className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-xs shadow-2xl overflow-hidden"
+        className="bg-surface-card border border-outline rounded-2xl w-full max-w-xs shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between p-4 border-b border-slate-800">
+        <div className="flex items-center justify-between p-4 border-b border-outline">
           <button
             type="button"
             onClick={() => setViewDate(new Date(year, month - 1, 1))}
-            className="w-9 h-9 rounded-xl bg-slate-800 text-gray-400 hover:text-white transition flex items-center justify-center text-lg"
+            className="h-9 w-9 rounded-lg border border-outline bg-surface-elevated text-on-surface-muted hover:text-primary hover:border-outline-strong transition flex items-center justify-center"
+            aria-label="Попередній місяць"
           >
-            ‹
+            <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
           </button>
-          <span className="font-bold text-sm text-white">
-            {MONTHS_UA[month]} {year}
+          <span className="font-semibold text-sm text-on-surface">
+            {MONTHS_UA[month]} <span className="font-mono tabular-nums">{year}</span>
           </span>
           <button
             type="button"
             onClick={() => setViewDate(new Date(year, month + 1, 1))}
-            className="w-9 h-9 rounded-xl bg-slate-800 text-gray-400 hover:text-white transition flex items-center justify-center text-lg"
+            className="h-9 w-9 rounded-lg border border-outline bg-surface-elevated text-on-surface-muted hover:text-primary hover:border-outline-strong transition flex items-center justify-center"
+            aria-label="Наступний місяць"
           >
-            ›
+            <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
 
-        <div className="grid grid-cols-7 text-center text-[10px] text-gray-500 font-bold pt-3 px-3">
+        <div className="grid grid-cols-7 text-center text-[11px] text-on-surface-subtle font-medium pt-3 px-3">
           {DAYS_SHORT.map((d) => (
             <div key={d}>{d}</div>
           ))}
@@ -199,8 +202,10 @@ export const CalendarPickerModal: React.FC<CalendarPickerModalProps> = ({
                   onSelect(new Date(year, month, day));
                   onClose();
                 }}
-                className={`h-10 rounded-xl text-sm font-semibold transition flex flex-col items-center justify-center gap-0.5 ${
-                  isDisabled ? 'opacity-25 cursor-not-allowed text-gray-500 border border-transparent' : cellClass
+                className={`h-10 rounded-lg font-mono text-sm font-semibold tabular-nums transition flex flex-col items-center justify-center gap-0.5 ${
+                  isDisabled
+                    ? 'opacity-25 cursor-not-allowed text-on-surface-dim border border-transparent'
+                    : cellClass
                 }`}
               >
                 <span className="leading-none">{day}</span>
@@ -209,7 +214,7 @@ export const CalendarPickerModal: React.FC<CalendarPickerModalProps> = ({
                     {dots.slice(0, 3).map((dotClass, di) => (
                       <span
                         key={di}
-                        className={`w-1 h-1 rounded-full ${isSelected ? 'bg-white/90' : dotClass}`}
+                        className={`w-1 h-1 rounded-full ${isSelected ? 'bg-on-primary/70' : dotClass}`}
                       />
                     ))}
                   </div>
@@ -219,18 +224,18 @@ export const CalendarPickerModal: React.FC<CalendarPickerModalProps> = ({
           })}
         </div>
 
-        <div className="px-3 pb-3 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-2.5">
-          <div className="flex items-center gap-2.5 text-[10px] text-gray-400">
+        <div className="px-3 pb-3 flex items-center justify-between gap-2 border-t border-outline pt-2.5">
+          <div className="flex items-center gap-2.5 text-[10px] text-on-surface-muted">
             <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-400" />
+              <span className="w-1.5 h-1.5 rounded-full bg-success" />
               Виконано
             </span>
             <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-indigo-400" />
+              <span className="w-1.5 h-1.5 rounded-full bg-on-surface-muted" />
               План
             </span>
             <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-amber-400" />
+              <span className="w-1.5 h-1.5 rounded-full bg-warning" />
               Активне
             </span>
           </div>
@@ -242,7 +247,7 @@ export const CalendarPickerModal: React.FC<CalendarPickerModalProps> = ({
               onSelect(now);
               onClose();
             }}
-            className="text-[11px] font-semibold text-blue-400 hover:text-blue-300 px-2 py-1 rounded-lg bg-blue-500/10 transition flex-shrink-0"
+            className="text-[11px] font-medium text-on-surface px-2.5 py-1 rounded-lg border border-outline bg-surface-elevated hover:border-outline-strong transition flex-shrink-0"
           >
             Сьогодні
           </button>

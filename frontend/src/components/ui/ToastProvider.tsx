@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
 
 export type ToastKind = 'success' | 'error' | 'info';
 
@@ -96,11 +97,18 @@ export const ToastViewport: React.FC = () => {
           {items.map((item) => {
             const styleClass =
               item.kind === 'error'
-                ? 'bg-red-950/95 border-red-500/50 text-red-100'
+                ? 'bg-surface-elevated/95 border-danger/40 text-on-surface'
                 : item.kind === 'success'
-                ? 'bg-emerald-950/95 border-emerald-500/50 text-emerald-100'
-                : 'bg-slate-900/95 border-slate-700 text-slate-100';
-            const icon = item.kind === 'error' ? '⚠️' : item.kind === 'success' ? '✓' : 'ℹ️';
+                ? 'bg-surface-elevated/95 border-success/35 text-on-surface'
+                : 'bg-surface-elevated/95 border-outline-strong text-on-surface';
+            const icon =
+              item.kind === 'error' ? (
+                <AlertCircle className="h-4 w-4 text-danger flex-shrink-0" strokeWidth={1.75} />
+              ) : item.kind === 'success' ? (
+                <CheckCircle2 className="h-4 w-4 text-success flex-shrink-0" strokeWidth={1.75} />
+              ) : (
+                <Info className="h-4 w-4 text-on-surface-muted flex-shrink-0" strokeWidth={1.75} />
+              );
             return (
               <div
                 key={item.id}
@@ -108,9 +116,9 @@ export const ToastViewport: React.FC = () => {
                   toastItems = toastItems.filter((t) => t.id !== item.id);
                   emitToasts();
                 }}
-                className={`pointer-events-auto max-w-sm w-full px-4 py-2.5 rounded-2xl border backdrop-blur-md shadow-2xl flex items-center gap-2.5 text-xs font-semibold cursor-pointer transition ${styleClass}`}
+                className={`pointer-events-auto max-w-sm w-full px-3.5 py-2.5 rounded-xl border backdrop-blur-md shadow-2xl flex items-center gap-2.5 text-xs font-medium cursor-pointer transition ${styleClass}`}
               >
-                <span className="flex-shrink-0">{icon}</span>
+                {icon}
                 <span className="flex-1 min-w-0 break-words leading-snug">{item.message}</span>
               </div>
             );
@@ -121,36 +129,40 @@ export const ToastViewport: React.FC = () => {
       {/* Confirm dialog */}
       {confirmReq && (
         <div
-          className="fixed inset-0 z-[9998] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 pointer-events-auto"
+          className="fixed inset-0 z-[9998] bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-4 pointer-events-auto"
           data-modal-layer=""
           data-modal-z={9998}
           onClick={() => resolveCurrentConfirm(false)}
         >
           <div
-            className="w-full max-w-xs bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-2xl space-y-4 text-white"
+            className="w-full max-w-xs bg-surface-card border border-outline rounded-2xl p-5 shadow-2xl space-y-4 text-on-surface"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-1.5">
-              <h3 className="text-base font-bold text-white leading-snug">{confirmReq.title}</h3>
+              <h3 className="text-base font-semibold text-on-surface leading-snug">
+                {confirmReq.title}
+              </h3>
               {confirmReq.message && (
-                <p className="text-xs text-gray-400 leading-relaxed">{confirmReq.message}</p>
+                <p className="text-xs text-on-surface-muted leading-relaxed">
+                  {confirmReq.message}
+                </p>
               )}
             </div>
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={() => resolveCurrentConfirm(false)}
-                className="flex-1 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-gray-200 transition"
+                className="flex-1 py-2.5 rounded-xl border border-outline bg-surface-elevated hover:border-outline-strong text-xs font-semibold text-on-surface transition"
               >
                 {confirmReq.cancelLabel || 'Скасувати'}
               </button>
               <button
                 type="button"
                 onClick={() => resolveCurrentConfirm(true)}
-                className={`flex-1 py-2.5 rounded-2xl text-xs font-bold text-white transition ${
+                className={`flex-1 py-2.5 rounded-xl text-xs font-semibold transition ${
                   confirmReq.danger
-                    ? 'bg-red-600 hover:bg-red-500'
-                    : 'bg-blue-600 hover:bg-blue-500'
+                    ? 'border border-danger/35 bg-danger/12 text-danger hover:bg-danger/20'
+                    : 'bg-primary text-on-primary hover:opacity-90'
                 }`}
               >
                 {confirmReq.confirmLabel || 'Підтвердити'}

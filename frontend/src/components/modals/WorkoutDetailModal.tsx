@@ -1,5 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import {
+  AlertTriangle,
+  Calendar,
+  Check,
+  ClipboardList,
+  Dumbbell,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import { api } from '../../api';
 import { Exercise, WorkoutDay, WorkoutExercise } from '../../types';
 import { computeWorkoutMuscleLoad, estimateWorkoutMinutes } from '../../utils/workoutLoad';
@@ -240,9 +251,10 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
         <button
           type="button"
           onClick={handleSwitchToView}
-          className="px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition"
+          className="px-3 py-1.5 rounded-lg bg-primary hover:opacity-90 text-on-primary text-xs font-semibold transition inline-flex items-center gap-1"
         >
-          ✓ Готово
+          <Check className="h-3.5 w-3.5" strokeWidth={2.25} />
+          <span>Готово</span>
         </button>
       ) : (
         <>
@@ -250,11 +262,11 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
             <button
               type="button"
               onClick={() => setMode('edit')}
-              className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-sm text-gray-200 transition"
+              className="h-8 w-8 rounded-lg bg-surface-elevated hover:border-outline-strong border border-outline flex items-center justify-center text-on-surface-muted hover:text-primary transition"
               aria-label="Редагувати тренування"
               title="Редагувати"
             >
-              ✏️
+              <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
             </button>
           )}
           {!readOnly && dayDetail && (
@@ -264,11 +276,11 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
                 setConfirmDelete(false);
                 setIsMenuOpen(true);
               }}
-              className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-base text-gray-200 transition"
+              className="h-8 w-8 rounded-lg bg-surface-elevated hover:border-outline-strong border border-outline flex items-center justify-center text-on-surface-muted hover:text-primary transition"
               aria-label="Меню дій"
               title="Дії"
             >
-              ⋯
+              <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} />
             </button>
           )}
         </>
@@ -281,9 +293,10 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
       <button
         type="button"
         onClick={() => setIsScheduleOpen(true)}
-        className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition"
+        className="w-full py-3 rounded-xl bg-primary hover:opacity-90 text-on-primary font-semibold text-sm transition inline-flex items-center justify-center gap-2"
       >
-        📅 Запланувати тренування
+        <Calendar className="h-4 w-4" strokeWidth={1.75} />
+        <span>Запланувати тренування</span>
       </button>
     ) : undefined;
 
@@ -303,7 +316,7 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
               onChange={(e) => setTitle(e.target.value)}
               onBlur={handleSaveMeta}
               placeholder="Назва тренування..."
-              className="w-full bg-transparent text-base font-bold text-white placeholder-gray-500 focus:outline-none border-b border-transparent focus:border-blue-500 pb-0.5 transition"
+              className="w-full bg-transparent text-headline-md-mobile font-semibold text-on-surface placeholder:text-on-surface-dim focus:outline-none border-b border-transparent focus:border-primary pb-0.5 transition"
             />
           ) : undefined
         }
@@ -319,20 +332,22 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
               onBlur={handleSaveMeta}
               placeholder="Опис тренування (необов'язково)..."
               rows={2}
-              className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-2xl text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-blue-500 transition resize-none"
+              className="w-full px-3.5 py-2.5 bg-surface border border-outline rounded-xl text-sm text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary transition resize-none"
             />
 
             {loading && (
               <div className="flex justify-center py-12">
-                <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+                <div className="w-7 h-7 border-2 border-primary border-t-transparent rounded-full animate-spin" />
               </div>
             )}
 
             {!loading && exercises.length === 0 && (
-              <div className="flex flex-col items-center py-10 text-center">
-                <div className="text-5xl mb-3">🏋️‍♂️</div>
-                <p className="text-gray-400 font-semibold mb-1">Вправ ще немає</p>
-                <p className="text-gray-600 text-sm">Додайте вправи нижче</p>
+              <div className="flex flex-col items-center py-10 text-center space-y-2.5">
+                <div className="h-14 w-14 rounded-full border border-outline bg-surface-elevated flex items-center justify-center">
+                  <Dumbbell className="h-6 w-6 text-on-surface-muted" strokeWidth={1.5} />
+                </div>
+                <p className="text-on-surface font-medium text-sm">Вправ ще немає</p>
+                <p className="text-on-surface-subtle text-xs">Додайте вправи нижче</p>
               </div>
             )}
 
@@ -356,50 +371,62 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
               ))}
 
             <button
+              type="button"
               onClick={() => setIsSelectorOpen(true)}
-              className="w-full py-3 rounded-2xl text-sm font-bold text-emerald-400 border border-dashed border-emerald-800 hover:bg-emerald-900/20 transition flex items-center justify-center gap-2 mt-2"
+              className="w-full py-3 rounded-xl text-sm font-semibold text-on-surface border border-dashed border-outline-strong bg-surface hover:border-primary/50 hover:text-primary transition flex items-center justify-center gap-1.5 mt-2"
             >
-              <span className="text-lg">+</span>
-              Додати вправу
+              <Plus className="h-4 w-4" strokeWidth={2} />
+              <span>Додати вправу</span>
             </button>
 
             <button
+              type="button"
               onClick={handleDeleteWorkout}
-              className={`w-full py-2.5 rounded-2xl font-bold text-xs transition border mt-4 ${
+              className={`w-full py-2.5 rounded-xl font-semibold text-xs transition border mt-4 inline-flex items-center justify-center gap-1.5 ${
                 confirmDelete
-                  ? 'bg-red-600 border-red-500 text-white'
-                  : 'bg-transparent border-slate-800 text-gray-500 hover:border-red-900 hover:text-red-400'
+                  ? 'bg-danger/20 border-danger/55 text-danger'
+                  : 'bg-danger/8 border-danger/30 text-danger hover:bg-danger/15'
               }`}
             >
-              {confirmDelete ? '⚠️ Підтвердити видалення' : '🗑 Видалити тренування'}
+              {confirmDelete ? (
+                <>
+                  <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>Підтвердити видалення</span>
+                </>
+              ) : (
+                <>
+                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  <span>Видалити тренування</span>
+                </>
+              )}
             </button>
           </div>
         ) : (
           <>
             {/* Мета + вкладки у режимі перегляду */}
-            <div className="px-4 pt-3 pb-2 bg-slate-950 sticky top-0 z-10 border-b border-slate-800/70 space-y-2.5">
+            <div className="px-4 pt-3 pb-2 bg-surface-card/95 backdrop-blur-md sticky top-0 z-10 border-b border-outline space-y-2.5">
               {(dayDetail?.description || !loading) && (
                 <div className="space-y-1">
                   {dayDetail?.description && (
-                    <p className="text-xs text-gray-400 leading-relaxed whitespace-pre-wrap">
+                    <p className="text-xs text-on-surface-muted leading-relaxed whitespace-pre-wrap">
                       {dayDetail.description}
                     </p>
                   )}
-                  <p className="text-[11px] text-gray-500">
+                  <p className="font-mono text-[11px] text-on-surface-subtle tabular-nums">
                     {exercises.length} вправ · {loadSummary.totalWorkingSets} роб. підх.
                     {estimatedMinutes > 0 ? ` · ~${estimatedMinutes} хв` : ''}
                   </p>
                 </div>
               )}
 
-              <div className="flex bg-slate-900 border border-slate-800 p-1 rounded-2xl gap-1">
+              <div className="flex bg-surface border border-outline p-1 rounded-xl gap-1">
                 <button
                   type="button"
                   onClick={() => setViewTab('exercises')}
-                  className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+                  className={`flex-1 py-2 rounded-lg text-label-sm transition ${
                     viewTab === 'exercises'
-                      ? 'bg-slate-800 text-white'
-                      : 'text-gray-500 hover:text-white'
+                      ? 'bg-primary text-on-primary font-semibold'
+                      : 'text-on-surface-subtle hover:text-on-surface'
                   }`}
                 >
                   Вправи
@@ -407,10 +434,10 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setViewTab('muscles')}
-                  className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+                  className={`flex-1 py-2 rounded-lg text-label-sm transition ${
                     viewTab === 'muscles'
-                      ? 'bg-slate-800 text-white'
-                      : 'text-gray-500 hover:text-white'
+                      ? 'bg-primary text-on-primary font-semibold'
+                      : 'text-on-surface-subtle hover:text-on-surface'
                   }`}
                 >
                   М&apos;язи
@@ -420,21 +447,26 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
 
             {loading ? (
               <div className="flex justify-center py-12">
-                <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+                <div className="w-7 h-7 border-2 border-primary border-t-transparent rounded-full animate-spin" />
               </div>
             ) : viewTab === 'exercises' ? (
               <div className="p-4 space-y-3 pb-8">
                 {exercises.length === 0 ? (
-                  <div className="flex flex-col items-center py-12 text-center space-y-2">
-                    <div className="text-4xl">📋</div>
-                    <p className="text-sm text-gray-400 font-medium">У шаблоні ще немає вправ</p>
+                  <div className="flex flex-col items-center py-12 text-center space-y-3">
+                    <div className="h-14 w-14 rounded-full border border-outline bg-surface-elevated flex items-center justify-center">
+                      <ClipboardList className="h-6 w-6 text-on-surface-muted" strokeWidth={1.5} />
+                    </div>
+                    <p className="text-sm text-on-surface-muted font-medium">
+                      У шаблоні ще немає вправ
+                    </p>
                     {!readOnly && (
                       <button
                         type="button"
                         onClick={() => setMode('edit')}
-                        className="mt-2 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition"
+                        className="mt-1 px-5 py-2 rounded-xl bg-primary hover:opacity-90 text-xs font-semibold text-on-primary transition inline-flex items-center gap-1.5"
                       >
-                        ✏️ Додати вправи
+                        <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        <span>Додати вправи</span>
                       </button>
                     )}
                   </div>
@@ -481,9 +513,9 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
               setIsMenuOpen(false);
               setIsScheduleOpen(true);
             }}
-            className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-semibold text-white text-left transition"
+            className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-surface hover:border-outline-strong border border-outline text-sm font-medium text-on-surface text-left transition"
           >
-            <span>📅</span>
+            <Calendar className="h-4 w-4 text-on-surface-muted flex-shrink-0" strokeWidth={1.5} />
             <span>Запланувати тренування</span>
           </button>
 
@@ -493,24 +525,28 @@ export const WorkoutDetailModal: React.FC<WorkoutDetailModalProps> = ({
               setIsMenuOpen(false);
               setMode('edit');
             }}
-            className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-semibold text-white text-left transition"
+            className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-surface hover:border-outline-strong border border-outline text-sm font-medium text-on-surface text-left transition"
           >
-            <span>✏️</span>
+            <Pencil className="h-4 w-4 text-on-surface-muted flex-shrink-0" strokeWidth={1.5} />
             <span>Редагувати шаблон</span>
           </button>
 
-          <div className="h-px bg-slate-800 my-1" />
+          <div className="h-px bg-outline my-1" />
 
           <button
             type="button"
             onClick={handleDeleteWorkout}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold text-left border transition ${
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-left border transition ${
               confirmDelete
-                ? 'bg-red-600 border-red-500 text-white'
-                : 'bg-slate-900 border-slate-800 text-red-400 hover:bg-red-950/30'
+                ? 'bg-danger/20 border-danger/55 text-danger'
+                : 'bg-danger/8 border-danger/30 text-danger hover:bg-danger/15'
             }`}
           >
-            <span>{confirmDelete ? '⚠️' : '🗑'}</span>
+            {confirmDelete ? (
+              <AlertTriangle className="h-4 w-4 flex-shrink-0" strokeWidth={1.75} />
+            ) : (
+              <Trash2 className="h-4 w-4 flex-shrink-0" strokeWidth={1.5} />
+            )}
             <span>{confirmDelete ? 'Натисніть ще раз — видалити' : 'Видалити тренування'}</span>
           </button>
         </div>
@@ -560,14 +596,22 @@ const RemoveExerciseButton: React.FC<{ onRemove: () => void }> = ({ onRemove }) 
 
   return (
     <button
+      type="button"
       onClick={handleClick}
-      className={`text-xs px-3 py-1 rounded-lg transition ${
+      className={`text-xs px-3 py-1 rounded-lg transition border inline-flex items-center gap-1 ${
         confirm
-          ? 'bg-red-600/20 text-red-400 border border-red-800'
-          : 'text-gray-600 hover:text-red-400'
+          ? 'bg-danger/12 text-danger border-danger/35 font-medium'
+          : 'border-transparent text-on-surface-dim hover:text-danger'
       }`}
     >
-      {confirm ? '⚠️ Підтвердити видалення' : 'Видалити вправу'}
+      {confirm ? (
+        <>
+          <AlertTriangle className="h-3 w-3" strokeWidth={1.75} />
+          <span>Підтвердити видалення</span>
+        </>
+      ) : (
+        'Видалити вправу'
+      )}
     </button>
   );
 };

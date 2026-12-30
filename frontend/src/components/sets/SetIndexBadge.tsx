@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Check, Copy } from 'lucide-react';
 import { haptic } from '../../hooks/useTelegram';
 
 interface SetIndexBadgeProps {
@@ -62,11 +63,11 @@ export const SetIndexBadge: React.FC<SetIndexBadgeProps> = ({
         onClick={handleOpen}
         disabled={saving || !canOpen}
         title={isWarmup ? 'Розминочний підхід (натисніть щоб змінити)' : 'Робочий підхід (натисніть щоб змінити)'}
-        className={`w-7 h-7 flex-shrink-0 rounded-lg flex items-center justify-center text-xs font-bold transition ${
+        className={`w-7 h-7 flex-shrink-0 rounded-lg flex items-center justify-center font-mono text-xs font-semibold tabular-nums transition ${
           isWarmup
-            ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-            : 'bg-slate-800/80 text-gray-400 border border-slate-700/60 font-mono'
-        } ${canOpen ? 'hover:text-white hover:border-slate-500 cursor-pointer' : 'cursor-default opacity-80'}`}
+            ? 'bg-surface-elevated text-on-surface-muted border border-outline-strong'
+            : 'bg-surface text-on-surface-muted border border-outline'
+        } ${canOpen ? 'hover:text-primary hover:border-outline-strong cursor-pointer' : 'cursor-default opacity-80'}`}
       >
         {saving ? (
           <div className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin" />
@@ -81,52 +82,58 @@ export const SetIndexBadge: React.FC<SetIndexBadgeProps> = ({
         createPortal(
           <div className="fixed inset-0 z-[9999] pointer-events-auto" onClick={closeMenu}>
             <div
-              className="fixed w-52 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-1.5 space-y-1 text-white"
+              className="fixed w-52 bg-surface-elevated border border-outline-strong rounded-xl shadow-2xl p-1.5 space-y-1 text-on-surface"
               style={{ top: menuPos.top, left: menuPos.left, animation: 'fadeInScale 0.14s ease-out' }}
               onClick={(e) => e.stopPropagation()}
             >
               <button
                 type="button"
                 onClick={() => handleSelectWarmup(false)}
-                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition ${
-                  !isWarmup ? 'bg-blue-600/20 text-white' : 'hover:bg-slate-800 text-gray-300'
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg border text-left transition ${
+                  !isWarmup
+                    ? 'bg-surface-card border-outline-strong text-on-surface'
+                    : 'border-transparent hover:bg-surface-card/70 text-on-surface-muted'
                 }`}
               >
-                <span className="w-6 h-6 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-xs font-mono font-bold text-gray-300 flex-shrink-0">
+                <span className="w-6 h-6 rounded-md bg-surface border border-outline flex items-center justify-center text-xs font-mono font-semibold tabular-nums text-on-surface-muted flex-shrink-0">
                   {workIndex || 1}
                 </span>
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-semibold leading-tight">Робочий підхід</p>
                 </div>
-                {!isWarmup && <span className="text-blue-400 text-xs font-bold">✓</span>}
+                {!isWarmup && <Check className="h-3.5 w-3.5 text-primary flex-shrink-0" strokeWidth={2.25} />}
               </button>
 
               <button
                 type="button"
                 onClick={() => handleSelectWarmup(true)}
-                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition ${
-                  isWarmup ? 'bg-amber-500/15 text-amber-200' : 'hover:bg-slate-800 text-gray-300'
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg border text-left transition ${
+                  isWarmup
+                    ? 'bg-surface-card border-outline-strong text-on-surface'
+                    : 'border-transparent hover:bg-surface-card/70 text-on-surface-muted'
                 }`}
               >
-                <span className="w-6 h-6 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-xs font-bold text-amber-300 flex-shrink-0">
+                <span className="w-6 h-6 rounded-md bg-surface border border-outline-strong flex items-center justify-center text-xs font-mono font-semibold text-on-surface-muted flex-shrink-0">
                   Р
                 </span>
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-semibold leading-tight">Розминочний</p>
-                  <p className="text-[10px] text-gray-500 leading-tight mt-0.5">не йде в статистику</p>
+                  <p className="text-[10px] text-on-surface-subtle leading-tight mt-0.5">не йде в статистику</p>
                 </div>
-                {isWarmup && <span className="text-amber-300 text-xs font-bold">✓</span>}
+                {isWarmup && <Check className="h-3.5 w-3.5 text-primary flex-shrink-0" strokeWidth={2.25} />}
               </button>
 
               {onDuplicate && (
                 <>
-                  <div className="h-px bg-slate-800 my-1" />
+                  <div className="h-px bg-outline my-1" />
                   <button
                     type="button"
                     onClick={handleDuplicate}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs text-gray-300 hover:bg-slate-800 hover:text-white transition"
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs text-on-surface-muted hover:bg-surface-card/70 hover:text-on-surface transition"
                   >
-                    <span className="w-6 text-center text-sm flex-shrink-0">⧉</span>
+                    <span className="w-6 flex items-center justify-center flex-shrink-0">
+                      <Copy className="h-3.5 w-3.5 text-on-surface-muted" strokeWidth={1.5} />
+                    </span>
                     <span className="font-medium">Дублювати підхід</span>
                   </button>
                 </>

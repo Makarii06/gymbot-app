@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import type { MuscleLoadMode, MuscleLoadNode } from '../../types';
 import { formatNum } from '../../utils/format';
 
@@ -39,82 +40,92 @@ export const MuscleDetailPanel: React.FC<MuscleDetailPanelProps> = ({
   const barRef = Math.max(group.total, maxL1Load, 1);
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+    <div className="bg-surface-card border border-outline rounded-2xl p-4 space-y-4">
       {/* Заголовок L1 */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-base font-bold text-white">{group.name}</h3>
-          <p className="text-[11px] text-gray-500">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="text-base font-semibold text-on-surface">{group.name}</h3>
+          <p className="text-[11px] text-on-surface-subtle">
             {subtitle ||
               (mode === 'weighted'
                 ? 'Ефективний обсяг (MAX на підхід)'
                 : 'Тільки прямі підходи (Primary)')}
           </p>
         </div>
-        <span className="text-lg font-extrabold text-teal-400">{formatVal(group.total)}</span>
+        <span className="font-mono text-lg font-semibold text-primary tabular-nums flex-shrink-0">
+          {formatVal(group.total)}
+        </span>
       </div>
 
       {/* KPI L1 */}
       <div className="grid grid-cols-4 gap-1.5">
-        <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2 text-center">
-          <p className="text-sm font-bold text-white">{formatVal(group.total)}</p>
-          <p className="text-[9px] text-gray-500 uppercase tracking-wide">Всього</p>
+        <div className="bg-surface border border-outline rounded-xl p-2 text-center">
+          <p className="font-mono text-sm font-semibold text-on-surface tabular-nums">
+            {formatVal(group.total)}
+          </p>
+          <p className="text-[10px] text-on-surface-subtle">Всього</p>
         </div>
-        <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2 text-center">
-          <p className="text-sm font-bold text-teal-400">{formatVal(group.primary)}</p>
-          <p className="text-[9px] text-gray-500 uppercase tracking-wide">Primary</p>
+        <div className="bg-surface border border-outline rounded-xl p-2 text-center">
+          <p className="font-mono text-sm font-semibold text-data-100 tabular-nums">
+            {formatVal(group.primary)}
+          </p>
+          <p className="text-[10px] text-on-surface-subtle">Primary</p>
         </div>
-        <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2 text-center">
-          <p className="text-sm font-bold text-teal-300/75">{formatVal(group.secondary)}</p>
-          <p className="text-[9px] text-gray-500 uppercase tracking-wide">Secondary</p>
+        <div className="bg-surface border border-outline rounded-xl p-2 text-center">
+          <p className="font-mono text-sm font-semibold text-data-50 tabular-nums">
+            {formatVal(group.secondary)}
+          </p>
+          <p className="text-[10px] text-on-surface-subtle">Secondary</p>
         </div>
-        <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2 text-center">
-          <p className="text-sm font-bold text-slate-300">{formatVal(group.stabilizer)}</p>
-          <p className="text-[9px] text-gray-500 uppercase tracking-wide">Stabilizer</p>
+        <div className="bg-surface border border-outline rounded-xl p-2 text-center">
+          <p className="font-mono text-sm font-semibold text-data-25 tabular-nums">
+            {formatVal(group.stabilizer)}
+          </p>
+          <p className="text-[10px] text-on-surface-subtle">Stabilizer</p>
         </div>
       </div>
 
       {/* Stacked progress bar */}
       <div className="space-y-1.5">
-        <div className="h-2.5 bg-slate-800 rounded-full overflow-hidden flex">
+        <div className="h-2 bg-ring-track rounded-full overflow-hidden flex">
           {group.total > 0 && (
             <>
               {group.primary > 0 && (
                 <div
-                  className="h-full bg-teal-400 transition-all duration-500"
+                  className="h-full bg-data-100 transition-[width] duration-300"
                   style={{ width: `${pPct}%` }}
                 />
               )}
               {group.secondary > 0 && (
                 <div
-                  className="h-full bg-teal-600/80 transition-all duration-500"
+                  className="h-full bg-data-50 transition-[width] duration-300"
                   style={{ width: `${sPct}%` }}
                 />
               )}
               {group.stabilizer > 0 && (
                 <div
-                  className="h-full bg-slate-500 transition-all duration-500"
+                  className="h-full bg-data-10 transition-[width] duration-300"
                   style={{ width: `${stPct}%` }}
                 />
               )}
             </>
           )}
         </div>
-        <div className="flex items-center gap-3 text-[10px] text-gray-500">
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-teal-400" /> Primary
+        <div className="flex items-center gap-3 text-[11px] text-on-surface-subtle">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-data-100" /> Primary
           </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-teal-600/80" /> Secondary
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-data-50" /> Secondary
           </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-slate-500" /> Stabilizer
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-data-10" /> Stabilizer
           </span>
         </div>
       </div>
 
       {/* Список L2 з акордеоном для L3 */}
-      <div className="space-y-2 pt-1 border-t border-slate-800">
+      <div className="space-y-2 pt-2 border-t border-outline">
         {group.children.map((l2) => {
           const hasL3 = l2.children && l2.children.length > 0;
           const isOpen = expandedL2.has(l2.slug);
@@ -122,16 +133,20 @@ export const MuscleDetailPanel: React.FC<MuscleDetailPanelProps> = ({
 
           if (!hasL3) {
             return (
-              <div key={l2.slug} className="space-y-1 py-1">
+              <div key={l2.slug} className="space-y-1.5 py-1">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-gray-200 font-medium">{l2.name}</span>
-                  <span className={`font-bold ${l2.total > 0 ? 'text-teal-400' : 'text-gray-600'}`}>
+                  <span className="text-on-surface font-medium">{l2.name}</span>
+                  <span
+                    className={`font-mono font-semibold tabular-nums ${
+                      l2.total > 0 ? 'text-primary' : 'text-on-surface-dim'
+                    }`}
+                  >
                     {formatVal(l2.total)}
                   </span>
                 </div>
-                <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div className="h-1.5 bg-ring-track rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-teal-500/90 rounded-full transition-all duration-500"
+                    className="h-full bg-data-100 rounded-full transition-[width] duration-300"
                     style={{ width: `${rowPct}%` }}
                   />
                 </div>
@@ -142,55 +157,58 @@ export const MuscleDetailPanel: React.FC<MuscleDetailPanelProps> = ({
           return (
             <div
               key={l2.slug}
-              className="rounded-xl border border-slate-800/80 bg-slate-950/40 overflow-hidden"
+              className="rounded-xl border border-outline bg-surface/60 overflow-hidden"
             >
               <button
                 type="button"
                 onClick={() => toggleL2(l2.slug)}
-                className="w-full px-3 py-2.5 text-left space-y-1.5 hover:bg-slate-800/40 transition"
+                className="w-full px-3 py-2.5 text-left space-y-1.5 hover:bg-surface-elevated/60 transition"
               >
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-white font-semibold flex items-center gap-1.5">
-                    <span
-                      className={`text-gray-500 text-[10px] transition-transform inline-block ${
+                  <span className="text-on-surface font-semibold flex items-center gap-1.5">
+                    <ChevronRight
+                      className={`h-3.5 w-3.5 text-on-surface-subtle transition-transform ${
                         isOpen ? 'rotate-90' : ''
                       }`}
-                    >
-                      ▸
-                    </span>
+                      strokeWidth={1.75}
+                    />
                     {l2.name}
                   </span>
-                  <span className={`font-bold ${l2.total > 0 ? 'text-teal-400' : 'text-gray-600'}`}>
+                  <span
+                    className={`font-mono font-semibold tabular-nums ${
+                      l2.total > 0 ? 'text-primary' : 'text-on-surface-dim'
+                    }`}
+                  >
                     {formatVal(l2.total)}
                   </span>
                 </div>
-                <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div className="h-1.5 bg-ring-track rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-teal-500/90 rounded-full transition-all duration-500"
+                    className="h-full bg-data-100 rounded-full transition-[width] duration-300"
                     style={{ width: `${rowPct}%` }}
                   />
                 </div>
               </button>
 
               {isOpen && (
-                <div className="px-3 pb-2.5 pt-1 pl-6 space-y-2 border-t border-slate-800/60">
+                <div className="px-3 pb-2.5 pt-2 pl-7 space-y-2 border-t border-outline">
                   {l2.children.map((l3) => {
                     const l3Pct = l3.total > 0 ? Math.min(100, (l3.total / barRef) * 100) : 0;
                     return (
                       <div key={l3.slug} className="space-y-1">
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-gray-300">{l3.name}</span>
+                          <span className="text-on-surface-muted">{l3.name}</span>
                           <span
-                            className={`font-semibold ${
-                              l3.total > 0 ? 'text-teal-300' : 'text-gray-600'
+                            className={`font-mono font-semibold tabular-nums ${
+                              l3.total > 0 ? 'text-data-75' : 'text-on-surface-dim'
                             }`}
                           >
                             {formatVal(l3.total)}
                           </span>
                         </div>
-                        <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
+                        <div className="h-1 bg-ring-track rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-teal-400/75 rounded-full transition-all duration-500"
+                            className="h-full bg-data-75 rounded-full transition-[width] duration-300"
                             style={{ width: `${l3Pct}%` }}
                           />
                         </div>

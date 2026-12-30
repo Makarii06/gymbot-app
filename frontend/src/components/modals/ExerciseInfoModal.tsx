@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check, Clock, Download, Film, Loader2, Pencil, Star, TrendingUp } from 'lucide-react';
 import { api } from '../../api';
 import type { Exercise, MuscleRole } from '../../types';
 import { haptic } from '../../hooks/useTelegram';
@@ -150,23 +151,25 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
       {/* Зліва: назва, опис, теги */}
       <div className="flex-1 min-w-0 space-y-1.5">
         <div className="flex items-center gap-2 flex-wrap">
-          <h2 className="text-base font-bold text-white leading-snug break-words">
+          <h2 className="text-base font-semibold text-on-surface leading-snug break-words">
             {exercise.name}
           </h2>
           {exercise.is_system && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/25">
-              ⭐ Системна
+            <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-surface-elevated text-on-surface-muted border border-outline">
+              <Star className="h-3 w-3" strokeWidth={1.5} />
+              Системна
             </span>
           )}
           {exercise.tracking_type === 'duration' && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/25">
-              ⏱ На час
+            <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-surface-elevated text-on-surface-muted border border-outline">
+              <Clock className="h-3 w-3" strokeWidth={1.5} />
+              На час
             </span>
           )}
         </div>
 
         {exercise.description && (
-          <p className="text-xs text-gray-400 leading-relaxed line-clamp-3 whitespace-pre-wrap">
+          <p className="text-xs text-on-surface-muted leading-relaxed line-clamp-3 whitespace-pre-wrap">
             {exercise.description}
           </p>
         )}
@@ -176,7 +179,7 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
             {tags.map((tag) => (
               <span
                 key={tag.id}
-                className="px-2 py-0.5 bg-blue-500/15 text-blue-400 text-[10px] rounded-full border border-blue-500/20"
+                className="px-2 py-0.5 bg-surface-elevated text-on-surface-muted text-[10px] rounded-full border border-outline"
               >
                 {tag.name}
               </span>
@@ -191,18 +194,18 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
           <button
             type="button"
             onClick={onEdit}
-            className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-sm text-gray-200 transition"
+            className="h-8 w-8 rounded-lg bg-surface-elevated hover:border-outline-strong border border-outline flex items-center justify-center text-on-surface-muted hover:text-primary transition"
             aria-label="Редагувати вправу"
             title="Редагувати"
           >
-            ✏️
+            <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
           </button>
         )}
         {firstMedia && (
           <button
             type="button"
             onClick={() => setLightboxOpen(true)}
-            className="relative w-20 h-20 rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 flex-shrink-0 hover:border-teal-500/50 transition"
+            className="relative w-20 h-20 rounded-xl overflow-hidden bg-surface border border-outline flex-shrink-0 hover:border-outline-strong transition"
             aria-label="Відкрити медіа"
           >
             {firstMedia.media_type === 'image' ? (
@@ -212,13 +215,13 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
                 className="w-full h-full object-cover"
               />
             ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center bg-slate-800 text-2xl">
-                🎥
-                <span className="text-[9px] text-gray-400 mt-0.5">Відео</span>
+              <div className="w-full h-full flex flex-col items-center justify-center gap-1 bg-surface-elevated">
+                <Film className="h-6 w-6 text-on-surface-muted" strokeWidth={1.5} />
+                <span className="text-[10px] text-on-surface-subtle">Відео</span>
               </div>
             )}
             {media.length > 1 && (
-              <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-full bg-black/70 text-[9px] font-bold text-white">
+              <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-full bg-black/75 border border-white/15 font-mono text-[9px] font-semibold text-white tabular-nums">
                 {media.length}
               </span>
             )}
@@ -240,15 +243,15 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
         zIndex={zIndex}
       >
         {/* Вкладки */}
-        <div className="px-4 pt-3 pb-2 bg-slate-950 sticky top-0 z-10 border-b border-slate-800/70">
-          <div className="flex bg-slate-900 border border-slate-800 p-1 rounded-2xl gap-1">
+        <div className="px-4 pt-3 pb-2 bg-surface-card/95 backdrop-blur-md sticky top-0 z-10 border-b border-outline">
+          <div className="flex bg-surface border border-outline p-1 rounded-xl gap-1">
             <button
               type="button"
               onClick={() => setTab('overview')}
-              className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+              className={`flex-1 py-2 rounded-lg text-label-sm transition ${
                 tab === 'overview'
-                  ? 'bg-slate-800 text-white'
-                  : 'text-gray-500 hover:text-white'
+                  ? 'bg-primary text-on-primary font-semibold'
+                  : 'text-on-surface-subtle hover:text-on-surface'
               }`}
             >
               Огляд
@@ -256,10 +259,10 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
             <button
               type="button"
               onClick={() => setTab('history')}
-              className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+              className={`flex-1 py-2 rounded-lg text-label-sm transition ${
                 tab === 'history'
-                  ? 'bg-slate-800 text-white'
-                  : 'text-gray-500 hover:text-white'
+                  ? 'bg-primary text-on-primary font-semibold'
+                  : 'text-on-surface-subtle hover:text-on-surface'
               }`}
             >
               Статистика та історія
@@ -270,12 +273,12 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
         {tab === 'overview' && (
           <div className="p-4 space-y-4 pb-8">
             {/* Мапа тіла + список м'язів */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3">
+            <div className="bg-surface border border-outline rounded-2xl p-3">
               <div className="grid grid-cols-12 gap-3 items-start">
                 <div className="col-span-6">
                   <BodyMapSvg
                     highlights={highlights}
-                    accentColor="#14b8a6"
+                    accentColor="#FAFAFA"
                     views="both"
                     showLabels
                     className="w-full h-auto"
@@ -283,32 +286,32 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
                 </div>
 
                 <div className="col-span-6 space-y-1.5">
-                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
-                    Задіяні м'язи
+                  <p className="text-[11px] font-medium text-on-surface-subtle">
+                    Задіяні м&apos;язи
                   </p>
                   {sortedMuscles.length === 0 ? (
-                    <p className="text-xs text-gray-500 py-2">М'язи не вказані</p>
+                    <p className="text-xs text-on-surface-subtle py-2">М&apos;язи не вказані</p>
                   ) : (
                     <div className="space-y-1.5">
                       {sortedMuscles.map((m) => {
                         const weight = Number(m.activation_weight);
-                        const opacityClass =
+                        const cardClass =
                           m.role === 'primary'
-                            ? 'text-teal-300 border-teal-500/30 bg-teal-500/10'
+                            ? 'border-outline-strong bg-surface-elevated'
                             : m.role === 'secondary'
-                            ? 'text-teal-200/80 border-teal-500/20 bg-teal-500/5'
-                            : 'text-slate-300 border-slate-700 bg-slate-800/50';
+                            ? 'border-outline bg-surface-card'
+                            : 'border-outline bg-surface/60';
                         return (
                           <div
                             key={m.muscle_group_id}
-                            className={`rounded-xl border px-2.5 py-1.5 ${opacityClass}`}
+                            className={`rounded-xl border px-2.5 py-1.5 ${cardClass}`}
                           >
-                            <p className="text-[11px] font-semibold leading-tight text-white">
+                            <p className="text-[11px] font-semibold leading-tight text-on-surface">
                               {m.muscle_group?.name || '—'}
                             </p>
-                            <div className="flex items-center justify-between text-[10px] mt-0.5 opacity-90">
+                            <div className="flex items-center justify-between text-[10px] mt-0.5 text-on-surface-muted">
                               <span>{ROLE_LABELS[m.role] || m.role}</span>
-                              <span className="font-mono font-bold">
+                              <span className="font-mono font-semibold text-on-surface tabular-nums">
                                 {formatNum(weight.toFixed(2))}
                               </span>
                             </div>
@@ -323,27 +326,30 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
 
             {/* Деталі */}
             {exercise.details && (
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-1.5">
-                <h3 className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
+              <div className="bg-surface border border-outline rounded-2xl p-3.5 space-y-1.5">
+                <h3 className="text-[11px] font-medium text-on-surface-subtle">
                   Деталі
                 </h3>
-                <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-wrap">
+                <p className="text-sm text-on-surface-muted leading-relaxed whitespace-pre-wrap">
                   {exercise.details}
                 </p>
               </div>
             )}
 
             {/* Редагована особиста нотатка (нейтральний стиль) */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2">
+            <div className="bg-surface border border-outline rounded-2xl p-3.5 space-y-2">
               <div className="flex items-center justify-between">
-                <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
+                <label className="text-[11px] font-medium text-on-surface-subtle">
                   Особиста нотатка
                 </label>
                 {savingNote && (
-                  <span className="text-[10px] text-gray-400">Збереження...</span>
+                  <span className="text-[10px] text-on-surface-subtle">Збереження...</span>
                 )}
                 {!savingNote && noteSavedBadge && (
-                  <span className="text-[10px] text-teal-400 font-semibold">Збережено ✓</span>
+                  <span className="inline-flex items-center gap-1 text-[10px] text-success font-medium">
+                    <Check className="h-3 w-3" strokeWidth={2.25} />
+                    Збережено
+                  </span>
                 )}
               </div>
               <textarea
@@ -352,7 +358,7 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
                 onBlur={handleSaveNote}
                 placeholder="Ваші підказки: налаштування тренажера, хват, нюанси..."
                 rows={3}
-                className="w-full px-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-slate-600 transition resize-none"
+                className="w-full px-3 py-2.5 bg-surface-card border border-outline rounded-xl text-sm text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-outline-strong transition resize-none"
               />
               {noteDirty && (
                 <div className="flex justify-end">
@@ -360,7 +366,7 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
                     type="button"
                     onClick={handleSaveNote}
                     disabled={savingNote}
-                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-white transition disabled:opacity-50"
+                    className="px-3.5 py-1.5 rounded-xl bg-primary hover:opacity-90 text-xs font-semibold text-on-primary transition disabled:opacity-50"
                   >
                     Зберегти нотатку
                   </button>
@@ -370,32 +376,52 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
 
             {onToggleSelect && (
               <button
+                type="button"
                 onClick={onToggleSelect}
-                className={`w-full py-3.5 rounded-2xl font-bold text-sm transition ${
+                className={`w-full py-3.5 rounded-xl font-semibold text-sm transition inline-flex items-center justify-center gap-1.5 ${
                   isSelected
-                    ? 'bg-blue-600 hover:bg-blue-500 text-white'
-                    : 'bg-slate-800 hover:bg-slate-700 text-white border border-slate-700'
+                    ? 'bg-primary text-on-primary hover:opacity-90'
+                    : 'bg-surface-elevated hover:border-outline-strong text-on-surface border border-outline'
                 }`}
               >
-                {isSelected ? '✓ Вибрано — зняти виділення' : 'Виділити вправу'}
+                {isSelected ? (
+                  <>
+                    <Check className="h-4 w-4" strokeWidth={2.25} />
+                    <span>Вибрано — зняти виділення</span>
+                  </>
+                ) : (
+                  'Виділити вправу'
+                )}
               </button>
             )}
 
             {canSaveToMyGallery && (
               <button
+                type="button"
                 onClick={handleSaveForeign}
                 disabled={savingCopy || alreadySaved}
-                className={`w-full py-3 rounded-2xl font-bold text-sm transition ${
+                className={`w-full py-3 rounded-xl font-semibold text-sm transition inline-flex items-center justify-center gap-1.5 ${
                   alreadySaved
-                    ? 'bg-emerald-900/30 text-emerald-400 border border-emerald-800/40'
-                    : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                    ? 'bg-success/10 text-success border border-success/30'
+                    : 'bg-primary hover:opacity-90 text-on-primary'
                 }`}
               >
-                {savingCopy
-                  ? '⏳ Копіювання...'
-                  : alreadySaved
-                  ? '✓ Вже збережено у вашій галереї'
-                  : '⬇️ Зберегти собі в галерею'}
+                {savingCopy ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                    <span>Копіювання...</span>
+                  </>
+                ) : alreadySaved ? (
+                  <>
+                    <Check className="h-4 w-4" strokeWidth={2.25} />
+                    <span>Вже збережено у вашій галереї</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-4 w-4" strokeWidth={1.75} />
+                    <span>Зберегти собі в галерею</span>
+                  </>
+                )}
               </button>
             )}
           </div>
@@ -405,67 +431,71 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
           <div className="p-4 space-y-4 pb-8">
             {loadingHistory ? (
               <div className="flex justify-center py-12">
-                <div className="w-6 h-6 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+                <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
               </div>
             ) : !historyData || historyData.history.length === 0 ? (
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center space-y-1.5">
-                <p className="text-3xl">📈</p>
-                <p className="text-sm text-gray-400 font-medium">Ще немає виконаних тренувань</p>
-                <p className="text-xs text-gray-600">
-                  Після завершення сесії з цією вправою тут з'являться рекорди та історія
-                </p>
+              <div className="bg-surface border border-outline rounded-2xl p-8 text-center space-y-3">
+                <div className="h-14 w-14 rounded-full border border-outline bg-surface-elevated flex items-center justify-center mx-auto">
+                  <TrendingUp className="h-6 w-6 text-on-surface-muted" strokeWidth={1.5} />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-sm text-on-surface font-medium">Ще немає виконаних тренувань</p>
+                  <p className="text-xs text-on-surface-subtle">
+                    Після завершення сесії з цією вправою тут з&apos;являться рекорди та історія
+                  </p>
+                </div>
               </div>
             ) : (
               <>
                 {/* KPI */}
                 {isDuration ? (
                   <div className="grid grid-cols-3 gap-2">
-                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 text-center">
-                      <p className="text-base font-extrabold text-teal-400">
+                    <div className="bg-surface border border-outline rounded-xl p-3 text-center">
+                      <p className="font-mono text-base font-semibold text-primary tabular-nums">
                         {formatDuration(historyData.summary.max_duration_sec)}
                       </p>
-                      <p className="text-[10px] text-gray-500 mt-0.5">Макс. час</p>
+                      <p className="text-[10px] text-on-surface-subtle mt-0.5">Макс. час</p>
                     </div>
-                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 text-center">
-                      <p className="text-base font-extrabold text-white">
+                    <div className="bg-surface border border-outline rounded-xl p-3 text-center">
+                      <p className="font-mono text-base font-semibold text-on-surface tabular-nums">
                         {formatDuration(historyData.summary.total_duration_sec)}
                       </p>
-                      <p className="text-[10px] text-gray-500 mt-0.5">Сумарний час</p>
+                      <p className="text-[10px] text-on-surface-subtle mt-0.5">Сумарний час</p>
                     </div>
-                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 text-center">
-                      <p className="text-base font-extrabold text-white">
+                    <div className="bg-surface border border-outline rounded-xl p-3 text-center">
+                      <p className="font-mono text-base font-semibold text-on-surface tabular-nums">
                         {historyData.summary.total_working_sets}
                       </p>
-                      <p className="text-[10px] text-gray-500 mt-0.5">Підходів</p>
+                      <p className="text-[10px] text-on-surface-subtle mt-0.5">Підходів</p>
                     </div>
                   </div>
                 ) : (
                   <div className="grid grid-cols-3 gap-2">
-                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 text-center">
-                      <p className="text-base font-extrabold text-white">
+                    <div className="bg-surface border border-outline rounded-xl p-3 text-center">
+                      <p className="font-mono text-base font-semibold text-on-surface tabular-nums">
                         {historyData.summary.max_weight > 0
                           ? `${formatNum(historyData.summary.max_weight)} кг`
                           : '—'}
                       </p>
-                      <p className="text-[10px] text-gray-500 mt-0.5">Макс. вага</p>
+                      <p className="text-[10px] text-on-surface-subtle mt-0.5">Макс. вага</p>
                     </div>
-                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 text-center">
-                      <p className="text-base font-extrabold text-teal-400">
+                    <div className="bg-surface border border-outline rounded-xl p-3 text-center">
+                      <p className="font-mono text-base font-semibold text-primary tabular-nums">
                         {historyData.summary.estimated_1rm > 0
                           ? `${formatNum(historyData.summary.estimated_1rm)} кг`
                           : '—'}
                       </p>
-                      <p className="text-[10px] text-gray-500 mt-0.5">Розр. 1RM</p>
+                      <p className="text-[10px] text-on-surface-subtle mt-0.5">Розр. 1RM</p>
                     </div>
-                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 text-center">
-                      <p className="text-base font-extrabold text-white">
+                    <div className="bg-surface border border-outline rounded-xl p-3 text-center">
+                      <p className="font-mono text-base font-semibold text-on-surface tabular-nums">
                         {historyData.summary.best_set_weight > 0
                           ? `${formatNum(historyData.summary.best_set_weight)}×${historyData.summary.best_set_reps}`
                           : historyData.summary.best_set_reps > 0
                           ? `${historyData.summary.best_set_reps} повт`
                           : '—'}
                       </p>
-                      <p className="text-[10px] text-gray-500 mt-0.5">Найкр. підхід</p>
+                      <p className="text-[10px] text-on-surface-subtle mt-0.5">Найкр. підхід</p>
                     </div>
                   </div>
                 )}
@@ -477,13 +507,13 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
                     return (
                       <div
                         key={item.session_id}
-                        className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2"
+                        className="bg-surface border border-outline rounded-2xl p-3.5 space-y-2"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-bold text-white truncate">
+                          <p className="text-xs font-semibold text-on-surface truncate">
                             {item.session_title}
                           </p>
-                          <span className="text-[11px] text-gray-500 flex-shrink-0">
+                          <span className="font-mono text-[11px] text-on-surface-subtle tabular-nums flex-shrink-0">
                             {new Date(item.date + 'T00:00:00').toLocaleDateString('uk-UA')}
                           </span>
                         </div>
@@ -510,15 +540,15 @@ export const ExerciseInfoModal: React.FC<ExerciseInfoModalProps> = ({
                                 className="flex items-center gap-2 text-xs"
                               >
                                 <span
-                                  className={`w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-bold flex-shrink-0 ${
+                                  className={`w-5 h-5 rounded-md flex items-center justify-center font-mono text-[10px] font-semibold flex-shrink-0 ${
                                     s.is_warmup
-                                      ? 'bg-amber-500/15 text-amber-300 border border-amber-500/25'
-                                      : 'bg-slate-800 text-gray-300'
+                                      ? 'bg-surface-elevated text-on-surface-muted border border-outline-strong'
+                                      : 'bg-surface-elevated text-on-surface-muted'
                                   }`}
                                 >
                                   {label}
                                 </span>
-                                <span className="text-gray-200 font-medium">
+                                <span className="font-mono text-on-surface font-medium tabular-nums">
                                   {parts.length > 0 ? parts.join(' · ') : '—'}
                                 </span>
                               </div>

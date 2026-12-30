@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Check, GripVertical, MessageSquare, Pencil, RotateCcw, Sparkles, X } from 'lucide-react';
 import type { AiSessionSetDraft, Exercise, LastSetInfo, TrackingType } from '../../types';
 import {
   computeWorkIndices,
@@ -180,18 +181,18 @@ export const DraftExerciseCard: React.FC<DraftExerciseCardProps> = ({
       onDragOver={onDragOver}
       onDrop={onDrop}
       onDragEnd={onDragEnd}
-      className={`bg-slate-900 border rounded-2xl overflow-hidden transition ${
-        isDragOver ? 'border-violet-500 ring-1 ring-violet-500/40' : 'border-slate-800'
+      className={`bg-surface-card border rounded-2xl overflow-hidden transition ${
+        isDragOver ? 'border-primary ring-1 ring-primary/30' : 'border-outline'
       }`}
     >
       {/* Шапка вправи */}
       <div className="flex items-start gap-2 px-3 py-2.5">
         {!disabled && (
           <span
-            className="text-gray-600 cursor-grab active:cursor-grabbing text-sm select-none px-0.5 pt-0.5"
+            className="text-on-surface-dim cursor-grab active:cursor-grabbing select-none px-0.5 pt-0.5 flex items-center"
             title="Перетягніть для зміни порядку"
           >
-            ⋮⋮
+            <GripVertical className="h-4 w-4" strokeWidth={1.75} />
           </span>
         )}
 
@@ -201,8 +202,8 @@ export const DraftExerciseCard: React.FC<DraftExerciseCardProps> = ({
               type="button"
               onClick={handleTitleClick}
               disabled={!titleClickable}
-              className={`text-left text-sm font-bold text-white truncate max-w-full ${
-                titleClickable ? 'hover:text-violet-300 transition cursor-pointer' : 'cursor-default'
+              className={`text-left text-sm font-semibold text-on-surface truncate max-w-full ${
+                titleClickable ? 'hover:text-on-surface-muted transition cursor-pointer' : 'cursor-default'
               }`}
             >
               {name}
@@ -211,15 +212,16 @@ export const DraftExerciseCard: React.FC<DraftExerciseCardProps> = ({
               <button
                 type="button"
                 onClick={isDraftRef ? onJumpToDraft : undefined}
-                className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-teal-500/20 text-teal-300 border border-teal-500/40 flex-shrink-0 hover:bg-teal-500/30 transition"
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-surface-elevated text-on-surface border border-outline-strong flex-shrink-0 hover:border-primary/40 transition"
                 title={isDraftRef ? 'Перейти до редагування цієї вправи' : undefined}
               >
-                ✨ {isNewInline ? 'Нова' : 'З чернетки'}
+                <Sparkles className="h-2.5 w-2.5" strokeWidth={1.75} />
+                <span>{isNewInline ? 'Нова' : 'З чернетки'}</span>
               </button>
             )}
           </div>
           {description && (
-            <p className="text-[11px] text-gray-400 line-clamp-2 mt-0.5 leading-snug">
+            <p className="text-[11px] text-on-surface-subtle line-clamp-2 mt-0.5 leading-snug">
               {description}
             </p>
           )}
@@ -231,12 +233,15 @@ export const DraftExerciseCard: React.FC<DraftExerciseCardProps> = ({
           <button
             type="button"
             onClick={() => setEditingNote((v) => !v)}
-            className={`text-sm px-1 flex-shrink-0 transition ${
-              editingNote || note ? 'text-blue-400' : 'text-gray-500 hover:text-blue-400'
+            className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 transition ${
+              editingNote || note
+                ? 'text-on-surface bg-surface-elevated border border-outline'
+                : 'text-on-surface-dim hover:text-on-surface'
             }`}
             title="Нотатка до вправи"
+            aria-label="Нотатка до вправи"
           >
-            ✏️
+            <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
           </button>
         )}
 
@@ -244,25 +249,29 @@ export const DraftExerciseCard: React.FC<DraftExerciseCardProps> = ({
           <button
             type="button"
             onClick={onRemove}
-            className="text-xs px-2 py-1 rounded-lg text-gray-600 border border-slate-700 hover:text-red-400 hover:border-red-900 transition flex-shrink-0"
+            className="w-7 h-7 rounded-lg text-on-surface-dim border border-outline hover:text-danger hover:border-danger/40 hover:bg-danger/10 flex items-center justify-center transition flex-shrink-0"
             title="Видалити вправу"
+            aria-label="Видалити вправу"
           >
-            ✕
+            <X className="h-3.5 w-3.5" strokeWidth={1.75} />
           </button>
         )}
       </div>
 
       {/* Плашка минулого разу */}
       {lastSummary && (
-        <div className="mx-3 mb-2 px-2.5 py-1.5 bg-cyan-950/35 border border-cyan-800/30 rounded-xl flex items-center justify-between gap-2">
-          <p className="text-[11px] text-cyan-300/90 truncate">↺ Минулого разу: {lastSummary}</p>
+        <div className="mx-3 mb-2 px-2.5 py-1.5 bg-surface-elevated border border-outline rounded-xl flex items-center justify-between gap-2">
+          <p className="text-[11px] text-on-surface-muted font-mono tabular-nums truncate">
+            Минулого разу: {lastSummary}
+          </p>
           {!disabled && fillableCount > 0 && (
             <button
               type="button"
               onClick={applyLastSets}
-              className="flex-shrink-0 px-2 py-0.5 rounded-lg bg-cyan-700/30 hover:bg-cyan-700/50 border border-cyan-600/40 text-[10px] font-semibold text-cyan-200 transition"
+              className="flex-shrink-0 px-2 py-0.5 rounded-lg bg-surface border border-outline-strong hover:border-primary/40 text-[10px] font-semibold text-on-surface inline-flex items-center gap-1 transition"
             >
-              ↺ Підставити
+              <RotateCcw className="h-3 w-3" strokeWidth={1.75} />
+              <span>Підставити</span>
             </button>
           )}
         </div>
@@ -277,38 +286,40 @@ export const DraftExerciseCard: React.FC<DraftExerciseCardProps> = ({
             placeholder="Коментар до цієї вправи..."
             rows={2}
             autoFocus
-            className="flex-1 text-xs bg-slate-800 border border-blue-700/60 rounded-xl px-3 py-2 text-gray-300 placeholder-gray-600 focus:outline-none resize-none"
+            className="flex-1 text-xs bg-surface border border-outline-strong rounded-xl px-3 py-2 text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary resize-none"
           />
           <button
             type="button"
             onClick={() => setEditingNote(false)}
-            className="w-9 h-9 flex items-center justify-center bg-blue-600 hover:bg-blue-500 rounded-xl text-white transition flex-shrink-0"
+            aria-label="Зберегти нотатку"
+            className="w-9 h-9 flex items-center justify-center bg-primary text-on-primary active:opacity-85 rounded-xl transition flex-shrink-0"
           >
-            ✓
+            <Check className="h-4 w-4" strokeWidth={2} />
           </button>
         </div>
       ) : note ? (
         <div
-          className={`mx-3 mb-2 px-2.5 py-1.5 bg-slate-800/60 border border-slate-700/50 rounded-lg ${
-            !disabled ? 'cursor-pointer hover:border-slate-600' : ''
+          className={`mx-3 mb-2 px-2.5 py-1.5 bg-surface-elevated border border-outline rounded-lg flex items-start gap-1.5 ${
+            !disabled ? 'cursor-pointer hover:border-outline-strong' : ''
           } transition`}
           onClick={() => !disabled && setEditingNote(true)}
         >
-          <p className="text-xs text-gray-400">💬 {note}</p>
+          <MessageSquare className="h-3 w-3 text-on-surface-subtle flex-shrink-0 mt-0.5" strokeWidth={1.75} />
+          <p className="text-xs text-on-surface-muted">{note}</p>
         </div>
       ) : null}
 
       {/* Заголовки колонок */}
-      <div className="flex items-center gap-1.5 px-4 pb-1 text-[10px] text-gray-500 uppercase tracking-wider font-semibold">
+      <div className="flex items-center gap-1.5 px-4 pb-1 text-[11px] text-on-surface-subtle font-medium">
         <div className="w-7 text-center flex-shrink-0">#</div>
         {cols.reps && <div className="flex-1 min-w-0 text-center">Повт</div>}
         {cols.reps && cols.weight && <div className="w-3 flex-shrink-0" />}
         {cols.weight && <div className="flex-1 min-w-0 text-center">Вага (кг)</div>}
         {cols.duration && (
-          <div className={`${compactExtraClass} text-center text-cyan-400/80`}>Сек</div>
+          <div className={`${compactExtraClass} text-center`}>Сек</div>
         )}
         {cols.rpe && (
-          <div className={`${compactExtraClass} text-center text-violet-400/80`}>RPE</div>
+          <div className={`${compactExtraClass} text-center`}>RPE</div>
         )}
         {!disabled && <div className="w-7 flex-shrink-0" />}
       </div>
@@ -324,7 +335,7 @@ export const DraftExerciseCard: React.FC<DraftExerciseCardProps> = ({
           return (
             <div
               key={idx}
-              className="flex items-center gap-1.5 px-1.5 py-1 rounded-xl bg-slate-950/40"
+              className="flex items-center gap-1.5 px-1.5 py-1 rounded-xl bg-surface/70 border border-outline"
             >
               <div className="w-7 flex justify-center flex-shrink-0">
                 <SetIndexBadge
@@ -348,12 +359,12 @@ export const DraftExerciseCard: React.FC<DraftExerciseCardProps> = ({
                     updateSet(idx, { planned_reps: parsed.min, planned_reps_max: parsed.max });
                   }}
                   placeholder={ref?.reps != null ? String(ref.reps) : '8-12'}
-                  className="flex-1 min-w-0 px-2 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-center text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 disabled:opacity-60"
+                  className="flex-1 min-w-0 px-2 py-1.5 bg-surface border border-outline rounded-lg text-center font-mono text-sm tabular-nums text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary disabled:opacity-60 transition"
                 />
               )}
 
               {cols.reps && cols.weight && (
-                <span className="w-3 text-center text-xs text-gray-600 flex-shrink-0">×</span>
+                <span className="w-3 text-center text-xs text-on-surface-dim flex-shrink-0">×</span>
               )}
 
               {cols.weight && (
@@ -370,7 +381,7 @@ export const DraftExerciseCard: React.FC<DraftExerciseCardProps> = ({
                     });
                   }}
                   placeholder={ref?.weight != null ? formatNum(ref.weight) : '0'}
-                  className="flex-1 min-w-0 px-2 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-center text-sm text-white placeholder-gray-600 focus:outline-none focus:border-emerald-500 disabled:opacity-60"
+                  className="flex-1 min-w-0 px-2 py-1.5 bg-surface border border-outline rounded-lg text-center font-mono text-sm tabular-nums text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary disabled:opacity-60 transition"
                 />
               )}
 
@@ -387,7 +398,7 @@ export const DraftExerciseCard: React.FC<DraftExerciseCardProps> = ({
                     });
                   }}
                   placeholder={ref?.duration_sec != null ? String(ref.duration_sec) : '60'}
-                  className={`${compactExtraClass} px-1.5 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-center text-sm text-cyan-200 placeholder-gray-600 focus:outline-none focus:border-cyan-500 disabled:opacity-60`}
+                  className={`${compactExtraClass} px-1.5 py-1.5 bg-surface border border-outline rounded-lg text-center font-mono text-sm tabular-nums text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary disabled:opacity-60 transition`}
                 />
               )}
 
@@ -400,7 +411,7 @@ export const DraftExerciseCard: React.FC<DraftExerciseCardProps> = ({
                   defaultValue={formatNum(st.planned_rpe)}
                   onBlur={(e) => updateSet(idx, { planned_rpe: parseRpe(e.target.value) })}
                   placeholder={ref?.rpe != null ? formatNum(ref.rpe) : '8'}
-                  className={`${compactExtraClass} px-1.5 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-center text-sm text-violet-200 placeholder-gray-600 focus:outline-none focus:border-violet-500 disabled:opacity-60`}
+                  className={`${compactExtraClass} px-1.5 py-1.5 bg-surface border border-outline rounded-lg text-center font-mono text-sm tabular-nums text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary disabled:opacity-60 transition`}
                 />
               )}
 
@@ -408,10 +419,11 @@ export const DraftExerciseCard: React.FC<DraftExerciseCardProps> = ({
                 <button
                   type="button"
                   onClick={() => onSetsChange(sets.filter((_, i) => i !== idx))}
-                  className="w-7 h-7 rounded-lg text-gray-600 hover:text-red-400 hover:bg-red-900/20 flex items-center justify-center text-xs transition flex-shrink-0"
+                  className="w-7 h-7 rounded-lg text-on-surface-dim hover:text-danger hover:bg-danger/10 flex items-center justify-center transition flex-shrink-0"
                   title="Видалити підхід"
+                  aria-label="Видалити підхід"
                 >
-                  ✕
+                  <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </button>
               )}
             </div>

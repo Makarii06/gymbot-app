@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Check, Plus, Search } from 'lucide-react';
 import { api } from '../../api';
 import { toast } from '../ui/ToastProvider';
 import { PopupModal } from './PopupModal';
@@ -94,37 +95,40 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
     <PopupModal
       isOpen={isOpen}
       onClose={onClose}
-      title="🏷 Вибір тегів"
+      title="Вибір тегів"
       zIndex={zIndex}
       expandable
     >
       <div className="flex flex-col flex-1 min-h-0 space-y-3">
         {/* Пошук */}
         <div className="relative flex-shrink-0">
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">🔍</span>
+          <Search
+            className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-subtle pointer-events-none"
+            strokeWidth={1.5}
+          />
           <input
             type="text"
             placeholder="Пошук тегу..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-8 pr-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition"
+            className="w-full pl-9 pr-3 py-2.5 bg-surface border border-outline rounded-xl text-sm text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-outline-strong transition"
           />
         </div>
 
         {/* Список тегів */}
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-1 pr-1">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1">
           {isLoading && (
             <div className="flex justify-center py-4">
-              <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+              <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
             </div>
           )}
           {!isLoading && filtered.map((tag) => (
             <label
               key={tag.id}
-              className={`flex items-center gap-3 p-2.5 rounded-xl cursor-pointer transition ${
+              className={`flex items-center gap-3 p-2.5 rounded-xl cursor-pointer border transition ${
                 selected.has(tag.id)
-                  ? 'bg-blue-500/15 border border-blue-500/30'
-                  : 'bg-slate-800 border border-transparent hover:border-slate-700'
+                  ? 'bg-surface-elevated border-primary/50'
+                  : 'bg-surface border-outline hover:border-outline-strong'
               }`}
             >
               <input
@@ -134,30 +138,32 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
                 className="sr-only"
               />
               <div
-                className={`w-5 h-5 rounded-md border-2 flex items-center justify-center flex-shrink-0 transition ${
-                  selected.has(tag.id) ? 'bg-blue-500 border-blue-500' : 'border-slate-600'
+                className={`w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 transition ${
+                  selected.has(tag.id)
+                    ? 'bg-primary border-primary text-on-primary'
+                    : 'border-outline-strong bg-surface-card'
                 }`}
               >
-                {selected.has(tag.id) && <span className="text-[10px] text-white font-bold">✓</span>}
+                {selected.has(tag.id) && <Check className="h-3 w-3" strokeWidth={2.5} />}
               </div>
-              <span className="text-sm text-white flex-1">{tag.name}</span>
+              <span className="text-sm text-on-surface flex-1">{tag.name}</span>
               {tag.is_system && (
-                <span className="text-[10px] text-gray-500 bg-slate-700 px-1.5 py-0.5 rounded-full">
+                <span className="text-[10px] text-on-surface-subtle bg-surface-elevated border border-outline px-2 py-0.5 rounded-full">
                   система
                 </span>
               )}
             </label>
           ))}
           {!isLoading && filtered.length === 0 && (
-            <p className="text-center text-gray-500 text-sm py-3">
+            <p className="text-center text-on-surface-subtle text-sm py-3">
               {search ? `Тег "${search}" не знайдено` : 'Тегів ще немає'}
             </p>
           )}
         </div>
 
         {/* Створити новий тег */}
-        <div className="border-t border-slate-700 pt-3 flex-shrink-0">
-          <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-2">
+        <div className="border-t border-outline pt-3 flex-shrink-0">
+          <p className="text-[11px] font-medium text-on-surface-subtle mb-2">
             Новий тег
           </p>
           <div className="flex gap-2">
@@ -165,31 +171,53 @@ export const TagPickerModal: React.FC<TagPickerModalProps> = ({
               type="text"
               value={newTagName}
               onChange={(e) => setNewTagName(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleCreateTag()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                  handleCreateTag();
+                }
+              }}
               placeholder="напр: кардіо"
-              className="flex-1 px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition"
+              className="flex-1 px-3 py-2 bg-surface border border-outline rounded-xl text-sm text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary transition"
             />
             <button
+              type="button"
               onClick={handleCreateTag}
               disabled={!newTagName.trim() || isCreating}
-              className="px-3 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 disabled:text-gray-500 rounded-xl text-sm font-bold transition"
+              className="px-3 py-2 bg-surface-elevated hover:border-primary/50 border border-outline-strong disabled:opacity-40 text-on-surface rounded-xl text-xs font-semibold transition inline-flex items-center gap-1"
             >
-              {isCreating ? '...' : '+ Додати'}
+              {isCreating ? (
+                '...'
+              ) : (
+                <>
+                  <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                  <span>Додати</span>
+                </>
+              )}
             </button>
           </div>
           {newTagName && (
-            <p className="text-[11px] text-gray-500 mt-1 ml-1">
-              Буде збережено як: <span className="text-blue-400">"{newTagName.trim().toLowerCase()}"</span>
+            <p className="text-[11px] text-on-surface-subtle mt-1 ml-1">
+              Буде збережено як:{' '}
+              <span className="font-mono text-on-surface">
+                &quot;{newTagName.trim().toLowerCase()}&quot;
+              </span>
             </p>
           )}
         </div>
 
         {/* Підтвердження */}
         <button
+          type="button"
           onClick={handleConfirm}
-          className="flex-shrink-0 w-full py-3 rounded-2xl font-bold text-sm bg-blue-600 hover:bg-blue-500 transition"
+          className="flex-shrink-0 w-full py-3 rounded-xl font-semibold text-sm bg-primary hover:opacity-90 text-on-primary transition inline-flex items-center justify-center gap-1.5"
         >
-          ✓ Застосувати {selected.size > 0 ? `(${selected.size})` : ''}
+          <Check className="h-4 w-4" strokeWidth={2.25} />
+          <span>
+            Застосувати{' '}
+            {selected.size > 0 && (
+              <span className="font-mono tabular-nums">({selected.size})</span>
+            )}
+          </span>
         </button>
       </div>
     </PopupModal>

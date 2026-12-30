@@ -1,5 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import {
+  Bell,
+  BellOff,
+  Calendar,
+  Check,
+  Clock,
+  GripVertical,
+  Loader2,
+  MessageSquare,
+  Plus,
+  RotateCcw,
+  Sparkles,
+  User,
+  X,
+} from 'lucide-react';
 import { api } from '../../api';
 import { haptic } from '../../hooks/useTelegram';
 import type {
@@ -30,6 +45,7 @@ import { FullscreenModal } from '../modals/FullscreenModal';
 import { AddSetDragBar } from '../sets/AddSetDragBar';
 import { ColumnConfigButton } from '../sets/ColumnConfigButton';
 import { SetIndexBadge } from '../sets/SetIndexBadge';
+import { toast } from '../ui/ToastProvider';
 
 interface LocalSetDraft {
   localId: string;
@@ -373,7 +389,7 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
       queryClient.invalidateQueries({ queryKey: ['my-students'] });
       onCreated(created);
     } catch (e: any) {
-      alert(`Помилка створення тренування: ${e.message}`);
+      toast.error(`Помилка створення тренування: ${e.message}`);
     } finally {
       setSaving(false);
     }
@@ -391,12 +407,13 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Назва тренування..."
-            className="w-full bg-transparent text-base font-bold text-white placeholder-gray-500 focus:outline-none border-b border-transparent focus:border-violet-500 pb-0.5 transition"
+            className="w-full bg-transparent text-base font-semibold text-on-surface placeholder:text-on-surface-dim focus:outline-none border-b border-transparent focus:border-primary pb-0.5 transition"
           />
         }
         headerCenter={
-          <span className="text-[11px] font-semibold px-2 py-1 rounded-full bg-violet-500/20 border border-violet-500/40 text-violet-300">
-            ✨ Чернетка
+          <span className="text-[11px] font-semibold px-2 py-1 rounded-full bg-surface-elevated border border-outline-strong text-on-surface inline-flex items-center gap-1">
+            <Sparkles className="h-3 w-3" strokeWidth={1.75} />
+            <span>Чернетка</span>
           </span>
         }
         footer={
@@ -407,17 +424,28 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
                 onClick={() => setNotifyStudent((v) => !v)}
                 className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-xs font-semibold transition ${
                   notifyStudent
-                    ? 'bg-fuchsia-950/30 border-fuchsia-700/50 text-fuchsia-200'
-                    : 'bg-slate-900 border-slate-800 text-gray-400'
+                    ? 'bg-surface-card border-outline-strong text-on-surface'
+                    : 'bg-surface-card border-outline text-on-surface-muted'
                 }`}
               >
-                <span>🔔 Сповістити учня в Telegram</span>
+                <span className="inline-flex items-center gap-2">
+                  {notifyStudent ? (
+                    <Bell className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  ) : (
+                    <BellOff className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  )}
+                  <span>Сповістити учня в Telegram</span>
+                </span>
                 <span
-                  className={`w-8 h-4.5 rounded-full flex items-center px-0.5 transition ${
-                    notifyStudent ? 'bg-fuchsia-600 justify-end' : 'bg-slate-700 justify-start'
+                  className={`w-9 h-5 rounded-full flex items-center px-0.5 transition ${
+                    notifyStudent ? 'bg-primary justify-end' : 'bg-outline-strong justify-start'
                   }`}
                 >
-                  <span className="w-3.5 h-3.5 rounded-full bg-white shadow" />
+                  <span
+                    className={`w-4 h-4 rounded-full shadow ${
+                      notifyStudent ? 'bg-on-primary' : 'bg-on-surface'
+                    }`}
+                  />
                 </span>
               </button>
             )}
@@ -426,7 +454,7 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
                 type="button"
                 onClick={handleRequestClose}
                 disabled={saving}
-                className="px-4 py-3 rounded-2xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 text-gray-300 border border-slate-700 transition disabled:opacity-50"
+                className="px-4 py-3 rounded-2xl text-sm font-semibold bg-surface-elevated border border-outline-strong text-on-surface transition disabled:opacity-50"
               >
                 Скасувати
               </button>
@@ -434,9 +462,19 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
                 type="button"
                 onClick={handleSubmit}
                 disabled={!title.trim() || saving}
-                className="flex-1 py-3 rounded-2xl text-sm font-bold bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 disabled:opacity-50 text-white shadow-lg transition"
+                className="flex-1 py-3 rounded-2xl text-sm font-semibold bg-primary text-on-primary active:opacity-85 disabled:opacity-50 transition inline-flex items-center justify-center gap-1.5"
               >
-                {saving ? '⏳ Створення...' : '✓ Створити тренування'}
+                {saving ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                    <span>Створення...</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="h-4 w-4" strokeWidth={2} />
+                    <span>Створити тренування</span>
+                  </>
+                )}
               </button>
             </div>
           </div>
@@ -445,39 +483,40 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
         <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3 pb-8">
           {/* Контекстні плашки */}
           {isForStudent && (
-            <div className="px-3 py-2 rounded-2xl bg-fuchsia-950/30 border border-fuchsia-700/40 flex items-center gap-2 text-xs text-fuchsia-200 font-semibold">
-              <span>👤</span>
+            <div className="px-3 py-2 rounded-2xl bg-surface-card border border-outline-strong flex items-center gap-2 text-xs text-on-surface font-semibold">
+              <User className="h-3.5 w-3.5 text-on-surface-muted flex-shrink-0" strokeWidth={1.75} />
               <span className="truncate">Для учня: {draft.assign_to_student_name}</span>
             </div>
           )}
           {assistantMessage && (
-            <div className="px-3 py-2 rounded-2xl bg-violet-950/30 border border-violet-700/40 text-xs text-violet-200 leading-relaxed">
-              <span className="mr-1.5">✨</span>
-              {assistantMessage}
+            <div className="px-3 py-2 rounded-2xl bg-surface-card border border-outline text-xs text-on-surface leading-relaxed flex items-start gap-2">
+              <Sparkles className="h-3.5 w-3.5 text-on-surface-muted flex-shrink-0 mt-0.5" strokeWidth={1.75} />
+              <span>{assistantMessage}</span>
             </div>
           )}
 
           {/* Мета-дані */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2.5">
+          <div className="bg-surface-card border border-outline rounded-2xl p-3 space-y-2.5">
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setIsDatePickerOpen(true)}
-                className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-gray-200 transition"
+                className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-surface-elevated hover:border-outline-strong border border-outline text-xs font-semibold font-mono tabular-nums text-on-surface transition"
               >
-                <span>📅</span>
+                <Calendar className="h-3.5 w-3.5 text-on-surface-muted" strokeWidth={1.75} />
                 <span>{dateLabel}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setShowRestPicker((v) => !v)}
-                className={`px-3 py-2 rounded-xl border text-xs font-semibold transition ${
+                className={`px-3 py-2 rounded-xl border text-xs font-semibold font-mono tabular-nums transition inline-flex items-center gap-1.5 ${
                   showRestPicker
-                    ? 'bg-amber-900/30 border-amber-600/60 text-amber-300'
-                    : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-gray-200'
+                    ? 'bg-surface-elevated border-primary text-on-surface'
+                    : 'bg-surface-elevated hover:border-outline-strong border-outline text-on-surface'
                 }`}
               >
-                ⏱ {restSeconds} с
+                <Clock className="h-3.5 w-3.5 text-on-surface-muted" strokeWidth={1.75} />
+                <span>{restSeconds} с</span>
               </button>
             </div>
 
@@ -491,10 +530,10 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
                       setRestSeconds(sec);
                       setShowRestPicker(false);
                     }}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+                    className={`px-2.5 py-1 rounded-lg text-xs font-mono tabular-nums font-semibold transition ${
                       restSeconds === sec
-                        ? 'bg-amber-500 text-slate-950'
-                        : 'bg-slate-800 text-gray-300 border border-slate-700'
+                        ? 'bg-primary text-on-primary'
+                        : 'bg-surface text-on-surface-muted border border-outline hover:text-on-surface'
                     }`}
                   >
                     {sec}с
@@ -509,7 +548,7 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
                     const v = parseInt(e.target.value, 10);
                     if (Number.isFinite(v)) setRestSeconds(Math.max(10, Math.min(600, v)));
                   }}
-                  className="w-16 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white text-center focus:outline-none focus:border-amber-500"
+                  className="w-16 px-2 py-1 rounded-lg bg-surface border border-outline text-xs font-mono tabular-nums text-on-surface text-center focus:outline-none focus:border-primary"
                 />
               </div>
             )}
@@ -519,15 +558,15 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
               onChange={(e) => setDescription(e.target.value)}
               rows={2}
               placeholder="Опис або коментар до тренування (необов'язково)..."
-              className="w-full px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-xs text-gray-200 placeholder-gray-600 resize-none focus:outline-none focus:border-violet-500 transition"
+              className="w-full px-3 py-2 rounded-xl bg-surface border border-outline text-xs text-on-surface placeholder:text-on-surface-dim resize-none focus:outline-none focus:border-primary transition"
             />
           </div>
 
           {/* Список вправ */}
           <div className="space-y-3">
             {exercises.length === 0 && (
-              <div className="text-center py-8 px-4 rounded-2xl border border-dashed border-slate-800 text-xs text-gray-500">
-                Поки немає вправ у чернетці. Натисни «+ Додати вправу» нижче.
+              <div className="text-center py-8 px-4 rounded-2xl border border-dashed border-outline text-xs text-on-surface-subtle">
+                Поки немає вправ у чернетці. Натисни «Додати вправу» нижче.
               </div>
             )}
 
@@ -561,19 +600,19 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
                     setDragSrcId(null);
                     setDragOverId(null);
                   }}
-                  className={`bg-slate-900 border rounded-2xl overflow-hidden transition ${
+                  className={`bg-surface-card border rounded-2xl overflow-hidden transition ${
                     dragOverId === ex.localId
-                      ? 'border-violet-500 ring-1 ring-violet-500/40'
-                      : 'border-slate-800'
+                      ? 'border-primary ring-1 ring-primary/30'
+                      : 'border-outline'
                   }`}
                 >
                   {/* Шапка вправи */}
-                  <div className="flex items-center gap-2 px-3 py-2.5 border-b border-slate-800/70">
+                  <div className="flex items-center gap-2 px-3 py-2.5 border-b border-outline">
                     <span
-                      className="text-gray-600 cursor-grab active:cursor-grabbing text-sm select-none px-0.5"
+                      className="text-on-surface-dim cursor-grab active:cursor-grabbing select-none px-0.5 flex items-center"
                       title="Перетягніть для зміни порядку"
                     >
-                      ⋮⋮
+                      <GripVertical className="h-4 w-4" strokeWidth={1.75} />
                     </span>
                     <button
                       type="button"
@@ -582,15 +621,16 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
                       className="flex-1 min-w-0 text-left"
                     >
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-bold text-sm text-white truncate">{exName}</span>
+                        <span className="font-semibold text-sm text-on-surface truncate">{exName}</span>
                         {isNew && (
-                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-violet-500/20 border border-violet-500/40 text-violet-300 flex-shrink-0">
-                            ✨ Нова
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-surface-elevated border border-outline-strong text-on-surface flex-shrink-0">
+                            <Sparkles className="h-2.5 w-2.5" strokeWidth={1.75} />
+                            <span>Нова</span>
                           </span>
                         )}
                       </div>
                       {isNew && newMuscles && (
-                        <p className="text-[10px] text-teal-400/90 truncate mt-0.5">{newMuscles}</p>
+                        <p className="text-[11px] text-on-surface-subtle truncate mt-0.5">{newMuscles}</p>
                       )}
                     </button>
                     <ColumnConfigButton
@@ -602,53 +642,59 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleRemoveExercise(ex.localId)}
-                      className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-red-900/40 text-gray-500 hover:text-red-400 flex items-center justify-center text-xs transition flex-shrink-0"
+                      className="w-7 h-7 rounded-lg bg-surface-elevated border border-outline hover:border-danger/40 hover:bg-danger/10 text-on-surface-dim hover:text-danger flex items-center justify-center transition flex-shrink-0"
                       title="Видалити вправу"
+                      aria-label="Видалити вправу"
                     >
-                      ✕
+                      <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </button>
                   </div>
 
                   {/* Минулий раз */}
                   {lastSummary && (
-                    <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-slate-950/40 border-b border-slate-800/60">
-                      <span className="text-[11px] text-gray-400 truncate">
-                        Минулого разу: <span className="text-gray-300">{lastSummary}</span>
+                    <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-surface-elevated border-b border-outline">
+                      <span className="text-[11px] text-on-surface-muted truncate">
+                        Минулого разу:{' '}
+                        <span className="font-mono tabular-nums text-on-surface">{lastSummary}</span>
                       </span>
                       <button
                         type="button"
                         onClick={() => handleApplyLastSets(ex.localId)}
-                        className="text-[10px] font-semibold text-blue-400 hover:text-blue-300 whitespace-nowrap flex-shrink-0"
+                        className="px-2 py-0.5 rounded-lg bg-surface border border-outline-strong hover:border-primary/40 text-[10px] font-semibold text-on-surface whitespace-nowrap flex-shrink-0 inline-flex items-center gap-1 transition"
                       >
-                        ↺ Підставити
+                        <RotateCcw className="h-3 w-3" strokeWidth={1.75} />
+                        <span>Підставити</span>
                       </button>
                     </div>
                   )}
 
                   {/* Нотатка до вправи */}
                   <div className="px-3 pt-2">
-                    <input
-                      type="text"
-                      value={ex.note}
-                      onChange={(e) =>
-                        updateExercise(ex.localId, (cur) => ({ ...cur, note: e.target.value }))
-                      }
-                      placeholder="💬 Коментар до вправи (необов'язково)"
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950/50 border border-slate-800/80 text-xs text-gray-300 placeholder-gray-600 focus:outline-none focus:border-violet-500 transition"
-                    />
+                    <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-surface border border-outline focus-within:border-primary transition">
+                      <MessageSquare className="h-3.5 w-3.5 text-on-surface-dim flex-shrink-0" strokeWidth={1.75} />
+                      <input
+                        type="text"
+                        value={ex.note}
+                        onChange={(e) =>
+                          updateExercise(ex.localId, (cur) => ({ ...cur, note: e.target.value }))
+                        }
+                        placeholder="Коментар до вправи (необов'язково)"
+                        className="flex-1 min-w-0 bg-transparent text-xs text-on-surface placeholder:text-on-surface-dim focus:outline-none"
+                      />
+                    </div>
                   </div>
 
                   {/* Заголовки колонок */}
-                  <div className="flex items-center gap-1.5 px-4 pt-2 pb-1 text-[10px] text-gray-500 uppercase tracking-wider font-semibold">
+                  <div className="flex items-center gap-1.5 px-4 pt-2 pb-1 text-[11px] text-on-surface-subtle font-medium">
                     <div className="w-7 text-center flex-shrink-0">#</div>
                     {ex.cols.reps && <div className="flex-1 min-w-0 text-center">Повт</div>}
                     {ex.cols.reps && ex.cols.weight && <div className="w-3 flex-shrink-0" />}
                     {ex.cols.weight && <div className="flex-1 min-w-0 text-center">Вага (кг)</div>}
                     {ex.cols.duration && (
-                      <div className={`${compactExtraClass} text-center text-cyan-400/80`}>Сек</div>
+                      <div className={`${compactExtraClass} text-center`}>Сек</div>
                     )}
                     {ex.cols.rpe && (
-                      <div className={`${compactExtraClass} text-center text-violet-400/80`}>RPE</div>
+                      <div className={`${compactExtraClass} text-center`}>RPE</div>
                     )}
                     <div className="w-7 flex-shrink-0" />
                   </div>
@@ -663,7 +709,7 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
                       return (
                         <div
                           key={st.localId}
-                          className="flex items-center gap-1.5 px-1.5 py-1 rounded-xl bg-slate-950/40"
+                          className="flex items-center gap-1.5 px-1.5 py-1 rounded-xl bg-surface/70 border border-outline"
                         >
                           <div className="w-7 flex justify-center flex-shrink-0">
                             <SetIndexBadge
@@ -685,12 +731,12 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
                                 handleUpdateSet(ex.localId, st.localId, { reps: e.target.value })
                               }
                               placeholder={ref?.reps != null ? String(ref.reps) : '8-12'}
-                              className="flex-1 min-w-0 px-2 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-center text-sm text-white placeholder-gray-600 focus:outline-none focus:border-blue-500"
+                              className="flex-1 min-w-0 px-2 py-1.5 bg-surface border border-outline rounded-lg text-center font-mono text-sm tabular-nums text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary transition"
                             />
                           )}
 
                           {ex.cols.reps && ex.cols.weight && (
-                            <span className="w-3 text-center text-xs text-gray-600 flex-shrink-0">×</span>
+                            <span className="w-3 text-center text-xs text-on-surface-dim flex-shrink-0">×</span>
                           )}
 
                           {ex.cols.weight && (
@@ -702,7 +748,7 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
                                 handleUpdateSet(ex.localId, st.localId, { weight: e.target.value })
                               }
                               placeholder={ref?.weight != null ? formatNum(ref.weight) : '0'}
-                              className="flex-1 min-w-0 px-2 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-center text-sm text-white placeholder-gray-600 focus:outline-none focus:border-emerald-500"
+                              className="flex-1 min-w-0 px-2 py-1.5 bg-surface border border-outline rounded-lg text-center font-mono text-sm tabular-nums text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary transition"
                             />
                           )}
 
@@ -715,7 +761,7 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
                                 handleUpdateSet(ex.localId, st.localId, { dur: e.target.value })
                               }
                               placeholder={ref?.duration_sec != null ? String(ref.duration_sec) : '60'}
-                              className={`${compactExtraClass} px-1.5 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-center text-sm text-cyan-200 placeholder-gray-600 focus:outline-none focus:border-cyan-500`}
+                              className={`${compactExtraClass} px-1.5 py-1.5 bg-surface border border-outline rounded-lg text-center font-mono text-sm tabular-nums text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary transition`}
                             />
                           )}
 
@@ -728,17 +774,18 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
                                 handleUpdateSet(ex.localId, st.localId, { rpe: e.target.value })
                               }
                               placeholder={ref?.rpe != null ? formatNum(ref.rpe) : '8'}
-                              className={`${compactExtraClass} px-1.5 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-center text-sm text-violet-200 placeholder-gray-600 focus:outline-none focus:border-violet-500`}
+                              className={`${compactExtraClass} px-1.5 py-1.5 bg-surface border border-outline rounded-lg text-center font-mono text-sm tabular-nums text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary transition`}
                             />
                           )}
 
                           <button
                             type="button"
                             onClick={() => handleDeleteSet(ex.localId, st.localId)}
-                            className="w-7 h-7 rounded-lg text-gray-600 hover:text-red-400 hover:bg-red-900/20 flex items-center justify-center text-xs transition flex-shrink-0"
+                            className="w-7 h-7 rounded-lg text-on-surface-dim hover:text-danger hover:bg-danger/10 flex items-center justify-center transition flex-shrink-0"
                             title="Видалити підхід"
+                            aria-label="Видалити підхід"
                           >
-                            ✕
+                            <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                           </button>
                         </div>
                       );
@@ -762,9 +809,10 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
             <button
               type="button"
               onClick={() => setIsExerciseSelectorOpen(true)}
-              className="w-full py-3 rounded-2xl border border-dashed border-slate-700 bg-slate-900/60 hover:bg-slate-900 text-sm font-semibold text-gray-300 hover:text-white transition"
+              className="w-full py-3 rounded-2xl border border-dashed border-outline-strong bg-surface-card/60 hover:border-primary/50 text-sm font-semibold text-on-surface-muted hover:text-on-surface transition inline-flex items-center justify-center gap-1.5"
             >
-              + Додати вправу
+              <Plus className="h-4 w-4" strokeWidth={1.75} />
+              <span>Додати вправу</span>
             </button>
           </div>
         </div>
@@ -805,11 +853,11 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
           onClick={() => setConfirmDiscard(false)}
         >
           <div
-            className="bg-slate-900 border border-slate-700 rounded-3xl p-6 w-full max-w-sm shadow-2xl"
+            className="bg-surface-card border border-outline-strong rounded-3xl p-6 w-full max-w-sm shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <p className="text-center text-white font-bold text-base mb-1">Скасувати чернетку?</p>
-            <p className="text-center text-gray-400 text-xs mb-5">
+            <p className="text-center text-on-surface font-semibold text-base mb-1">Скасувати чернетку?</p>
+            <p className="text-center text-on-surface-muted text-xs mb-5">
               Незбережене тренування не буде створено.
             </p>
             <div className="flex flex-col gap-2">
@@ -819,14 +867,14 @@ export const AiSessionDraftModal: React.FC<AiSessionDraftModalProps> = ({
                   setConfirmDiscard(false);
                   onClose();
                 }}
-                className="w-full py-3 rounded-2xl font-bold text-sm bg-red-600 hover:bg-red-500 text-white transition"
+                className="w-full py-3 rounded-2xl font-semibold text-sm bg-danger/15 border border-danger/45 text-danger hover:bg-danger/25 transition"
               >
                 Так, закрити
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmDiscard(false)}
-                className="w-full py-2.5 rounded-2xl font-semibold text-sm bg-slate-800 hover:bg-slate-700 text-gray-300 border border-slate-700 transition"
+                className="w-full py-2.5 rounded-2xl font-semibold text-sm bg-surface-elevated border border-outline-strong text-on-surface transition"
               >
                 Повернутись до чернетки
               </button>

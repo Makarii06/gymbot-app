@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Dumbbell, GripVertical, X } from 'lucide-react';
 import { api } from '../../api';
 import { WorkoutExercise, WorkoutSetTemplate } from '../../types';
 import {
@@ -136,13 +137,7 @@ const TemplateSetRow: React.FC<TemplateSetRowProps> = ({
   };
 
   return (
-    <div
-      className={`flex items-center gap-1.5 px-2 py-2 rounded-xl border transition-all ${
-        set.is_warmup
-          ? 'bg-amber-900/10 border-amber-800/25'
-          : 'bg-slate-800/60 border-slate-700/50'
-      }`}
-    >
+    <div className="flex items-center gap-1.5 px-2 py-2 rounded-xl border bg-surface/70 border-outline transition-colors">
       <SetIndexBadge
         isWarmup={set.is_warmup}
         workIndex={workIndex}
@@ -165,12 +160,12 @@ const TemplateSetRow: React.FC<TemplateSetRowProps> = ({
           onBlur={handleRepsBlur}
           placeholder="повт"
           disabled={readOnly}
-          className="flex-1 min-w-0 text-center text-sm py-1.5 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 disabled:bg-transparent disabled:border-transparent disabled:text-gray-300 transition"
+          className="flex-1 min-w-0 text-center font-mono text-sm tabular-nums py-1.5 bg-surface border border-outline rounded-lg text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary disabled:bg-transparent disabled:border-transparent disabled:text-on-surface-muted transition"
         />
       )}
 
       {cols.reps && cols.weight && (
-        <span className="text-gray-500 text-xs flex-shrink-0 select-none w-3 text-center">×</span>
+        <span className="text-on-surface-dim text-xs flex-shrink-0 select-none w-3 text-center">×</span>
       )}
 
       {cols.weight && (
@@ -188,7 +183,7 @@ const TemplateSetRow: React.FC<TemplateSetRowProps> = ({
           onBlur={handleWeightBlur}
           placeholder="кг"
           disabled={readOnly}
-          className="flex-1 min-w-0 text-center text-sm py-1.5 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 disabled:bg-transparent disabled:border-transparent disabled:text-gray-300 transition"
+          className="flex-1 min-w-0 text-center font-mono text-sm tabular-nums py-1.5 bg-surface border border-outline rounded-lg text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary disabled:bg-transparent disabled:border-transparent disabled:text-on-surface-muted transition"
         />
       )}
 
@@ -206,7 +201,7 @@ const TemplateSetRow: React.FC<TemplateSetRowProps> = ({
           onBlur={handleDurBlur}
           placeholder="с"
           disabled={readOnly}
-          className={`${compactExtraClass} text-center text-sm py-1.5 bg-slate-700 border border-slate-600 rounded-lg text-cyan-300 placeholder-gray-500 focus:outline-none focus:border-cyan-500 disabled:bg-transparent disabled:border-transparent disabled:text-gray-400 transition`}
+          className={`${compactExtraClass} text-center font-mono text-sm tabular-nums py-1.5 bg-surface border border-outline rounded-lg text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary disabled:bg-transparent disabled:border-transparent disabled:text-on-surface-muted transition`}
         />
       )}
 
@@ -226,7 +221,7 @@ const TemplateSetRow: React.FC<TemplateSetRowProps> = ({
           onBlur={handleRpeBlur}
           placeholder="RPE"
           disabled={readOnly}
-          className={`${compactExtraClass} text-center text-sm py-1.5 bg-slate-700 border border-slate-600 rounded-lg text-violet-300 placeholder-gray-500 focus:outline-none focus:border-violet-500 disabled:bg-transparent disabled:border-transparent disabled:text-violet-300/80 transition`}
+          className={`${compactExtraClass} text-center font-mono text-sm tabular-nums py-1.5 bg-surface border border-outline rounded-lg text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary disabled:bg-transparent disabled:border-transparent disabled:text-on-surface-muted transition`}
         />
       )}
 
@@ -235,9 +230,10 @@ const TemplateSetRow: React.FC<TemplateSetRowProps> = ({
           type="button"
           onClick={() => onDelete(set.id)}
           title="Видалити підхід"
-          className="w-7 h-7 flex-shrink-0 rounded-lg flex items-center justify-center text-xs text-gray-600 hover:text-red-400 hover:bg-red-900/20 transition"
+          aria-label="Видалити підхід"
+          className="w-7 h-7 flex-shrink-0 rounded-lg flex items-center justify-center text-on-surface-dim hover:text-danger hover:bg-danger/10 transition"
         >
-          ✕
+          <X className="h-3.5 w-3.5" strokeWidth={1.75} />
         </button>
       )}
     </div>
@@ -444,8 +440,8 @@ export const InlineSetsEditor: React.FC<InlineSetsEditorProps> = ({
   return (
     <>
       <div
-        className={`bg-slate-900 border rounded-2xl overflow-hidden transition ${
-          isDraggingOver ? 'border-blue-500/60 bg-blue-500/5' : 'border-slate-800'
+        className={`bg-surface-card border rounded-2xl overflow-hidden transition ${
+          isDraggingOver ? 'border-primary/60 bg-surface-elevated/40' : 'border-outline'
         }`}
         draggable={!readOnly}
         onDragStart={onDragStart ? (e) => onDragStart(workoutExercise, e) : undefined}
@@ -453,23 +449,23 @@ export const InlineSetsEditor: React.FC<InlineSetsEditorProps> = ({
         onDrop={onDrop ? () => onDrop(workoutExercise) : undefined}
       >
         <div
-          className="flex items-center p-3 cursor-pointer hover:bg-slate-800/60 transition"
+          className="flex items-center p-3 cursor-pointer hover:bg-surface-elevated/50 transition"
           onClick={() => setInfoOpen(true)}
         >
-          <div className="w-12 h-12 rounded-xl overflow-hidden flex-shrink-0 mr-3 bg-slate-800 flex items-center justify-center">
+          <div className="w-11 h-11 rounded-lg overflow-hidden flex-shrink-0 mr-3 border border-outline bg-surface-elevated flex items-center justify-center">
             {firstImage ? (
               <img src={firstImage.url} alt="" className="w-full h-full object-cover" />
             ) : (
-              <span className="text-2xl">💪</span>
+              <Dumbbell className="h-4 w-4 text-on-surface-muted" strokeWidth={1.5} />
             )}
           </div>
 
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold text-white truncate">
+            <p className="text-sm font-semibold text-on-surface truncate">
               {exercise?.name || `Вправа #${workoutExercise.exercise_id}`}
             </p>
             {exercise?.personal_note && (
-              <p className="text-[11px] text-gray-400 truncate mt-0.5">
+              <p className="text-[11px] text-on-surface-muted truncate mt-0.5">
                 {exercise.personal_note}
               </p>
             )}
@@ -478,7 +474,7 @@ export const InlineSetsEditor: React.FC<InlineSetsEditorProps> = ({
                 {exercise.tags.slice(0, 3).map((tag) => (
                   <span
                     key={tag.id}
-                    className="text-[9px] px-1.5 py-0.5 bg-blue-500/10 text-blue-400 rounded-full border border-blue-500/15"
+                    className="text-[10px] px-1.5 py-0.5 bg-surface-elevated text-on-surface-muted rounded-full border border-outline"
                   >
                     {tag.name}
                   </span>
@@ -496,9 +492,9 @@ export const InlineSetsEditor: React.FC<InlineSetsEditorProps> = ({
           {!readOnly && (
             <div
               data-vaul-no-drag
-              className="ml-1 text-gray-600 flex-shrink-0 cursor-grab active:cursor-grabbing px-1"
+              className="ml-0.5 text-on-surface-dim flex-shrink-0 cursor-grab active:cursor-grabbing px-0.5 flex items-center"
             >
-              ⠿
+              <GripVertical className="h-4 w-4" strokeWidth={1.5} />
             </div>
           )}
         </div>
@@ -511,23 +507,23 @@ export const InlineSetsEditor: React.FC<InlineSetsEditorProps> = ({
               onChange={(e) => setLocalNote(e.target.value)}
               onBlur={handleNoteBlur}
               placeholder="Нотатка до вправи в цьому шаблоні..."
-              className="w-full px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-gray-300 placeholder-gray-600 focus:outline-none focus:border-slate-600 transition"
+              className="w-full px-3 py-1.5 bg-surface border border-outline rounded-xl text-xs text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-outline-strong transition"
             />
           </div>
         )}
         {readOnly && workoutExercise.note && (
-          <p className="px-3 pb-2 text-xs text-gray-500 italic">{workoutExercise.note}</p>
+          <p className="px-3 pb-2 text-xs text-on-surface-muted italic">{workoutExercise.note}</p>
         )}
 
         {/* Заголовки колонок завжди видимі (коли не readOnly або є підходи) */}
         {(!readOnly || sets.length > 0) && (
-          <div className="flex items-center gap-1.5 px-4 pb-1 text-[10px] text-gray-500 uppercase tracking-wider font-semibold">
-            <div className="w-7 text-center flex-shrink-0">#</div>
+          <div className="flex items-center gap-1.5 px-4 pb-1 text-[10px] text-on-surface-subtle font-medium">
+            <div className="w-7 text-center flex-shrink-0 font-mono">#</div>
             {cols.reps && <div className="flex-1 min-w-0 text-center">Повт</div>}
             {cols.reps && cols.weight && <div className="w-3 flex-shrink-0" />}
             {cols.weight && <div className="flex-1 min-w-0 text-center">Вага (кг)</div>}
-            {cols.duration && <div className={`${compactExtraClass} text-center text-cyan-400/80`}>Сек</div>}
-            {cols.rpe && <div className={`${compactExtraClass} text-center text-violet-400/80`}>RPE</div>}
+            {cols.duration && <div className={`${compactExtraClass} text-center`}>Сек</div>}
+            {cols.rpe && <div className={`${compactExtraClass} text-center`}>RPE</div>}
             {!readOnly && <div className="w-7 flex-shrink-0" />}
           </div>
         )}
@@ -549,7 +545,7 @@ export const InlineSetsEditor: React.FC<InlineSetsEditorProps> = ({
           ))}
 
           {sets.length === 0 && readOnly && (
-            <p className="text-xs text-gray-600 text-center py-1">Підходи не задані</p>
+            <p className="text-xs text-on-surface-subtle text-center py-1">Підходи не задані</p>
           )}
 
           {!readOnly && (

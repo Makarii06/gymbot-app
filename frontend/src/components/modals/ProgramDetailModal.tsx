@@ -1,5 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  AlertTriangle,
+  BookOpen,
+  Calendar,
+  Check,
+  ClipboardList,
+  Copy,
+  Loader2,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Trash2,
+  User,
+  X,
+} from 'lucide-react';
 import { api } from '../../api';
 import { Exercise, WorkoutDay, WorkoutExercise, WorkoutProgram } from '../../types';
 import { getNextDefaultTitle } from '../../utils/naming';
@@ -418,20 +433,21 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
         <button
           type="button"
           onClick={handleSwitchToView}
-          className="px-3 py-1.5 rounded-full bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition"
+          className="px-3 py-1.5 rounded-lg bg-primary hover:opacity-90 text-on-primary text-xs font-semibold transition inline-flex items-center gap-1"
         >
-          ✓ Готово
+          <Check className="h-3.5 w-3.5" strokeWidth={2.25} />
+          <span>Готово</span>
         </button>
       ) : (
         <>
           <button
             type="button"
             onClick={() => setMode('edit')}
-            className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-sm text-gray-200 transition"
+            className="h-8 w-8 rounded-lg bg-surface-elevated hover:border-outline-strong border border-outline flex items-center justify-center text-on-surface-muted hover:text-primary transition"
             aria-label="Редагувати програму"
             title="Редагувати"
           >
-            ✏️
+            <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
           </button>
           <button
             type="button"
@@ -439,11 +455,11 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
               setConfirmDeleteProgram(false);
               setIsMenuOpen(true);
             }}
-            className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-base text-gray-200 transition"
+            className="h-8 w-8 rounded-lg bg-surface-elevated hover:border-outline-strong border border-outline flex items-center justify-center text-on-surface-muted hover:text-primary transition"
             aria-label="Меню дій"
             title="Дії"
           >
-            ⋯
+            <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </>
       )}
@@ -455,9 +471,10 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
       <button
         type="button"
         onClick={() => setScheduleDay(activeDay)}
-        className="w-full py-3 rounded-2xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-sm transition"
+        className="w-full py-3 rounded-xl bg-primary hover:opacity-90 text-on-primary font-semibold text-sm transition inline-flex items-center justify-center gap-2"
       >
-        📅 Запланувати цей день
+        <Calendar className="h-4 w-4" strokeWidth={1.75} />
+        <span>Запланувати цей день</span>
       </button>
     ) : undefined;
 
@@ -477,7 +494,7 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
               onChange={(e) => setProgramTitle(e.target.value)}
               onBlur={handleSaveProgramMeta}
               placeholder="Назва програми..."
-              className="w-full bg-transparent text-base font-bold text-white placeholder-gray-500 focus:outline-none border-b border-transparent focus:border-purple-500 pb-0.5 transition"
+              className="w-full bg-transparent text-headline-md-mobile font-semibold text-on-surface placeholder:text-on-surface-dim focus:outline-none border-b border-transparent focus:border-primary pb-0.5 transition"
             />
           ) : undefined
         }
@@ -487,14 +504,14 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
       >
         {isEdit ? (
           <>
-            <div className="px-4 pt-3 pb-2 bg-slate-950 space-y-2">
+            <div className="px-4 pt-3 pb-2 bg-surface-card space-y-2">
               <textarea
                 value={programDesc}
                 onChange={(e) => setProgramDesc(e.target.value)}
                 onBlur={handleSaveProgramMeta}
                 placeholder="Опис програми (необов'язково)..."
                 rows={1}
-                className="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-purple-500 transition resize-none"
+                className="w-full px-3.5 py-2 bg-surface border border-outline rounded-xl text-xs text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary transition resize-none"
               />
               {me?.is_trainer && (
                 <div className="flex items-center gap-2">
@@ -503,12 +520,12 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
                     onChange={(e) =>
                       handleAssignStudent(e.target.value === '' ? null : Number(e.target.value))
                     }
-                    className="flex-1 min-w-0 px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-xs text-gray-200 focus:outline-none focus:border-teal-500"
+                    className="flex-1 min-w-0 px-3 py-1.5 bg-surface border border-outline rounded-xl text-xs text-on-surface focus:outline-none focus:border-primary"
                   >
                     <option value="">Особиста / загальний шаблон</option>
                     {students.map((st) => (
                       <option key={st.student_id} value={st.student_id}>
-                        👤 Учень: {st.user_info.full_name}
+                        Учень: {st.user_info.full_name}
                       </option>
                     ))}
                   </select>
@@ -516,16 +533,23 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
                     type="button"
                     onClick={handleCloneProgram}
                     disabled={isCloning}
-                    className="flex-shrink-0 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-[11px] font-semibold text-gray-200 transition disabled:opacity-50"
+                    className="flex-shrink-0 px-2.5 py-1.5 bg-surface-elevated hover:border-outline-strong border border-outline rounded-xl text-[11px] font-medium text-on-surface transition disabled:opacity-50 inline-flex items-center gap-1"
                     title="Створити копію програми"
                   >
-                    {isCloning ? '…' : '📑 Копія'}
+                    {isCloning ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3 text-on-surface-muted" strokeWidth={1.5} />
+                        <span>Копія</span>
+                      </>
+                    )}
                   </button>
                 </div>
               )}
             </div>
 
-            <div className="border-b border-slate-800 bg-slate-950 sticky top-0 z-10">
+            <div className="border-b border-outline bg-surface-card sticky top-0 z-10">
               <div
                 ref={tabScrollRef}
                 data-vaul-no-drag
@@ -538,30 +562,32 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
                   return (
                     <div
                       key={day.id}
-                      className={`flex-shrink-0 flex items-center gap-1 px-3 py-2 rounded-t-xl text-xs font-semibold whitespace-nowrap border-b-2 transition ${
+                      className={`flex-shrink-0 flex items-center gap-1 px-3 py-2 rounded-t-xl text-xs font-medium whitespace-nowrap border-b-2 transition ${
                         isActive
                           ? isConfirm
-                            ? 'bg-red-900/30 border-red-500 text-red-400'
-                            : 'bg-slate-800 border-blue-500 text-white'
-                          : 'bg-transparent border-transparent text-gray-500 hover:text-gray-300'
+                            ? 'bg-danger/12 border-danger text-danger'
+                            : 'bg-surface border-primary text-on-surface font-semibold'
+                          : 'bg-transparent border-transparent text-on-surface-subtle hover:text-on-surface'
                       }`}
                     >
-                      <button onClick={() => setActiveTabIdx(idx)}>
+                      <button type="button" onClick={() => setActiveTabIdx(idx)}>
                         {day.title || `Тренування ${idx + 1}`}
                       </button>
                       {isActive && (
                         <button
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleTabXClick(day.id);
                           }}
                           className={`w-4 h-4 flex items-center justify-center rounded-full text-[10px] transition ${
                             isConfirm
-                              ? 'bg-red-500 text-white'
-                              : 'text-gray-500 hover:text-red-400 hover:bg-red-900/20'
+                              ? 'bg-danger text-on-surface'
+                              : 'text-on-surface-subtle hover:text-danger hover:bg-danger/15'
                           }`}
+                          aria-label={isConfirm ? 'Підтвердити видалення дня' : 'Видалити день'}
                         >
-                          {isConfirm ? '!' : '×'}
+                          {isConfirm ? '!' : <X className="h-3 w-3" strokeWidth={2} />}
                         </button>
                       )}
                     </div>
@@ -569,11 +595,19 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
                 })}
 
                 <button
+                  type="button"
                   onClick={handleAddDayInstant}
                   disabled={isAddingDay}
-                  className="flex-shrink-0 px-3 py-2 rounded-t-xl text-xs font-bold whitespace-nowrap border-b-2 border-transparent text-emerald-400 hover:bg-slate-800 transition disabled:opacity-50"
+                  className="flex-shrink-0 px-3 py-2 rounded-t-xl text-xs font-medium whitespace-nowrap border-b-2 border-transparent text-on-surface-muted hover:text-primary hover:bg-surface-elevated/50 transition disabled:opacity-50 inline-flex items-center gap-1"
                 >
-                  {isAddingDay ? '…' : '+ Тренування'}
+                  {isAddingDay ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
+                  ) : (
+                    <>
+                      <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                      <span>Тренування</span>
+                    </>
+                  )}
                 </button>
               </div>
             </div>
@@ -581,20 +615,24 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
             <div className="p-4 space-y-3 pb-10">
               {loading && (
                 <div className="flex justify-center py-16">
-                  <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+                  <div className="w-7 h-7 border-2 border-primary border-t-transparent rounded-full animate-spin" />
                 </div>
               )}
 
               {!loading && programDays.length === 0 && (
-                <div className="flex flex-col items-center py-12 text-center">
-                  <div className="text-5xl mb-3">📅</div>
-                  <p className="text-gray-400 font-semibold mb-1">Тренувань ще немає</p>
+                <div className="flex flex-col items-center py-12 text-center space-y-3">
+                  <div className="h-14 w-14 rounded-full border border-outline bg-surface-elevated flex items-center justify-center">
+                    <Calendar className="h-6 w-6 text-on-surface-muted" strokeWidth={1.5} />
+                  </div>
+                  <p className="text-on-surface-muted font-medium text-sm">Тренувань ще немає</p>
                   <button
+                    type="button"
                     onClick={handleAddDayInstant}
                     disabled={isAddingDay}
-                    className="mt-3 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 rounded-2xl text-sm font-bold transition"
+                    className="px-5 py-2.5 bg-primary hover:opacity-90 text-on-primary rounded-xl text-sm font-semibold transition inline-flex items-center gap-1.5"
                   >
-                    + Додати тренування
+                    <Plus className="h-4 w-4" strokeWidth={2} />
+                    <span>Додати тренування</span>
                   </button>
                 </div>
               )}
@@ -602,12 +640,13 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
               {!loading && activeDay && (
                 <>
                   {confirmRemoveTabId === activeDay.id && (
-                    <div className="bg-red-900/20 border border-red-800 rounded-2xl p-3 text-center text-xs text-red-400">
-                      ⚠️ Натисніть × ще раз щоб видалити тренування
+                    <div className="bg-danger/10 border border-danger/35 rounded-xl p-3 text-center text-xs text-danger inline-flex items-center justify-center gap-1.5 w-full">
+                      <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0" strokeWidth={1.75} />
+                      <span>Натисніть ще раз щоб видалити тренування</span>
                     </div>
                   )}
 
-                  <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
+                  <div className="bg-surface border border-outline rounded-2xl p-3 space-y-2">
                     <div className="flex items-center gap-2">
                       <input
                         type="text"
@@ -615,13 +654,15 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
                         onChange={(e) => setDayTitle(e.target.value)}
                         onBlur={handleSaveDayMeta}
                         placeholder="Назва тренування..."
-                        className="flex-1 min-w-0 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm font-semibold text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 transition"
+                        className="flex-1 min-w-0 px-3 py-2 bg-surface-card border border-outline rounded-xl text-sm font-semibold text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary transition"
                       />
                       <button
+                        type="button"
                         onClick={openGalleryPicker}
-                        className="flex-shrink-0 px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-semibold text-blue-300 transition whitespace-nowrap"
+                        className="flex-shrink-0 px-3 py-2 bg-surface-elevated hover:border-outline-strong border border-outline rounded-xl text-xs font-medium text-on-surface transition whitespace-nowrap inline-flex items-center gap-1.5"
                       >
-                        📚 З галереї
+                        <BookOpen className="h-3.5 w-3.5 text-on-surface-muted" strokeWidth={1.5} />
+                        <span>З галереї</span>
                       </button>
                     </div>
                     <textarea
@@ -630,13 +671,13 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
                       onBlur={handleSaveDayMeta}
                       placeholder="Опис дня (необов'язково)..."
                       rows={2}
-                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-gray-300 placeholder-gray-600 focus:outline-none focus:border-blue-500 transition resize-none"
+                      className="w-full px-3 py-2 bg-surface-card border border-outline rounded-xl text-xs text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary transition resize-none"
                     />
                   </div>
 
                   {exercises.length === 0 ? (
-                    <div className="border border-dashed border-slate-700 rounded-2xl p-6 text-center">
-                      <p className="text-gray-500 text-sm">
+                    <div className="border border-dashed border-outline-strong rounded-2xl p-6 text-center">
+                      <p className="text-on-surface-subtle text-sm">
                         Вправ немає — додайте нижче або скопіюйте з галереї
                       </p>
                     </div>
@@ -663,56 +704,69 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
                   )}
 
                   <button
+                    type="button"
                     onClick={() => setIsExerciseSelectorOpen(true)}
-                    className="w-full py-3 rounded-2xl text-sm font-bold text-emerald-400 border border-dashed border-emerald-800 hover:bg-emerald-900/20 transition flex items-center justify-center gap-2"
+                    className="w-full py-3 rounded-xl text-sm font-semibold text-on-surface border border-dashed border-outline-strong bg-surface hover:border-primary/50 hover:text-primary transition flex items-center justify-center gap-1.5"
                   >
-                    <span className="text-lg">+</span>
-                    Додати вправу
+                    <Plus className="h-4 w-4" strokeWidth={2} />
+                    <span>Додати вправу</span>
                   </button>
                 </>
               )}
 
               <button
+                type="button"
                 onClick={handleDeleteProgram}
-                className={`w-full py-2.5 rounded-2xl font-bold text-xs transition border mt-4 ${
+                className={`w-full py-2.5 rounded-xl font-semibold text-xs transition border mt-4 inline-flex items-center justify-center gap-1.5 ${
                   confirmDeleteProgram
-                    ? 'bg-red-600 border-red-500 text-white'
-                    : 'bg-transparent border-slate-800 text-gray-500 hover:border-red-900 hover:text-red-400'
+                    ? 'bg-danger/20 border-danger/55 text-danger'
+                    : 'bg-danger/8 border-danger/30 text-danger hover:bg-danger/15'
                 }`}
               >
-                {confirmDeleteProgram ? '⚠️ Підтвердити видалення програми' : '🗑 Видалити програму'}
+                {confirmDeleteProgram ? (
+                  <>
+                    <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    <span>Підтвердити видалення програми</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    <span>Видалити програму</span>
+                  </>
+                )}
               </button>
             </div>
           </>
         ) : (
           <>
             {/* Шапка мета-інфо + 2 верхні вкладки перегляду програми */}
-            <div className="px-4 pt-3 pb-2 bg-slate-950 sticky top-0 z-10 border-b border-slate-800/70 space-y-2.5">
+            <div className="px-4 pt-3 pb-2 bg-surface-card/95 backdrop-blur-md sticky top-0 z-10 border-b border-outline space-y-2.5">
               <div className="space-y-1">
                 {assignedStudentName && (
-                  <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/25">
-                    👤 Учень: {assignedStudentName}
+                  <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-surface-elevated text-on-surface border border-outline-strong font-medium">
+                    <User className="h-3 w-3 text-on-surface-muted" strokeWidth={1.5} />
+                    Учень: {assignedStudentName}
                   </span>
                 )}
                 {programDesc && (
-                  <p className="text-xs text-gray-400 leading-relaxed whitespace-pre-wrap">
+                  <p className="text-xs text-on-surface-muted leading-relaxed whitespace-pre-wrap">
                     {programDesc}
                   </p>
                 )}
-                <p className="text-[11px] text-gray-500">
+                <p className="font-mono text-[11px] text-on-surface-subtle tabular-nums">
                   {programDays.length} дн. · {allProgramExercises.length} вправ ·{' '}
                   {programLoad.totalWorkingSets} роб. підх.
                 </p>
               </div>
 
-              <div className="flex bg-slate-900 border border-slate-800 p-1 rounded-2xl gap-1">
+              <div className="flex bg-surface border border-outline p-1 rounded-xl gap-1">
                 <button
                   type="button"
                   onClick={() => setViewTab('days')}
-                  className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+                  className={`flex-1 py-2 rounded-lg text-label-sm transition ${
                     viewTab === 'days'
-                      ? 'bg-slate-800 text-white'
-                      : 'text-gray-500 hover:text-white'
+                      ? 'bg-primary text-on-primary font-semibold'
+                      : 'text-on-surface-subtle hover:text-on-surface'
                   }`}
                 >
                   Дні програми
@@ -720,10 +774,10 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setViewTab('muscles')}
-                  className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+                  className={`flex-1 py-2 rounded-lg text-label-sm transition ${
                     viewTab === 'muscles'
-                      ? 'bg-slate-800 text-white'
-                      : 'text-gray-500 hover:text-white'
+                      ? 'bg-primary text-on-primary font-semibold'
+                      : 'text-on-surface-subtle hover:text-on-surface'
                   }`}
                 >
                   М&apos;язи (уся програма)
@@ -733,7 +787,7 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
 
             {loading ? (
               <div className="flex justify-center py-16">
-                <div className="w-8 h-8 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" />
+                <div className="w-7 h-7 border-2 border-primary border-t-transparent rounded-full animate-spin" />
               </div>
             ) : viewTab === 'muscles' ? (
               <div className="p-4 pb-8">
@@ -745,15 +799,18 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
                 />
               </div>
             ) : programDays.length === 0 ? (
-              <div className="flex flex-col items-center py-12 text-center space-y-2 p-4">
-                <div className="text-4xl">📅</div>
-                <p className="text-sm text-gray-400 font-medium">У програмі ще немає днів</p>
+              <div className="flex flex-col items-center py-12 text-center space-y-3 p-4">
+                <div className="h-14 w-14 rounded-full border border-outline bg-surface-elevated flex items-center justify-center">
+                  <Calendar className="h-6 w-6 text-on-surface-muted" strokeWidth={1.5} />
+                </div>
+                <p className="text-sm text-on-surface-muted font-medium">У програмі ще немає днів</p>
                 <button
                   type="button"
                   onClick={() => setMode('edit')}
-                  className="mt-2 px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-bold text-white transition"
+                  className="px-5 py-2 rounded-xl bg-primary hover:opacity-90 text-xs font-semibold text-on-primary transition inline-flex items-center gap-1.5"
                 >
-                  ✏️ Додати тренування
+                  <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>Додати тренування</span>
                 </button>
               </div>
             ) : (
@@ -770,10 +827,10 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
                         key={day.id}
                         type="button"
                         onClick={() => setActiveTabIdx(idx)}
-                        className={`flex-shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition whitespace-nowrap ${
+                        className={`flex-shrink-0 px-3 py-1.5 rounded-lg text-xs border transition whitespace-nowrap ${
                           isActive
-                            ? 'bg-purple-500/20 border-purple-500/50 text-purple-200'
-                            : 'bg-slate-900 border-slate-800 text-gray-400 hover:text-white'
+                            ? 'bg-primary border-primary text-on-primary font-semibold'
+                            : 'bg-surface border-outline text-on-surface-muted hover:text-on-surface hover:border-outline-strong'
                         }`}
                       >
                         {day.title || `День ${idx + 1}`}
@@ -784,23 +841,23 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
 
                 {activeDay && (
                   <>
-                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
+                    <div className="bg-surface border border-outline rounded-2xl p-3 space-y-2">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <h3 className="text-sm font-bold text-white truncate">
+                          <h3 className="text-sm font-semibold text-on-surface truncate">
                             {activeDay.title}
                           </h3>
-                          <p className="text-[11px] text-gray-500 mt-0.5">
+                          <p className="font-mono text-[11px] text-on-surface-subtle tabular-nums mt-0.5">
                             {exercises.length} вправ · {activeDayLoad.totalWorkingSets} роб. підх.
                             {activeDayMinutes > 0 ? ` · ~${activeDayMinutes} хв` : ''}
                           </p>
                         </div>
-                        <div className="flex bg-slate-950 border border-slate-800 p-0.5 rounded-xl flex-shrink-0">
+                        <div className="flex bg-surface-card border border-outline p-0.5 rounded-lg flex-shrink-0">
                           <button
                             type="button"
                             onClick={() => setShowDayMuscles(false)}
-                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition ${
-                              !showDayMuscles ? 'bg-slate-800 text-white' : 'text-gray-500'
+                            className={`px-2.5 py-1 rounded-md text-[10px] font-semibold transition ${
+                              !showDayMuscles ? 'bg-primary text-on-primary' : 'text-on-surface-subtle'
                             }`}
                           >
                             Вправи
@@ -808,8 +865,8 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
                           <button
                             type="button"
                             onClick={() => setShowDayMuscles(true)}
-                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition ${
-                              showDayMuscles ? 'bg-teal-600/30 text-teal-200' : 'text-gray-500'
+                            className={`px-2.5 py-1 rounded-md text-[10px] font-semibold transition ${
+                              showDayMuscles ? 'bg-primary text-on-primary' : 'text-on-surface-subtle'
                             }`}
                           >
                             М&apos;язи дня
@@ -817,7 +874,7 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
                         </div>
                       </div>
                       {activeDay.description && (
-                        <p className="text-xs text-gray-400 leading-relaxed whitespace-pre-wrap">
+                        <p className="text-xs text-on-surface-muted leading-relaxed whitespace-pre-wrap">
                           {activeDay.description}
                         </p>
                       )}
@@ -831,8 +888,8 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
                         subtitle={`Навантаження: ${activeDay.title}`}
                       />
                     ) : exercises.length === 0 ? (
-                      <div className="border border-dashed border-slate-800 rounded-2xl p-6 text-center">
-                        <p className="text-xs text-gray-500">У цьому дні ще немає вправ</p>
+                      <div className="border border-dashed border-outline-strong rounded-2xl p-6 text-center">
+                        <p className="text-xs text-on-surface-subtle">У цьому дні ще немає вправ</p>
                       </div>
                     ) : (
                       <div className="space-y-3">
@@ -872,9 +929,9 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
               setIsMenuOpen(false);
               setMode('edit');
             }}
-            className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-semibold text-white text-left transition"
+            className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-surface hover:border-outline-strong border border-outline text-sm font-medium text-on-surface text-left transition"
           >
-            <span>✏️</span>
+            <Pencil className="h-4 w-4 text-on-surface-muted flex-shrink-0" strokeWidth={1.5} />
             <span>Редагувати програму</span>
           </button>
 
@@ -882,24 +939,28 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
             type="button"
             onClick={handleCloneProgram}
             disabled={isCloning}
-            className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-semibold text-white text-left transition disabled:opacity-50"
+            className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-surface hover:border-outline-strong border border-outline text-sm font-medium text-on-surface text-left transition disabled:opacity-50"
           >
-            <span>📑</span>
+            <Copy className="h-4 w-4 text-on-surface-muted flex-shrink-0" strokeWidth={1.5} />
             <span>{isCloning ? 'Клонування...' : 'Клонувати програму'}</span>
           </button>
 
-          <div className="h-px bg-slate-800 my-1" />
+          <div className="h-px bg-outline my-1" />
 
           <button
             type="button"
             onClick={handleDeleteProgram}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold text-left border transition ${
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-left border transition ${
               confirmDeleteProgram
-                ? 'bg-red-600 border-red-500 text-white'
-                : 'bg-slate-900 border-slate-800 text-red-400 hover:bg-red-950/30'
+                ? 'bg-danger/20 border-danger/55 text-danger'
+                : 'bg-danger/8 border-danger/30 text-danger hover:bg-danger/15'
             }`}
           >
-            <span>{confirmDeleteProgram ? '⚠️' : '🗑'}</span>
+            {confirmDeleteProgram ? (
+              <AlertTriangle className="h-4 w-4 flex-shrink-0" strokeWidth={1.75} />
+            ) : (
+              <Trash2 className="h-4 w-4 flex-shrink-0" strokeWidth={1.5} />
+            )}
             <span>
               {confirmDeleteProgram ? 'Натисніть ще раз — видалити' : 'Видалити програму'}
             </span>
@@ -910,38 +971,39 @@ export const ProgramDetailModal: React.FC<ProgramDetailModalProps> = ({
       <PopupModal
         isOpen={isGalleryPickerOpen}
         onClose={() => setIsGalleryPickerOpen(false)}
-        title="📚 Копіювати з галереї"
+        title="Копіювати з галереї"
         zIndex={zIndex + 50}
         expandable
       >
         <div className="flex-1 min-h-0 overflow-y-auto space-y-2">
-          <p className="text-xs text-gray-500">
+          <p className="text-xs text-on-surface-subtle">
             {exercises.length === 0
               ? 'Дані шаблону (вправи, назва та опис) будуть скопійовані у цю вкладку.'
               : 'Вправи з обраного шаблону буде додано в кінець списку без зміни назви/опису.'}
           </p>
           {loadingGallery && (
             <div className="flex justify-center py-6">
-              <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+              <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
             </div>
           )}
           {!loadingGallery && galleryDays.length === 0 && (
-            <p className="text-center text-gray-500 text-sm py-4">У галереї немає тренувань</p>
+            <p className="text-center text-on-surface-subtle text-sm py-4">У галереї немає тренувань</p>
           )}
           {!loadingGallery &&
             galleryDays.map((day) => (
               <button
                 key={day.id}
+                type="button"
                 onClick={() => handleCopyFromGallery(day.id)}
                 disabled={isCopying}
-                className="w-full flex items-center p-3 bg-slate-900 border border-slate-800 hover:bg-slate-800 rounded-2xl text-left transition disabled:opacity-50"
+                className="w-full flex items-center p-3 bg-surface border border-outline hover:border-outline-strong rounded-xl text-left transition disabled:opacity-50"
               >
-                <div className="w-9 h-9 bg-slate-800 rounded-xl flex items-center justify-center text-base mr-3">
-                  📋
+                <div className="w-9 h-9 bg-surface-elevated border border-outline rounded-lg flex items-center justify-center mr-3 flex-shrink-0">
+                  <ClipboardList className="h-4 w-4 text-on-surface-muted" strokeWidth={1.5} />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-white truncate">{day.title}</p>
-                  <p className="text-xs text-gray-500 truncate">
+                  <p className="text-sm font-semibold text-on-surface truncate">{day.title}</p>
+                  <p className="font-mono text-xs text-on-surface-subtle truncate tabular-nums">
                     {day.exercises?.length || 0} вправ
                     {day.description ? ` · ${day.description}` : ''}
                   </p>
@@ -996,14 +1058,22 @@ const RemoveExerciseButton: React.FC<{ onRemove: () => void }> = ({ onRemove }) 
 
   return (
     <button
+      type="button"
       onClick={handleClick}
-      className={`text-xs px-3 py-1 rounded-lg transition ${
+      className={`text-xs px-3 py-1 rounded-lg transition border inline-flex items-center gap-1 ${
         confirm
-          ? 'bg-red-600/20 text-red-400 border border-red-800'
-          : 'text-gray-600 hover:text-red-400'
+          ? 'bg-danger/12 text-danger border-danger/35 font-medium'
+          : 'border-transparent text-on-surface-dim hover:text-danger'
       }`}
     >
-      {confirm ? '⚠️ Підтвердити видалення' : 'Видалити вправу'}
+      {confirm ? (
+        <>
+          <AlertTriangle className="h-3 w-3" strokeWidth={1.75} />
+          <span>Підтвердити видалення</span>
+        </>
+      ) : (
+        'Видалити вправу'
+      )}
     </button>
   );
 };

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { BarChart3, ChevronRight, Dumbbell, LayoutGrid, Play, User, Users } from 'lucide-react';
 import { api } from './api';
 import { SessionDetailModal } from './components/sessions/SessionDetailModal';
 import { ToastViewport } from './components/ui/ToastProvider';
@@ -94,8 +95,8 @@ function App() {
         }
       }
       try {
-        tg.setHeaderColor?.('#020617');
-        tg.setBackgroundColor?.('#020617');
+        tg.setHeaderColor?.('#09090B');
+        tg.setBackgroundColor?.('#09090B');
       } catch {
         /* ignore */
       }
@@ -129,11 +130,11 @@ function App() {
   const hasCoachUnreviewed = !!me?.is_trainer && unreviewedSessions.length > 0;
 
   return (
-    <div className="bg-slate-950 text-slate-100 select-none antialiased min-h-screen tg-safe-top">
+    <div className="bg-surface text-on-surface select-none antialiased min-h-screen tg-safe-top">
       {devMode && (
-        <div className="bg-amber-950/90 border-b border-amber-700/50 sticky top-0 z-[95]">
+        <div className="bg-surface-card/95 border-b border-outline backdrop-blur-md sticky top-0 z-[95]">
           <div className="max-w-md mx-auto px-3 py-1.5 flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold tracking-wider uppercase text-amber-400">
+            <span className="font-mono text-[10px] font-semibold tracking-wider uppercase text-warning">
               DEV
             </span>
             <div className="flex items-center gap-1">
@@ -141,10 +142,10 @@ function App() {
                 <button
                   key={r.key}
                   onClick={() => handleDevRoleSwitch(r.key)}
-                  className={`px-2.5 py-0.5 rounded-lg text-[11px] font-semibold transition ${
+                  className={`px-2.5 py-0.5 rounded-lg text-[11px] font-medium transition ${
                     devRole === r.key
-                      ? 'bg-amber-500 text-slate-950'
-                      : 'bg-slate-900/70 text-amber-200/80 hover:text-white'
+                      ? 'bg-primary text-on-primary'
+                      : 'bg-surface-elevated text-on-surface-muted hover:text-on-surface'
                   }`}
                 >
                   {r.label}
@@ -155,7 +156,7 @@ function App() {
         </div>
       )}
 
-      <div className={`max-w-md mx-auto ${showMiniBar ? 'pb-36' : 'pb-20'}`}>
+      <div className={`max-w-md mx-auto ${showMiniBar ? 'pb-36' : 'pb-24'}`}>
         {renderTabContent()}
       </div>
 
@@ -163,90 +164,123 @@ function App() {
 
       {/* Міні-бар активного тренування */}
       {showMiniBar && activeSession && (
-        <div className="fixed bottom-[72px] left-0 right-0 z-[85] px-3 flex justify-center pointer-events-none tg-safe-bottom">
+        <div className="fixed bottom-[72px] left-0 right-0 z-[85] px-4 flex justify-center pointer-events-none tg-safe-bottom">
           <button
             type="button"
             onClick={() => setGlobalSessionId(activeSession.id)}
-            className="pointer-events-auto w-full max-w-md bg-amber-950/95 border border-amber-600/60 backdrop-blur-md rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 shadow-2xl hover:border-amber-400 transition active:scale-[0.99]"
+            className="pointer-events-auto w-full max-w-md bg-surface-card/95 border border-outline-strong backdrop-blur-md rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 shadow-2xl hover:border-primary/40 transition active:scale-[0.99]"
           >
-            <span className="flex items-center gap-1.5 px-2 py-1 rounded-xl bg-amber-500/20 text-amber-300 font-mono text-xs font-bold flex-shrink-0">
-              <span className="animate-pulse">▶</span>
+            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-warning/12 border border-warning/30 text-warning font-mono text-xs font-medium tabular-nums flex-shrink-0">
+              <Play className="h-3 w-3 fill-current animate-pulse" strokeWidth={1.75} />
               <span>{formatElapsedShort(activeSession.started_at)}</span>
             </span>
             <div className="flex-1 min-w-0 text-left">
-              <p className="text-xs font-bold text-white truncate">{activeSession.title}</p>
-              <p className="text-[10px] text-amber-200/75">
+              <p className="text-xs font-semibold text-on-surface truncate">{activeSession.title}</p>
+              <p className="text-[11px] text-on-surface-muted font-mono tabular-nums">
                 {activeSession.completed_sets_count ?? 0}/{activeSession.total_sets_count ?? 0} підх.
               </p>
             </div>
-            <span className="text-amber-300 text-sm font-bold flex-shrink-0">→</span>
+            <ChevronRight className="h-4 w-4 text-on-surface-muted flex-shrink-0" strokeWidth={1.5} />
           </button>
         </div>
       )}
 
-      <div className="fixed bottom-0 left-0 right-0 bg-slate-950 border-t border-slate-900 shadow-2xl z-[90] tg-safe-bottom">
-        <div className="max-w-md mx-auto flex justify-around py-3 text-[10px] font-bold tracking-wide uppercase">
+      <nav
+        aria-label="Головна навігація"
+        className="fixed bottom-0 left-0 right-0 bg-surface/95 backdrop-blur-md border-t border-outline z-[90] tg-safe-bottom"
+      >
+        <div className="max-w-md mx-auto grid grid-cols-5 px-1 pt-2 pb-2.5">
           <button
+            type="button"
             onClick={() => setActiveTab('gallery')}
-            className={`flex flex-col items-center space-y-1 transition ${
-              activeTab === 'gallery' ? 'text-blue-400' : 'text-gray-500'
+            aria-current={activeTab === 'gallery' ? 'page' : undefined}
+            className={`flex flex-col items-center gap-1 py-0.5 transition ${
+              activeTab === 'gallery'
+                ? 'text-primary'
+                : 'text-on-surface-subtle hover:text-on-surface-muted'
             }`}
           >
-            <span className="text-base">📖</span>
-            <span>Галерея</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('coach')}
-            className={`flex flex-col items-center space-y-1 transition ${
-              activeTab === 'coach' ? 'text-fuchsia-400' : 'text-gray-500'
-            }`}
-          >
-            <span
-              className={`text-base transition ${
-                hasCoachLive
-                  ? 'bg-amber-500/20 ring-1 ring-amber-400/35 animate-pulse rounded-xl px-2 py-0.5'
-                  : hasCoachUnreviewed
-                  ? 'bg-fuchsia-500/20 ring-1 ring-fuchsia-400/30 animate-pulse rounded-xl px-2 py-0.5'
-                  : ''
-              }`}
-            >
-              🤝
+            <LayoutGrid className="h-5 w-5" strokeWidth={activeTab === 'gallery' ? 1.75 : 1.5} />
+            <span className={`text-[11px] leading-tight ${activeTab === 'gallery' ? 'font-semibold' : 'font-medium'}`}>
+              Галерея
             </span>
-            <span>Тренер</span>
           </button>
 
           <button
+            type="button"
+            onClick={() => setActiveTab('coach')}
+            aria-current={activeTab === 'coach' ? 'page' : undefined}
+            className={`flex flex-col items-center gap-1 py-0.5 transition ${
+              activeTab === 'coach'
+                ? 'text-primary'
+                : 'text-on-surface-subtle hover:text-on-surface-muted'
+            }`}
+          >
+            <span className="relative inline-flex">
+              <Users className="h-5 w-5" strokeWidth={activeTab === 'coach' ? 1.75 : 1.5} />
+              {(hasCoachLive || hasCoachUnreviewed) && (
+                <span
+                  className={`absolute -top-0.5 -right-1 h-2 w-2 rounded-full ring-2 ring-surface ${
+                    hasCoachLive ? 'bg-warning animate-pulse' : 'bg-primary'
+                  }`}
+                  aria-hidden="true"
+                />
+              )}
+            </span>
+            <span className={`text-[11px] leading-tight ${activeTab === 'coach' ? 'font-semibold' : 'font-medium'}`}>
+              Тренер
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveTab('training')}
-            className={`flex flex-col items-center space-y-1 transition ${
-              activeTab === 'training' ? 'text-amber-400' : 'text-gray-500'
+            aria-current={activeTab === 'training' ? 'page' : undefined}
+            className={`flex flex-col items-center gap-1 py-0.5 transition ${
+              activeTab === 'training'
+                ? 'text-primary'
+                : 'text-on-surface-subtle hover:text-on-surface-muted'
             }`}
           >
-            <span className="text-base">🏋️‍♂️</span>
-            <span>Тренування</span>
+            <Dumbbell className="h-5 w-5" strokeWidth={activeTab === 'training' ? 1.75 : 1.5} />
+            <span className={`text-[11px] leading-tight ${activeTab === 'training' ? 'font-semibold' : 'font-medium'}`}>
+              Тренування
+            </span>
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveTab('stats')}
-            className={`flex flex-col items-center space-y-1 transition ${
-              activeTab === 'stats' ? 'text-teal-400' : 'text-gray-500'
+            aria-current={activeTab === 'stats' ? 'page' : undefined}
+            className={`flex flex-col items-center gap-1 py-0.5 transition ${
+              activeTab === 'stats'
+                ? 'text-primary'
+                : 'text-on-surface-subtle hover:text-on-surface-muted'
             }`}
           >
-            <span className="text-base">📊</span>
-            <span>Статистика</span>
+            <BarChart3 className="h-5 w-5" strokeWidth={activeTab === 'stats' ? 1.75 : 1.5} />
+            <span className={`text-[11px] leading-tight ${activeTab === 'stats' ? 'font-semibold' : 'font-medium'}`}>
+              Статистика
+            </span>
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveTab('profile')}
-            className={`flex flex-col items-center space-y-1 transition ${
-              activeTab === 'profile' ? 'text-rose-400' : 'text-gray-500'
+            aria-current={activeTab === 'profile' ? 'page' : undefined}
+            className={`flex flex-col items-center gap-1 py-0.5 transition ${
+              activeTab === 'profile'
+                ? 'text-primary'
+                : 'text-on-surface-subtle hover:text-on-surface-muted'
             }`}
           >
-            <span className="text-base">👤</span>
-            <span>Профіль</span>
+            <User className="h-5 w-5" strokeWidth={activeTab === 'profile' ? 1.75 : 1.5} />
+            <span className={`text-[11px] leading-tight ${activeTab === 'profile' ? 'font-semibold' : 'font-medium'}`}>
+              Профіль
+            </span>
           </button>
         </div>
-      </div>
+      </nav>
 
       <SessionDetailModal
         isOpen={!!globalSessionId}

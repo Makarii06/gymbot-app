@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Plus, Search } from 'lucide-react';
 import { api } from '../../api';
 import { MuscleGroup } from '../../types';
 import { PopupModal } from './PopupModal';
@@ -91,22 +92,26 @@ export const MusclePickerModal: React.FC<MusclePickerModalProps> = ({
         <div key={node.id} className="space-y-1.5">
           {selectable ? (
             <button
+              type="button"
               onClick={() => {
                 onPick(node);
                 onClose();
               }}
-              className="w-full flex items-center justify-between px-3 py-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-left transition"
+              className="w-full flex items-center justify-between px-3 py-2.5 bg-surface hover:border-outline-strong border border-outline rounded-xl text-left transition"
             >
-              <span className="text-sm font-bold text-white">{node.name}</span>
-              <span className="text-xs text-teal-400 font-semibold">+ Обрати</span>
+              <span className="text-sm font-semibold text-on-surface">{node.name}</span>
+              <span className="text-xs text-on-surface-muted font-medium inline-flex items-center gap-1">
+                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                Обрати
+              </span>
             </button>
           ) : (
-            <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-gray-400">
+            <p className="px-1 text-[11px] font-semibold text-on-surface-subtle">
               {node.name}
             </p>
           )}
           {children.length > 0 && (
-            <div className="pl-3 border-l border-slate-800 ml-2 space-y-1">
+            <div className="pl-3 border-l border-outline ml-2 space-y-1">
               {children.map((ch) => renderNode(ch, depth + 1))}
             </div>
           )}
@@ -119,19 +124,23 @@ export const MusclePickerModal: React.FC<MusclePickerModalProps> = ({
         <div key={node.id} className="space-y-1 pt-1">
           {selectable ? (
             <button
+              type="button"
               onClick={() => {
                 onPick(node);
                 onClose();
               }}
-              className="w-full flex items-center justify-between px-3 py-2 bg-slate-900/90 hover:bg-slate-800 border border-slate-800 rounded-xl text-left transition"
+              className="w-full flex items-center justify-between px-3 py-2 bg-surface hover:border-outline-strong border border-outline rounded-xl text-left transition"
             >
-              <span className="text-xs font-bold text-gray-200">{node.name}</span>
-              <span className="text-xs text-teal-400">+ Обрати</span>
+              <span className="text-xs font-semibold text-on-surface">{node.name}</span>
+              <span className="text-xs text-on-surface-muted inline-flex items-center gap-1">
+                <Plus className="h-3 w-3" strokeWidth={2} />
+                Обрати
+              </span>
             </button>
           ) : (
-            <p className="px-1 text-[11px] font-semibold text-gray-500">{node.name}</p>
+            <p className="px-1 text-[11px] font-medium text-on-surface-subtle">{node.name}</p>
           )}
-          <div className="pl-3 border-l border-slate-800/80 ml-2 space-y-1">
+          <div className="pl-3 border-l border-outline ml-2 space-y-1">
             {children.map((ch) => renderNode(ch, depth + 1))}
           </div>
         </div>
@@ -141,14 +150,15 @@ export const MusclePickerModal: React.FC<MusclePickerModalProps> = ({
     return (
       <button
         key={node.id}
+        type="button"
         onClick={() => {
           onPick(node);
           onClose();
         }}
-        className="w-full flex items-center justify-between px-3 py-2 bg-slate-900/60 hover:bg-slate-800 border border-slate-800/80 rounded-xl text-left transition"
+        className="w-full flex items-center justify-between px-3 py-2 bg-surface hover:border-outline-strong border border-outline rounded-xl text-left transition"
       >
-        <span className="text-sm text-gray-200">{node.name}</span>
-        <span className="text-xs text-teal-400 font-bold">+</span>
+        <span className="text-sm text-on-surface">{node.name}</span>
+        <Plus className="h-3.5 w-3.5 text-on-surface-muted flex-shrink-0" strokeWidth={2} />
       </button>
     );
   };
@@ -157,27 +167,33 @@ export const MusclePickerModal: React.FC<MusclePickerModalProps> = ({
     <PopupModal
       isOpen={isOpen}
       onClose={onClose}
-      title={leafOnly ? "💪 Оберіть м'яз" : "💪 Групи м'язів"}
+      title={leafOnly ? "Оберіть м'яз" : "Групи м'язів"}
       zIndex={zIndex}
       expandable
     >
       <div className="flex flex-col flex-1 min-h-0 space-y-3">
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Пошук м'язів..."
-          className="flex-shrink-0 w-full px-3 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-teal-500 transition"
-        />
+        <div className="relative flex-shrink-0">
+          <Search
+            className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-subtle pointer-events-none"
+            strokeWidth={1.5}
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Пошук м'язів..."
+            className="w-full pl-9 pr-3 py-2.5 bg-surface border border-outline rounded-xl text-sm text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-outline-strong transition"
+          />
+        </div>
 
         {isLoading && (
           <div className="flex justify-center py-4">
-            <div className="w-5 h-5 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+            <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
           </div>
         )}
 
         {!isLoading && tree.length === 0 && (
-          <p className="text-center text-gray-500 text-sm py-3">
+          <p className="text-center text-on-surface-subtle text-sm py-3">
             {groups.length === 0 ? "Групи м'язів ще не завантажені" : 'Нічого не знайдено'}
           </p>
         )}

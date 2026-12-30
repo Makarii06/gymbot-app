@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Check, Film, Image, Loader2, RotateCcw, Sparkles, X } from 'lucide-react';
 import { api } from '../../api';
 import { haptic } from '../../hooks/useTelegram';
 import type { AiMediaGenMode } from '../../types';
@@ -107,9 +108,9 @@ export const ExerciseMediaGenerator: React.FC<ExerciseMediaGeneratorProps> = ({
           setErrorMsg(null);
           setIsOpen(true);
         }}
-        className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/40 text-violet-200 text-xs font-semibold transition disabled:opacity-50"
+        className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-elevated hover:border-outline-strong border border-outline text-on-surface text-xs font-semibold transition disabled:opacity-50"
       >
-        <span>✨</span>
+        <Sparkles className="h-3.5 w-3.5 text-on-surface-muted" strokeWidth={1.75} />
         <span>Згенерувати техніку (GIF / Відео)</span>
       </button>
     );
@@ -117,61 +118,64 @@ export const ExerciseMediaGenerator: React.FC<ExerciseMediaGeneratorProps> = ({
 
   return (
     <div
-      className="mt-2.5 p-3 rounded-2xl bg-slate-900/90 border border-violet-500/40 space-y-2.5"
+      className="mt-2.5 p-3 rounded-2xl bg-surface-elevated border border-outline-strong space-y-2.5"
       data-vaul-no-drag
     >
       <div className="flex items-center justify-between">
-        <span className="text-xs font-bold text-violet-300 flex items-center gap-1.5">
-          <span>✨</span>
+        <span className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
+          <Sparkles className="h-3.5 w-3.5 text-on-surface" strokeWidth={1.75} />
           <span>Генерація техніки виконання</span>
         </span>
         <button
           type="button"
           onClick={handleClose}
           disabled={isGenerating || isAccepting}
-          className="w-6 h-6 rounded-full bg-slate-800 text-gray-400 hover:text-white flex items-center justify-center text-xs transition"
+          aria-label="Закрити"
+          className="w-6 h-6 rounded-full bg-surface border border-outline text-on-surface-muted hover:text-on-surface flex items-center justify-center transition disabled:opacity-50"
         >
-          ✕
+          <X className="h-3.5 w-3.5" strokeWidth={1.75} />
         </button>
       </div>
 
       {/* Вибір підходу для тестування */}
-      <div className="flex bg-slate-950 border border-slate-800 p-1 rounded-xl gap-1">
+      <div className="flex bg-surface border border-outline p-1 rounded-xl gap-1">
         <button
           type="button"
           disabled={isGenerating}
           onClick={() => setMode('gif_2x2')}
-          className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition ${
+          className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] inline-flex items-center justify-center gap-1.5 transition ${
             mode === 'gif_2x2'
-              ? 'bg-violet-600 text-white'
-              : 'text-gray-400 hover:text-white'
+              ? 'bg-primary text-on-primary font-semibold'
+              : 'text-on-surface-muted hover:text-on-surface font-medium'
           }`}
         >
-          🎞 GIF (2×2 · Nano Banana)
+          <Image className="h-3.5 w-3.5" strokeWidth={1.75} />
+          <span>GIF · 2×2</span>
         </button>
         <button
           type="button"
           disabled={isGenerating}
           onClick={() => setMode('video_omni')}
-          className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition ${
+          className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] inline-flex items-center justify-center gap-1.5 transition ${
             mode === 'video_omni'
-              ? 'bg-fuchsia-600 text-white'
-              : 'text-gray-400 hover:text-white'
+              ? 'bg-primary text-on-primary font-semibold'
+              : 'text-on-surface-muted hover:text-on-surface font-medium'
           }`}
         >
-          🎬 Відео (4с · Omni Flash)
+          <Film className="h-3.5 w-3.5" strokeWidth={1.75} />
+          <span>Відео · 4с</span>
         </button>
       </div>
 
       {errorMsg && (
-        <div className="px-2.5 py-2 rounded-xl bg-red-950/50 border border-red-800/60 text-xs text-red-200">
+        <div className="px-2.5 py-2 rounded-xl bg-danger/10 border border-danger/35 text-xs text-danger">
           {errorMsg}
         </div>
       )}
 
       {isGenerating && (
-        <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-slate-950/70 border border-slate-800 text-xs text-violet-200">
-          <span className="w-4 h-4 border-2 border-violet-400 border-t-transparent rounded-full animate-spin flex-shrink-0" />
+        <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-surface border border-outline text-xs text-on-surface-muted">
+          <Loader2 className="h-4 w-4 animate-spin text-on-surface flex-shrink-0" strokeWidth={1.75} />
           <span>
             {mode === 'gif_2x2'
               ? 'Генерую 2×2 сітку і склеюю GIF (~5–10 сек)...'
@@ -182,7 +186,7 @@ export const ExerciseMediaGenerator: React.FC<ExerciseMediaGeneratorProps> = ({
 
       {previewUrl && !isGenerating && (
         <div className="space-y-2">
-          <div className="rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center max-h-64">
+          <div className="rounded-xl overflow-hidden bg-surface border border-outline flex items-center justify-center max-h-64">
             {previewMode === 'video_omni' ? (
               <video
                 src={previewUrl}
@@ -206,25 +210,37 @@ export const ExerciseMediaGenerator: React.FC<ExerciseMediaGeneratorProps> = ({
               type="button"
               onClick={handleAccept}
               disabled={isAccepting}
-              className="flex-1 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition disabled:opacity-50"
+              className="flex-1 py-2 rounded-xl text-xs font-semibold bg-primary text-on-primary active:opacity-85 transition disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
             >
-              {isAccepting ? '⏳ Додаю...' : '✓ Додати до вправи'}
+              {isAccepting ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
+                  <span>Додаю...</span>
+                </>
+              ) : (
+                <>
+                  <Check className="h-3.5 w-3.5" strokeWidth={2} />
+                  <span>Додати до вправи</span>
+                </>
+              )}
             </button>
             <button
               type="button"
               onClick={handleGenerate}
               disabled={isAccepting}
-              className="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-gray-200 border border-slate-700 transition"
+              className="px-3 py-2 rounded-xl text-xs font-semibold bg-surface border border-outline-strong text-on-surface hover:border-primary/40 transition inline-flex items-center gap-1.5 disabled:opacity-50"
             >
-              ↻ Ще раз
+              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>Ще раз</span>
             </button>
             <button
               type="button"
               onClick={handleClose}
               disabled={isAccepting}
-              className="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-gray-400 border border-slate-700 transition"
+              aria-label="Закрити"
+              className="px-3 py-2 rounded-xl text-xs font-semibold bg-surface border border-outline text-on-surface-muted hover:text-on-surface transition inline-flex items-center justify-center disabled:opacity-50"
             >
-              ✕
+              <X className="h-3.5 w-3.5" strokeWidth={1.75} />
             </button>
           </div>
         </div>
@@ -235,9 +251,10 @@ export const ExerciseMediaGenerator: React.FC<ExerciseMediaGeneratorProps> = ({
           type="button"
           onClick={handleGenerate}
           disabled={!exerciseName.trim()}
-          className="w-full py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 disabled:opacity-40 text-white transition"
+          className="w-full py-2.5 rounded-xl text-xs font-semibold bg-primary text-on-primary active:opacity-85 disabled:opacity-40 inline-flex items-center justify-center gap-1.5 transition"
         >
-          {mode === 'gif_2x2' ? '✨ Згенерувати GIF' : '✨ Згенерувати відео 4с'}
+          <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
+          <span>{mode === 'gif_2x2' ? 'Згенерувати GIF' : 'Згенерувати відео 4с'}</span>
         </button>
       )}
     </div>

@@ -1,5 +1,18 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Calendar,
+  ChevronRight,
+  ClipboardList,
+  Dumbbell,
+  Loader2,
+  Plus,
+  Search,
+  Star,
+  Tag as TagIcon,
+  User,
+  X,
+} from 'lucide-react';
 import { api } from '../api';
 import { Exercise, MuscleGroup, Tag, WorkoutDay, WorkoutProgram } from '../types';
 import { matchesMuscleFilter } from '../utils/muscles';
@@ -155,9 +168,9 @@ export const GalleryPage: React.FC = () => {
   };
 
   const tabConfig = [
-    { key: 'exercises', label: '🏋️ Вправи' },
-    { key: 'workouts', label: '📋 Тренування' },
-    { key: 'programs', label: '📅 Програми' },
+    { key: 'exercises', label: 'Вправи', Icon: Dumbbell },
+    { key: 'workouts', label: 'Тренування', Icon: ClipboardList },
+    { key: 'programs', label: 'Програми', Icon: Calendar },
   ] as const;
 
   const renderExerciseCard = (ex: Exercise, canEdit: boolean) => {
@@ -165,76 +178,88 @@ export const GalleryPage: React.FC = () => {
     return (
       <div
         key={ex.id}
-        className="flex items-center p-3 bg-slate-900 border border-slate-800 rounded-2xl hover:border-slate-700 transition cursor-pointer active:bg-slate-800"
+        className="flex items-center p-3 bg-surface-card border border-outline rounded-xl hover:border-outline-strong transition cursor-pointer active:bg-surface-elevated/60"
         onClick={() => {
           setInfoCanEdit(canEdit);
           setInfoExercise(ex);
         }}
       >
-        <div className="w-12 h-12 rounded-xl overflow-hidden flex-shrink-0 mr-3 bg-slate-800 flex items-center justify-center">
+        <div className="w-11 h-11 rounded-lg overflow-hidden flex-shrink-0 mr-3 border border-outline bg-surface-elevated flex items-center justify-center">
           {firstImg ? (
             <img src={firstImg.url} alt="" className="w-full h-full object-cover" />
           ) : (
-            <span className="text-2xl">💪</span>
+            <Dumbbell className="h-4 w-4 text-on-surface-muted" strokeWidth={1.5} />
           )}
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
-            <p className="text-sm font-bold text-white truncate">{ex.name}</p>
+            <p className="text-sm font-semibold text-on-surface truncate">{ex.name}</p>
             {ex.is_system && (
-              <span className="text-[10px] px-1.5 py-0.5 bg-amber-500/15 text-amber-400 rounded-full flex-shrink-0">
-                ⭐
-              </span>
+              <Star
+                className="h-3.5 w-3.5 text-on-surface-muted flex-shrink-0"
+                strokeWidth={1.5}
+                aria-label="Системна вправа"
+              />
             )}
           </div>
           {ex.description && (
-            <p className="text-xs text-gray-500 truncate mt-0.5">{ex.description}</p>
+            <p className="text-xs text-on-surface-subtle truncate mt-0.5">{ex.description}</p>
           )}
           {ex.tags && ex.tags.length > 0 && (
             <div className="flex gap-1.5 mt-1.5 flex-wrap">
               {ex.tags.slice(0, 4).map((tag) => (
                 <span
                   key={tag.id}
-                  className="text-[10px] px-2 py-0.5 bg-blue-500/15 text-blue-400 border border-blue-500/20 rounded-full"
+                  className="text-[11px] px-2 py-0.5 bg-surface-elevated text-on-surface-muted border border-outline rounded-full"
                 >
                   {tag.name}
                 </span>
               ))}
               {ex.tags.length > 4 && (
-                <span className="text-[10px] px-2 py-0.5 text-gray-500">+{ex.tags.length - 4}</span>
+                <span className="text-[11px] px-1.5 py-0.5 font-mono text-on-surface-subtle tabular-nums">
+                  +{ex.tags.length - 4}
+                </span>
               )}
             </div>
           )}
         </div>
-        <span className="text-gray-600 text-sm ml-1 flex-shrink-0">›</span>
+        <ChevronRight className="h-4 w-4 text-on-surface-dim ml-1.5 flex-shrink-0" strokeWidth={1.5} />
       </div>
     );
   };
 
   return (
-    <div className="bg-slate-950 text-white pb-4">
-      <div className="sticky top-0 z-10 bg-slate-950 border-b border-slate-800 px-4 pt-3 pb-0">
-        <div className="flex gap-1">
-          {tabConfig.map(({ key, label }) => (
-            <button
-              key={key}
-              onClick={() => handleTabChange(key)}
-              className={`flex-1 py-2.5 px-2 rounded-t-xl text-[11px] font-bold tracking-wide transition border-b-2 ${
-                subTab === key
-                  ? 'text-white border-blue-500 bg-slate-900'
-                  : 'text-gray-500 border-transparent hover:text-gray-300'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+    <div className="bg-surface text-on-surface pb-4">
+      <div className="sticky top-0 z-10 bg-surface/95 backdrop-blur-md border-b border-outline px-4 py-3">
+        <div className="grid grid-cols-3 gap-1 bg-surface-card border border-outline p-1 rounded-xl">
+          {tabConfig.map(({ key, label, Icon }) => {
+            const isActive = subTab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => handleTabChange(key)}
+                className={`py-2 px-2 rounded-lg text-label-sm transition inline-flex items-center justify-center gap-1.5 ${
+                  isActive
+                    ? 'bg-primary text-on-primary font-semibold'
+                    : 'text-on-surface-subtle hover:text-on-surface'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 flex-shrink-0" strokeWidth={isActive ? 1.75 : 1.5} />
+                <span className="truncate">{label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       <div className="px-4 pt-3 pb-0">
         <div className="flex gap-2">
           <div className="relative flex-1">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">🔍</span>
+            <Search
+              className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-subtle pointer-events-none"
+              strokeWidth={1.5}
+            />
             <input
               type="text"
               placeholder={`Пошук ${
@@ -242,42 +267,46 @@ export const GalleryPage: React.FC = () => {
               }...`}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-8 pr-8 py-2.5 bg-slate-900 border border-slate-800 rounded-2xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-slate-700 transition"
+              className="w-full h-10 pl-9 pr-9 bg-surface-card border border-outline rounded-xl text-sm text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-outline-strong transition"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-800 text-gray-400 hover:text-white flex items-center justify-center text-[10px]"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 h-5 w-5 rounded-full bg-surface-elevated border border-outline text-on-surface-muted hover:text-primary flex items-center justify-center transition"
                 aria-label="Очистити пошук"
               >
-                ✕
+                <X className="h-3 w-3" strokeWidth={1.75} />
               </button>
             )}
           </div>
           {subTab === 'exercises' && (
             <>
               <button
+                type="button"
                 onClick={() => setIsMuscleFilterOpen(true)}
-                className={`px-3 py-2.5 rounded-2xl border text-sm transition ${
+                className={`h-10 w-10 rounded-xl border flex items-center justify-center transition flex-shrink-0 ${
                   filterMuscle
-                    ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400'
-                    : 'bg-slate-900 border-slate-800 text-gray-500 hover:text-gray-300'
+                    ? 'bg-primary border-primary text-on-primary'
+                    : 'bg-surface-card border-outline text-on-surface-muted hover:border-outline-strong hover:text-on-surface'
                 }`}
                 title="Фільтр за м'язами"
+                aria-label="Фільтр за м'язами"
               >
-                💪
+                <Dumbbell className="h-4 w-4" strokeWidth={filterMuscle ? 1.75 : 1.5} />
               </button>
               <button
+                type="button"
                 onClick={() => setIsFilterOpen(true)}
-                className={`px-3 py-2.5 rounded-2xl border text-sm transition ${
+                className={`h-10 w-10 rounded-xl border flex items-center justify-center transition flex-shrink-0 ${
                   filterTag
-                    ? 'bg-blue-500/20 border-blue-500/50 text-blue-400'
-                    : 'bg-slate-900 border-slate-800 text-gray-500 hover:text-gray-300'
+                    ? 'bg-primary border-primary text-on-primary'
+                    : 'bg-surface-card border-outline text-on-surface-muted hover:border-outline-strong hover:text-on-surface'
                 }`}
                 title="Фільтр за тегом"
+                aria-label="Фільтр за тегом"
               >
-                🏷
+                <TagIcon className="h-4 w-4" strokeWidth={filterTag ? 1.75 : 1.5} />
               </button>
             </>
           )}
@@ -286,28 +315,34 @@ export const GalleryPage: React.FC = () => {
           <div className="flex flex-wrap gap-2 mt-2">
             {filterMuscle && (
               <button
+                type="button"
                 onClick={() => setFilterMuscle(null)}
-                className="text-xs px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 capitalize flex items-center gap-1"
+                className="text-xs px-2.5 py-1 rounded-full bg-surface-elevated text-on-surface border border-outline-strong flex items-center gap-1.5 hover:border-primary/50 transition"
               >
-                ✕ 💪 {filterMuscle.name}
+                <Dumbbell className="h-3 w-3 text-on-surface-muted" strokeWidth={1.5} />
+                <span>{filterMuscle.name}</span>
+                <X className="h-3 w-3 text-on-surface-muted" strokeWidth={1.75} />
               </button>
             )}
             {filterTag && (
               <button
+                type="button"
                 onClick={() => setFilterTag(null)}
-                className="text-xs px-2.5 py-1 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30 flex items-center gap-1"
+                className="text-xs px-2.5 py-1 rounded-full bg-surface-elevated text-on-surface border border-outline-strong flex items-center gap-1.5 hover:border-primary/50 transition"
               >
-                ✕ 🏷 {filterTag.name}
+                <TagIcon className="h-3 w-3 text-on-surface-muted" strokeWidth={1.5} />
+                <span>{filterTag.name}</span>
+                <X className="h-3 w-3 text-on-surface-muted" strokeWidth={1.75} />
               </button>
             )}
           </div>
         )}
       </div>
 
-      <div className="px-4 pt-3 space-y-2">
+      <div className="px-4 pt-3 space-y-2.5">
         {loading && (
           <div className="flex justify-center py-10">
-            <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+            <div className="w-7 h-7 border-2 border-primary border-t-transparent rounded-full animate-spin" />
           </div>
         )}
 
@@ -315,7 +350,9 @@ export const GalleryPage: React.FC = () => {
           <>
             {myExercises.length === 0 && !search && !filterTag && !filterMuscle ? (
               <div className="flex flex-col items-center py-8 text-center">
-                <p className="text-sm text-gray-500">Власних вправ ще немає — створіть першу кнопкою +</p>
+                <p className="text-sm text-on-surface-subtle">
+                  Власних вправ ще немає — створіть першу кнопкою +
+                </p>
               </div>
             ) : (
               myExercises.map((ex) => renderExerciseCard(ex, true))
@@ -323,20 +360,23 @@ export const GalleryPage: React.FC = () => {
 
             {systemExercises.length > 0 && (
               <div className="flex items-center gap-3 py-2 mt-1">
-                <div className="flex-1 h-px bg-slate-800" />
-                <span className="text-[11px] font-bold text-amber-400/80 uppercase tracking-widest whitespace-nowrap">
-                  ⭐ Системні вправи
+                <div className="flex-1 h-px bg-outline" />
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-on-surface-subtle whitespace-nowrap">
+                  <Star className="h-3 w-3" strokeWidth={1.5} />
+                  Системні вправи
                 </span>
-                <div className="flex-1 h-px bg-slate-800" />
+                <div className="flex-1 h-px bg-outline" />
               </div>
             )}
 
             {systemExercises.map((ex) => renderExerciseCard(ex, !!me?.is_admin))}
 
             {(search || filterTag || filterMuscle) && myExercises.length === 0 && systemExercises.length === 0 && (
-              <div className="flex flex-col items-center py-16 text-center">
-                <div className="text-5xl mb-4">🔍</div>
-                <p className="text-gray-400 font-semibold">Нічого не знайдено</p>
+              <div className="flex flex-col items-center py-16 text-center space-y-3">
+                <div className="h-14 w-14 rounded-full border border-outline bg-surface-elevated flex items-center justify-center">
+                  <Search className="h-6 w-6 text-on-surface-muted" strokeWidth={1.5} />
+                </div>
+                <p className="text-on-surface-muted font-medium text-sm">Нічого не знайдено</p>
               </div>
             )}
           </>
@@ -345,9 +385,11 @@ export const GalleryPage: React.FC = () => {
         {!loading && subTab === 'workouts' && (
           <>
             {filteredWorkouts.length === 0 && (
-              <div className="flex flex-col items-center py-16 text-center">
-                <div className="text-5xl mb-4">📋</div>
-                <p className="text-gray-400 font-semibold">
+              <div className="flex flex-col items-center py-16 text-center space-y-3">
+                <div className="h-14 w-14 rounded-full border border-outline bg-surface-elevated flex items-center justify-center">
+                  <ClipboardList className="h-6 w-6 text-on-surface-muted" strokeWidth={1.5} />
+                </div>
+                <p className="text-on-surface-muted font-medium text-sm">
                   {search ? 'Нічого не знайдено' : 'Шаблонів тренувань ще немає'}
                 </p>
               </div>
@@ -363,7 +405,7 @@ export const GalleryPage: React.FC = () => {
               return (
                 <div
                   key={day.id}
-                  className="w-full rounded-3xl border border-slate-800 bg-slate-900 hover:border-emerald-500/40 p-4 space-y-2.5 cursor-pointer transition active:scale-[0.99]"
+                  className="w-full rounded-2xl border border-outline bg-surface-card hover:border-outline-strong p-4 space-y-2.5 cursor-pointer transition active:scale-[0.99]"
                   onClick={() => {
                     setWorkoutNewlyCreated(false);
                     setWorkoutDefaultTitle('');
@@ -373,17 +415,17 @@ export const GalleryPage: React.FC = () => {
                   <div className="flex items-start gap-3">
                     <div className="flex-1 min-w-0 space-y-2">
                       <div>
-                        <p className="text-base font-extrabold text-white leading-snug break-words">
+                        <p className="text-base font-semibold text-on-surface leading-snug break-words">
                           {day.title}
                         </p>
                         {day.description && (
-                          <p className="text-xs text-gray-400 line-clamp-2 mt-0.5 leading-relaxed">
+                          <p className="text-xs text-on-surface-muted line-clamp-2 mt-0.5 leading-relaxed">
                             {day.description}
                           </p>
                         )}
                       </div>
 
-                      <p className="text-xs text-gray-400 font-medium">
+                      <p className="text-xs text-on-surface-muted font-mono tabular-nums">
                         {exList.length} вправ
                         {summary.totalWorkingSets > 0 ? ` · ${summary.totalWorkingSets} роб. підх.` : ''}
                         {estMin > 0 ? ` · ~${estMin} хв` : ''}
@@ -394,7 +436,7 @@ export const GalleryPage: React.FC = () => {
                           {summary.topMuscleNames.map((name) => (
                             <span
                               key={name}
-                              className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-200 border border-teal-500/25"
+                              className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-surface-elevated text-on-surface-muted border border-outline"
                             >
                               {name}
                             </span>
@@ -405,23 +447,27 @@ export const GalleryPage: React.FC = () => {
                       {exList.length > 0 && (
                         <div className="space-y-0.5 pt-0.5">
                           {exList.slice(0, 4).map((we, idx) => (
-                            <p key={we.id} className="text-xs text-gray-300 truncate">
-                              <span className="text-gray-500 font-mono mr-1.5">{idx + 1}.</span>
+                            <p key={we.id} className="text-xs text-on-surface-muted truncate">
+                              <span className="text-on-surface-dim font-mono tabular-nums mr-1.5">
+                                {idx + 1}.
+                              </span>
                               {we.exercise?.name || '—'}
                             </p>
                           ))}
                           {exList.length > 4 && (
-                            <p className="text-[11px] text-gray-500 pl-4">+ ще {exList.length - 4}</p>
+                            <p className="text-[11px] text-on-surface-subtle font-mono tabular-nums pl-4">
+                              + ще {exList.length - 4}
+                            </p>
                           )}
                         </div>
                       )}
                     </div>
 
                     {hasHighlights && (
-                      <div className="w-20 flex-shrink-0 rounded-2xl bg-slate-950/60 border border-slate-800/80 p-1">
+                      <div className="w-20 flex-shrink-0 rounded-xl bg-surface border border-outline p-1">
                         <BodyMapSvg
                           highlights={summary.highlights}
-                          accentColor="#14b8a6"
+                          accentColor="#FAFAFA"
                           views="both"
                           className="w-full h-auto"
                         />
@@ -437,7 +483,7 @@ export const GalleryPage: React.FC = () => {
         {!loading && subTab === 'programs' && (
           <>
             {me?.is_trainer && programs.length > 0 && (
-              <div className="flex bg-slate-900 border border-slate-800 p-1 rounded-2xl gap-1 mb-1">
+              <div className="flex bg-surface-card border border-outline p-1 rounded-xl gap-1 mb-1">
                 {(
                   [
                     { key: 'all', label: 'Усі' },
@@ -447,11 +493,12 @@ export const GalleryPage: React.FC = () => {
                 ).map((item) => (
                   <button
                     key={item.key}
+                    type="button"
                     onClick={() => setProgramFilter(item.key)}
-                    className={`flex-1 py-1.5 rounded-xl text-[11px] font-semibold transition ${
+                    className={`flex-1 py-1.5 rounded-lg text-label-xs transition ${
                       programFilter === item.key
-                        ? 'bg-purple-600/25 text-purple-200 border border-purple-500/35'
-                        : 'text-gray-400 border border-transparent hover:text-white'
+                        ? 'bg-primary text-on-primary font-semibold'
+                        : 'text-on-surface-subtle hover:text-on-surface'
                     }`}
                   >
                     {item.label}
@@ -460,9 +507,11 @@ export const GalleryPage: React.FC = () => {
               </div>
             )}
             {filteredPrograms.length === 0 && (
-              <div className="flex flex-col items-center py-16 text-center">
-                <div className="text-5xl mb-4">📅</div>
-                <p className="text-gray-400 font-semibold">
+              <div className="flex flex-col items-center py-16 text-center space-y-3">
+                <div className="h-14 w-14 rounded-full border border-outline bg-surface-elevated flex items-center justify-center">
+                  <Calendar className="h-6 w-6 text-on-surface-muted" strokeWidth={1.5} />
+                </div>
+                <p className="text-on-surface-muted font-medium text-sm">
                   {search ? 'Нічого не знайдено' : 'Програм ще немає'}
                 </p>
               </div>
@@ -475,7 +524,7 @@ export const GalleryPage: React.FC = () => {
               return (
                 <div
                   key={prog.id}
-                  className="w-full rounded-3xl border border-slate-800 bg-slate-900 hover:border-purple-500/40 p-4 space-y-2.5 cursor-pointer transition active:scale-[0.99]"
+                  className="w-full rounded-2xl border border-outline bg-surface-card hover:border-outline-strong p-4 space-y-2.5 cursor-pointer transition active:scale-[0.99]"
                   onClick={() => {
                     setProgramNewlyCreated(false);
                     setProgramDefaultTitle('');
@@ -486,23 +535,24 @@ export const GalleryPage: React.FC = () => {
                     <div className="flex-1 min-w-0 space-y-2">
                       <div>
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <p className="text-base font-extrabold text-white leading-snug break-words">
+                          <p className="text-base font-semibold text-on-surface leading-snug break-words">
                             {prog.title}
                           </p>
                           {prog.assigned_student_name && (
-                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/25 flex-shrink-0 font-semibold">
-                              👤 {prog.assigned_student_name}
+                            <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-surface-elevated text-on-surface border border-outline-strong flex-shrink-0 font-medium">
+                              <User className="h-3 w-3 text-on-surface-muted" strokeWidth={1.5} />
+                              {prog.assigned_student_name}
                             </span>
                           )}
                         </div>
                         {prog.description && (
-                          <p className="text-xs text-gray-400 line-clamp-2 mt-0.5 leading-relaxed">
+                          <p className="text-xs text-on-surface-muted line-clamp-2 mt-0.5 leading-relaxed">
                             {prog.description}
                           </p>
                         )}
                       </div>
 
-                      <p className="text-xs text-gray-400 font-medium">
+                      <p className="text-xs text-on-surface-muted font-mono tabular-nums">
                         {prog.days_count ?? dayTitles.length} дн.
                         {(prog.exercise_count ?? 0) > 0 ? ` · ${prog.exercise_count} вправ` : ''}
                         {(prog.working_sets_count ?? 0) > 0 ? ` · ${prog.working_sets_count} підх.` : ''}
@@ -513,7 +563,7 @@ export const GalleryPage: React.FC = () => {
                           {topMuscles.map((name) => (
                             <span
                               key={name}
-                              className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-200 border border-teal-500/25"
+                              className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-surface-elevated text-on-surface-muted border border-outline"
                             >
                               {name}
                             </span>
@@ -524,23 +574,27 @@ export const GalleryPage: React.FC = () => {
                       {dayTitles.length > 0 && (
                         <div className="space-y-0.5 pt-0.5">
                           {dayTitles.slice(0, 4).map((title, idx) => (
-                            <p key={`${title}-${idx}`} className="text-xs text-gray-300 truncate">
-                              <span className="text-gray-500 font-mono mr-1.5">{idx + 1}.</span>
+                            <p key={`${title}-${idx}`} className="text-xs text-on-surface-muted truncate">
+                              <span className="text-on-surface-dim font-mono tabular-nums mr-1.5">
+                                {idx + 1}.
+                              </span>
                               {title}
                             </p>
                           ))}
                           {dayTitles.length > 4 && (
-                            <p className="text-[11px] text-gray-500 pl-4">+ ще {dayTitles.length - 4}</p>
+                            <p className="text-[11px] text-on-surface-subtle font-mono tabular-nums pl-4">
+                              + ще {dayTitles.length - 4}
+                            </p>
                           )}
                         </div>
                       )}
                     </div>
 
                     {hasHighlights && (
-                      <div className="w-20 flex-shrink-0 rounded-2xl bg-slate-950/60 border border-slate-800/80 p-1">
+                      <div className="w-20 flex-shrink-0 rounded-xl bg-surface border border-outline p-1">
                         <BodyMapSvg
                           highlights={highlights}
-                          accentColor="#14b8a6"
+                          accentColor="#FAFAFA"
                           views="both"
                           className="w-full h-auto"
                         />
@@ -555,12 +609,17 @@ export const GalleryPage: React.FC = () => {
       </div>
 
       <button
+        type="button"
         onClick={handleFab}
         disabled={isCreating}
-        className="fixed bottom-24 right-4 z-40 w-14 h-14 rounded-full bg-blue-600 hover:bg-blue-500 active:bg-blue-700 shadow-lg shadow-blue-600/30 flex items-center justify-center text-2xl font-light transition disabled:opacity-60"
+        className="fixed bottom-24 right-4 z-40 h-13 w-13 rounded-full bg-primary text-on-primary shadow-xl hover:opacity-90 active:scale-95 flex items-center justify-center transition disabled:opacity-60"
         aria-label="Додати"
       >
-        {isCreating ? '…' : '+'}
+        {isCreating ? (
+          <Loader2 className="h-5 w-5 animate-spin" strokeWidth={1.75} />
+        ) : (
+          <Plus className="h-6 w-6" strokeWidth={1.75} />
+        )}
       </button>
 
       <ExerciseFormModal

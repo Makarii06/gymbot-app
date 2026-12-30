@@ -1,5 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import {
+  ArrowLeftRight,
+  Check,
+  Dumbbell,
+  Loader2,
+  Plus,
+  Search,
+  Star,
+  Tag as TagIcon,
+  X,
+} from 'lucide-react';
 import { api } from '../../api';
 import { Exercise, MuscleGroup, Tag } from '../../types';
 import { matchesMuscleFilter } from '../../utils/muscles';
@@ -28,7 +39,7 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
   singleSelect = false,
   onSelectSingle,
   initialMuscleFilter = null,
-  title = '🎯 Виберіть вправи',
+  title = 'Виберіть вправи',
   zIndex = 200,
 }) => {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -125,14 +136,14 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
             <div
               key={ex.id}
               onClick={() => toggleSelect(ex.id)}
-              className={`flex items-center p-3 rounded-2xl border transition cursor-pointer ${
+              className={`flex items-center p-3 rounded-xl border transition cursor-pointer ${
                 isChecked
-                  ? 'bg-blue-500/10 border-blue-500/40'
-                  : 'bg-slate-900 border-slate-800 hover:border-slate-700'
+                  ? 'bg-surface-elevated border-primary/55'
+                  : 'bg-surface border-outline hover:border-outline-strong'
               }`}
             >
               <div
-                className="w-12 h-12 rounded-xl overflow-hidden flex-shrink-0 mr-3 bg-slate-800 flex items-center justify-center"
+                className="w-11 h-11 rounded-lg overflow-hidden flex-shrink-0 mr-3 border border-outline bg-surface-elevated flex items-center justify-center"
                 onClick={(e) => {
                   e.stopPropagation();
                   setInfoExercise(ex);
@@ -141,28 +152,29 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
                 {firstImg ? (
                   <img src={firstImg.url} alt="" className="w-full h-full object-cover" />
                 ) : (
-                  <span className="text-2xl">💪</span>
+                  <Dumbbell className="h-4 w-4 text-on-surface-muted" strokeWidth={1.5} />
                 )}
               </div>
 
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
-                  <p className="text-sm font-bold text-white truncate">{ex.name}</p>
+                  <p className="text-sm font-semibold text-on-surface truncate">{ex.name}</p>
                   {ex.is_system && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded-full text-amber-400 bg-amber-500/10 whitespace-nowrap">
-                      ⭐ Системна
+                    <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full text-on-surface-muted bg-surface-elevated border border-outline whitespace-nowrap">
+                      <Star className="h-2.5 w-2.5" strokeWidth={1.5} />
+                      Системна
                     </span>
                   )}
                 </div>
                 {ex.description && (
-                  <p className="text-xs text-gray-500 truncate mt-0.5">{ex.description}</p>
+                  <p className="text-xs text-on-surface-subtle truncate mt-0.5">{ex.description}</p>
                 )}
                 {ex.tags && ex.tags.length > 0 && (
                   <div className="flex gap-1 mt-1 flex-wrap">
                     {ex.tags.slice(0, 3).map((tag) => (
                       <span
                         key={tag.id}
-                        className="text-[10px] px-1.5 py-0.5 bg-blue-500/10 text-blue-400 border border-blue-500/15 rounded-full"
+                        className="text-[10px] px-1.5 py-0.5 bg-surface-elevated text-on-surface-muted border border-outline rounded-full"
                       >
                         {tag.name}
                       </span>
@@ -173,16 +185,16 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
 
               <div className="flex items-center gap-2 ml-2 flex-shrink-0">
                 {singleSelect ? (
-                  <span className="text-gray-500 text-sm">⇄</span>
+                  <ArrowLeftRight className="h-4 w-4 text-on-surface-muted" strokeWidth={1.5} />
                 ) : (
                   <div
-                    className={`w-7 h-7 rounded-lg border-2 flex items-center justify-center transition flex-shrink-0 ${
+                    className={`w-6 h-6 rounded-md border flex items-center justify-center transition flex-shrink-0 ${
                       isChecked
-                        ? 'bg-blue-500 border-blue-500 text-white'
-                        : 'border-slate-600'
+                        ? 'bg-primary border-primary text-on-primary'
+                        : 'border-outline-strong bg-surface-card'
                     }`}
                   >
-                    {isChecked && <span className="text-xs font-bold">✓</span>}
+                    {isChecked && <Check className="h-3.5 w-3.5" strokeWidth={2.5} />}
                   </div>
                 )}
               </div>
@@ -210,20 +222,36 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
         zIndex={zIndex}
         headerCenter={
           <button
+            type="button"
             onClick={() => setIsFormOpen(true)}
-            className="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white transition"
+            className="px-3 py-1.5 rounded-lg bg-primary hover:opacity-90 text-xs font-semibold text-on-primary transition inline-flex items-center gap-1"
           >
-            + Нова
+            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            <span>Нова</span>
           </button>
         }
         footer={
           !singleSelect && selectedIds.length > 0 ? (
             <button
+              type="button"
               onClick={handleAdd}
               disabled={isAdding}
-              className="w-full py-3.5 rounded-2xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-gray-500 transition"
+              className="w-full py-3.5 rounded-xl font-semibold text-sm bg-primary hover:opacity-90 text-on-primary disabled:bg-surface-elevated disabled:text-on-surface-dim transition inline-flex items-center justify-center gap-1.5"
             >
-              {isAdding ? '⏳ Додавання...' : `✓ Додати виділені (${selectedIds.length})`}
+              {isAdding ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                  <span>Додавання...</span>
+                </>
+              ) : (
+                <>
+                  <Check className="h-4 w-4" strokeWidth={2.25} />
+                  <span>
+                    Додати виділені (
+                    <span className="font-mono tabular-nums">{selectedIds.length}</span>)
+                  </span>
+                </>
+              )}
             </button>
           ) : undefined
         }
@@ -231,46 +259,53 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
         <div className="p-4 space-y-3 pb-10">
           <div className="flex gap-2">
             <div className="relative flex-1">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">🔍</span>
+              <Search
+                className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-subtle pointer-events-none"
+                strokeWidth={1.5}
+              />
               <input
                 type="text"
                 placeholder="Пошук вправи..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-8 pr-8 py-2.5 bg-slate-900 border border-slate-800 rounded-2xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-slate-700 transition"
+                className="w-full h-10 pl-9 pr-9 bg-surface border border-outline rounded-xl text-sm text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-outline-strong transition"
               />
               {search && (
                 <button
                   type="button"
                   onClick={() => setSearch('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-800 text-gray-400 hover:text-white flex items-center justify-center text-[10px]"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 h-5 w-5 rounded-full bg-surface-elevated border border-outline text-on-surface-muted hover:text-primary flex items-center justify-center"
                   aria-label="Очистити пошук"
                 >
-                  ✕
+                  <X className="h-3 w-3" strokeWidth={1.75} />
                 </button>
               )}
             </div>
             <button
+              type="button"
               onClick={() => setIsMuscleFilterOpen(true)}
-              className={`px-3 py-2.5 rounded-2xl border text-sm transition ${
+              className={`h-10 w-10 rounded-xl border flex items-center justify-center transition flex-shrink-0 ${
                 filterMuscle
-                  ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400'
-                  : 'bg-slate-900 border-slate-800 text-gray-500 hover:text-gray-300'
+                  ? 'bg-primary border-primary text-on-primary'
+                  : 'bg-surface border-outline text-on-surface-muted hover:border-outline-strong hover:text-on-surface'
               }`}
               title="Фільтр за м'язами"
+              aria-label="Фільтр за м'язами"
             >
-              💪
+              <Dumbbell className="h-4 w-4" strokeWidth={filterMuscle ? 1.75 : 1.5} />
             </button>
             <button
+              type="button"
               onClick={() => setIsTagFilterOpen(true)}
-              className={`px-3 py-2.5 rounded-2xl border text-sm transition ${
+              className={`h-10 w-10 rounded-xl border flex items-center justify-center transition flex-shrink-0 ${
                 filterTag
-                  ? 'bg-blue-500/20 border-blue-500/50 text-blue-400'
-                  : 'bg-slate-900 border-slate-800 text-gray-500 hover:text-gray-300'
+                  ? 'bg-primary border-primary text-on-primary'
+                  : 'bg-surface border-outline text-on-surface-muted hover:border-outline-strong hover:text-on-surface'
               }`}
               title="Фільтр за тегом"
+              aria-label="Фільтр за тегом"
             >
-              🏷
+              <TagIcon className="h-4 w-4" strokeWidth={filterTag ? 1.75 : 1.5} />
             </button>
           </div>
 
@@ -278,27 +313,35 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
             <div className="flex flex-wrap gap-2">
               {filterMuscle && (
                 <button
+                  type="button"
                   onClick={() => setFilterMuscle(null)}
-                  className="text-xs px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 capitalize flex items-center gap-1"
+                  className="text-xs px-2.5 py-1 rounded-full bg-surface-elevated text-on-surface border border-outline-strong flex items-center gap-1.5 hover:border-primary/50 transition"
                 >
-                  ✕ 💪 {filterMuscle.name}
+                  <Dumbbell className="h-3 w-3 text-on-surface-muted" strokeWidth={1.5} />
+                  <span>{filterMuscle.name}</span>
+                  <X className="h-3 w-3 text-on-surface-muted" strokeWidth={1.75} />
                 </button>
               )}
               {filterTag && (
                 <button
+                  type="button"
                   onClick={() => setFilterTag(null)}
-                  className="text-xs px-2.5 py-1 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30 flex items-center gap-1"
+                  className="text-xs px-2.5 py-1 rounded-full bg-surface-elevated text-on-surface border border-outline-strong flex items-center gap-1.5 hover:border-primary/50 transition"
                 >
-                  ✕ 🏷 {filterTag.name}
+                  <TagIcon className="h-3 w-3 text-on-surface-muted" strokeWidth={1.5} />
+                  <span>{filterTag.name}</span>
+                  <X className="h-3 w-3 text-on-surface-muted" strokeWidth={1.75} />
                 </button>
               )}
             </div>
           )}
 
           {filtered.length === 0 ? (
-            <div className="flex flex-col items-center py-14 text-center">
-              <div className="text-5xl mb-4">💪</div>
-              <p className="text-gray-400 font-semibold">
+            <div className="flex flex-col items-center py-14 text-center space-y-3">
+              <div className="h-14 w-14 rounded-full border border-outline bg-surface-elevated flex items-center justify-center">
+                <Dumbbell className="h-6 w-6 text-on-surface-muted" strokeWidth={1.5} />
+              </div>
+              <p className="text-on-surface-muted font-medium text-sm">
                 {search || filterTag || filterMuscle ? 'Нічого не знайдено' : 'Вправ ще немає'}
               </p>
             </div>
@@ -308,12 +351,13 @@ export const ExerciseSelectorModal: React.FC<ExerciseSelectorModalProps> = ({
 
               {systemExercises.length > 0 && (
                 <>
-                  <div className="flex items-center justify-center gap-4 py-2 opacity-60">
-                    <div className="h-px bg-slate-800 flex-1" />
-                    <span className="text-xs font-semibold text-amber-400 uppercase tracking-widest whitespace-nowrap">
-                      ⭐ Системні вправи
+                  <div className="flex items-center justify-center gap-3 py-2">
+                    <div className="h-px bg-outline flex-1" />
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-on-surface-subtle whitespace-nowrap">
+                      <Star className="h-3 w-3" strokeWidth={1.5} />
+                      Системні вправи
                     </span>
-                    <div className="h-px bg-slate-800 flex-1" />
+                    <div className="h-px bg-outline flex-1" />
                   </div>
                   {renderExerciseList(systemExercises)}
                 </>

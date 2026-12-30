@@ -22,11 +22,11 @@ export interface BodyMapSvgProps {
   showLabels?: boolean;
 }
 
-const DEFAULT_BASE_FILL = '#16181D';
-const DEFAULT_BASE_STROKE = '#475569';
-const DEFAULT_MUSCLE_FILL = '#232730';
-const DEFAULT_MUSCLE_STROKE = '#475569';
-const DEFAULT_GUIDE_STROKE = '#334155';
+const DEFAULT_BASE_FILL = '#121215';
+const DEFAULT_BASE_STROKE = '#3F3F46';
+const DEFAULT_MUSCLE_FILL = '#1A1A1E';
+const DEFAULT_MUSCLE_STROKE = '#3F3F46';
+const DEFAULT_GUIDE_STROKE = '#26262C';
 
 const renderMuscleGroup = (
   def: MusclePathDef,
@@ -44,7 +44,7 @@ const renderMuscleGroup = (
           d={def.d}
           fill={isActive ? accentColor : 'none'}
           fillOpacity={isActive ? Math.max(0.1, clamped * 0.45) : 0}
-          stroke={isActive ? accentColor : '#64748b'}
+          stroke={isActive ? accentColor : '#52525B'}
           strokeOpacity={isActive ? Math.max(0.45, clamped) : 0.45}
           strokeWidth={isActive ? 1.1 : 0.85}
           strokeDasharray="3 3"
@@ -93,7 +93,7 @@ export const BodyMapContent: React.FC<{
   accentColor?: string;
   views?: 'both' | 'front' | 'back';
   showLabels?: boolean;
-}> = ({ highlights, accentColor = '#14b8a6', views = 'both', showLabels = false }) => {
+}> = ({ highlights, accentColor = '#FAFAFA', views = 'both', showLabels = false }) => {
   const showFront = views === 'both' || views === 'front';
   const showBack = views === 'both' || views === 'back';
   const frontTx = views === 'front' ? 'translate(0, 0)' : 'translate(10, 0)';
@@ -134,7 +134,7 @@ export const BodyMapContent: React.FC<{
               x="135"
               y="540"
               textAnchor="middle"
-              fill="#64748b"
+              fill="#8A8A95"
               fontSize="14"
               fontWeight="600"
               letterSpacing="1.5"
@@ -175,7 +175,7 @@ export const BodyMapContent: React.FC<{
               x="135"
               y="540"
               textAnchor="middle"
-              fill="#64748b"
+              fill="#8A8A95"
               fontSize="14"
               fontWeight="600"
               letterSpacing="1.5"
@@ -191,7 +191,7 @@ export const BodyMapContent: React.FC<{
 
 export const BodyMapSvg: React.FC<BodyMapSvgProps> = ({
   highlights,
-  accentColor = '#14b8a6',
+  accentColor = '#FAFAFA',
   views = 'both',
   viewBox,
   className = 'w-full h-auto',

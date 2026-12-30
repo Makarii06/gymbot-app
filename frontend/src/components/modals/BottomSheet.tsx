@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { Drawer } from 'vaul';
 import { useTelegramBackButton } from '../../hooks/useTelegram';
 
@@ -117,7 +118,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       <Drawer.Portal>
         {isOpen && (
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm transition-opacity pointer-events-auto"
+            className="fixed inset-0 bg-black/75 backdrop-blur-[2px] transition-opacity pointer-events-auto"
             style={{ zIndex }}
             onClick={closeHandler}
             aria-hidden="true"
@@ -133,7 +134,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
               e.preventDefault();
             }
           }}
-          className={`fixed bottom-0 left-0 right-0 mx-auto w-full max-w-md bg-slate-950 border-t border-slate-800 rounded-t-3xl text-white shadow-2xl flex flex-col outline-none pointer-events-auto ${
+          className={`fixed bottom-0 left-0 right-0 mx-auto w-full max-w-md bg-surface-card border-t border-outline rounded-t-2xl text-on-surface shadow-2xl flex flex-col outline-none pointer-events-auto ${
             expandable ? 'transition-[height,max-height] duration-300 ease-out' : ''
           } ${fullHeight || expandable ? '' : 'max-h-[92dvh]'}`}
           style={{
@@ -148,13 +149,13 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             onTouchEnd={handleHeaderTouchEnd}
             onClick={expandable ? handleToggleExpand : undefined}
           >
-            <Drawer.Handle preventCycle={expandable} className="w-10 h-1.5 rounded-full bg-slate-700" />
+            <Drawer.Handle preventCycle={expandable} className="w-10 h-1 rounded-full bg-outline-strong" />
           </div>
 
           {/* Заголовок */}
           {headerContent ? (
             <div
-              className="px-4 pt-0.5 pb-3 border-b border-slate-800/80 flex-shrink-0"
+              className="px-4 pt-0.5 pb-3 border-b border-outline flex-shrink-0"
               onTouchStart={handleHeaderTouchStart}
               onTouchEnd={handleHeaderTouchEnd}
             >
@@ -163,7 +164,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             </div>
           ) : (
             <div
-              className="flex items-center gap-2 px-5 pt-0.5 pb-3 border-b border-slate-800/80 flex-shrink-0"
+              className="flex items-center gap-2 px-5 pt-0.5 pb-3 border-b border-outline flex-shrink-0"
               onTouchStart={handleHeaderTouchStart}
               onTouchEnd={handleHeaderTouchEnd}
             >
@@ -173,7 +174,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                   <div className="flex-1 min-w-0">{titleNode}</div>
                 </>
               ) : (
-                <Drawer.Title className="font-bold text-base tracking-wide text-white truncate flex-1">
+                <Drawer.Title className="font-semibold text-headline-md-mobile tracking-tight text-on-surface truncate flex-1">
                   {title}
                 </Drawer.Title>
               )}
@@ -182,46 +183,25 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                 <button
                   type="button"
                   onClick={handleToggleExpand}
-                  className="w-8 h-8 flex items-center justify-center rounded-full bg-slate-800 text-gray-400 hover:text-white hover:bg-slate-700 transition flex-shrink-0"
+                  className="h-8 w-8 flex items-center justify-center rounded-lg border border-outline bg-surface-elevated text-on-surface-muted hover:text-primary hover:border-outline-strong transition flex-shrink-0"
                   aria-label={isExpanded ? 'Згорнути' : 'Розгорнути'}
                   title={isExpanded ? 'Згорнути' : 'Розгорнути'}
                 >
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                    aria-hidden="true"
-                  >
-                    {isExpanded ? (
-                      <path
-                        d="M4 10L8 6L12 10"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        transform="rotate(180 8 8)"
-                      />
-                    ) : (
-                      <path
-                        d="M4 10L8 6L12 10"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    )}
-                  </svg>
+                  {isExpanded ? (
+                    <ChevronDown className="h-4 w-4" strokeWidth={1.75} />
+                  ) : (
+                    <ChevronUp className="h-4 w-4" strokeWidth={1.75} />
+                  )}
                 </button>
               )}
               {!hideCloseButton && (
                 <button
+                  type="button"
                   onClick={closeHandler}
-                  className="w-8 h-8 flex items-center justify-center rounded-full bg-slate-800 text-gray-400 hover:text-white hover:bg-slate-700 transition flex-shrink-0"
+                  className="h-8 w-8 flex items-center justify-center rounded-lg border border-outline bg-surface-elevated text-on-surface-muted hover:text-primary hover:border-outline-strong transition flex-shrink-0"
                   aria-label="Закрити"
                 >
-                  ✕
+                  <X className="h-4 w-4" strokeWidth={1.75} />
                 </button>
               )}
             </div>
@@ -244,7 +224,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           </div>
 
           {footer && (
-            <div className="flex-shrink-0 border-t border-slate-800 bg-slate-950/95 backdrop-blur-sm px-4 py-3 tg-safe-bottom">
+            <div className="flex-shrink-0 border-t border-outline bg-surface-card/95 backdrop-blur-md px-4 py-3 tg-safe-bottom">
               {footer}
             </div>
           )}

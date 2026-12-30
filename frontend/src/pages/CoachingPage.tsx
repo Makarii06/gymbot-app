@@ -1,5 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  GraduationCap,
+  Loader2,
+  MessageSquare,
+  Play,
+  Plus,
+  RefreshCw,
+  Search,
+  User,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { api } from '../api';
 import { PopupModal } from '../components/modals/PopupModal';
 import { ProgramDetailModal } from '../components/modals/ProgramDetailModal';
@@ -120,7 +138,7 @@ export const CoachingPage: React.FC = () => {
   const handleCopyLink = () => {
     if (!inviteData?.url) return;
     navigator.clipboard.writeText(inviteData.url);
-    showToast('✓ Посилання скопійовано!');
+    showToast('Посилання скопійовано');
   };
 
   const handleRegenerateInvite = async () => {
@@ -132,7 +150,7 @@ export const CoachingPage: React.FC = () => {
       if (newLink?.url) {
         navigator.clipboard.writeText(newLink.url).catch(() => {});
       }
-      showToast('✓ Нове посилання скопійовано!');
+      showToast('Нове посилання скопійовано');
     } catch {
       toast.error('Помилка генерації нового посилання.');
     } finally {
@@ -267,7 +285,7 @@ export const CoachingPage: React.FC = () => {
   if (loadingMe || loadingTrainers || (user?.is_trainer && loadingStudents)) {
     return (
       <div className="flex justify-center py-16">
-        <div className="w-8 h-8 border-2 border-fuchsia-500 border-t-transparent rounded-full animate-spin" />
+        <div className="w-7 h-7 border-2 border-primary border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -275,48 +293,59 @@ export const CoachingPage: React.FC = () => {
   if (selectedStudent) {
     const noteDirty = noteDraft.trim() !== savedNote.trim();
     return (
-      <div className="flex flex-col h-full bg-slate-950 text-white pb-[70px]">
-        <div className="p-3 border-b border-slate-800 bg-slate-900 shrink-0 space-y-2">
+      <div className="flex flex-col h-full bg-surface text-on-surface pb-[70px]">
+        <div className="p-3 border-b border-outline bg-surface-card shrink-0 space-y-2.5">
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={() => setSelectedStudent(null)}
-              className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-xl shrink-0 transition"
+              className="h-9 w-9 rounded-lg border border-outline bg-surface-elevated hover:border-outline-strong flex items-center justify-center text-on-surface-muted hover:text-primary shrink-0 transition"
+              aria-label="Назад до учнів"
             >
-              ‹
+              <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
             </button>
             <button
               type="button"
               onClick={() => setIsStudentSwitcherOpen(true)}
-              className="flex-1 min-w-0 flex items-center justify-between px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 transition text-left"
+              className="flex-1 min-w-0 flex items-center justify-between px-3 py-2 rounded-lg border border-outline bg-surface-elevated hover:border-outline-strong transition text-left"
             >
-              <span className="font-bold text-sm truncate">
+              <span className="font-semibold text-sm text-on-surface truncate">
                 {selectedStudent.user_info.full_name}
               </span>
-              <span className="text-[11px] text-gray-400 ml-2 flex-shrink-0">▾</span>
+              <ChevronDown className="h-4 w-4 text-on-surface-muted ml-2 flex-shrink-0" strokeWidth={1.5} />
             </button>
           </div>
 
-          <div className="flex gap-1 bg-slate-800 p-1 rounded-xl">
+          <div className="grid grid-cols-3 gap-1 bg-surface border border-outline p-1 rounded-xl">
             <button
+              type="button"
               onClick={() => setStudentView('training')}
-              className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition ${
-                studentView === 'training' ? 'bg-blue-600 text-white shadow' : 'text-gray-400 hover:text-white'
+              className={`py-1.5 rounded-lg text-label-sm transition ${
+                studentView === 'training'
+                  ? 'bg-primary text-on-primary font-semibold'
+                  : 'text-on-surface-subtle hover:text-on-surface'
               }`}
             >
               Тренування
             </button>
             <button
+              type="button"
               onClick={() => setStudentView('stats')}
-              className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition ${
-                studentView === 'stats' ? 'bg-teal-600 text-white shadow' : 'text-gray-400 hover:text-white'
+              className={`py-1.5 rounded-lg text-label-sm transition ${
+                studentView === 'stats'
+                  ? 'bg-primary text-on-primary font-semibold'
+                  : 'text-on-surface-subtle hover:text-on-surface'
               }`}
             >
               Статистика
             </button>
             <button
+              type="button"
               onClick={() => setStudentView('profile')}
-              className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition ${
-                studentView === 'profile' ? 'bg-purple-600 text-white shadow' : 'text-gray-400 hover:text-white'
+              className={`py-1.5 rounded-lg text-label-sm transition ${
+                studentView === 'profile'
+                  ? 'bg-primary text-on-primary font-semibold'
+                  : 'text-on-surface-subtle hover:text-on-surface'
               }`}
             >
               Учень
@@ -334,19 +363,26 @@ export const CoachingPage: React.FC = () => {
           {studentView === 'profile' && (
             <div className="p-4 space-y-4 pb-8">
               {/* Приватна нотатка тренера */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
-                <div className="flex items-center justify-between">
+              <div className="bg-surface-card border border-outline rounded-2xl p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-xs font-bold text-gray-300 uppercase tracking-wider">
+                    <h3 className="text-title-sm text-on-surface">
                       Приватна нотатка тренера
                     </h3>
-                    <p className="text-[10px] text-gray-500 mt-0.5">
+                    <p className="text-[11px] text-on-surface-subtle mt-0.5">
                       Видно лише вам (травми, обмеження, цілі, інвентар)
                     </p>
                   </div>
-                  {savingNote && <span className="text-[10px] text-gray-400">Збереження...</span>}
+                  {savingNote && (
+                    <span className="text-[11px] text-on-surface-subtle flex-shrink-0">
+                      Збереження...
+                    </span>
+                  )}
                   {!savingNote && noteSavedBadge && (
-                    <span className="text-[10px] text-teal-400 font-semibold">Збережено ✓</span>
+                    <span className="inline-flex items-center gap-1 text-[11px] text-success font-medium flex-shrink-0">
+                      <Check className="h-3.5 w-3.5" strokeWidth={2} />
+                      Збережено
+                    </span>
                   )}
                 </div>
                 <textarea
@@ -355,7 +391,7 @@ export const CoachingPage: React.FC = () => {
                   onBlur={handleSaveTrainerNote}
                   placeholder="Напр.: берегти поперек, у залі немає блоку, мета — рекомпозиція..."
                   rows={4}
-                  className="w-full px-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-purple-500 transition resize-none"
+                  className="w-full px-3 py-2.5 bg-surface border border-outline rounded-xl text-sm text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-outline-strong transition resize-none"
                 />
                 {noteDirty && (
                   <div className="flex justify-end">
@@ -363,7 +399,7 @@ export const CoachingPage: React.FC = () => {
                       type="button"
                       onClick={handleSaveTrainerNote}
                       disabled={savingNote}
-                      className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white transition disabled:opacity-50"
+                      className="px-3.5 py-1.5 rounded-xl bg-primary hover:opacity-90 text-xs font-semibold text-on-primary transition disabled:opacity-50"
                     >
                       Зберегти нотатку
                     </button>
@@ -372,31 +408,31 @@ export const CoachingPage: React.FC = () => {
               </div>
 
               {/* Персональні програми учня */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+              <div className="bg-surface-card border border-outline rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-bold text-gray-300 uppercase tracking-wider">
-                    Програми учня
-                  </h3>
+                  <h3 className="text-title-sm text-on-surface">Програми учня</h3>
                   <div className="flex gap-1.5">
                     <button
                       type="button"
                       onClick={() => setIsClonePickerOpen(true)}
-                      className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-gray-200 transition"
+                      className="px-2.5 py-1.5 rounded-xl bg-surface-elevated hover:border-outline-strong border border-outline text-xs font-medium text-on-surface transition inline-flex items-center gap-1"
                     >
-                      📑 З моїх
+                      <Copy className="h-3.5 w-3.5 text-on-surface-muted" strokeWidth={1.5} />
+                      <span>З моїх</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleCreateStudentProgram}
-                      className="px-2.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-[11px] font-bold text-white transition"
+                      className="px-2.5 py-1.5 rounded-xl bg-primary hover:opacity-90 text-xs font-semibold text-on-primary transition inline-flex items-center gap-1"
                     >
-                      + Нова
+                      <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                      <span>Нова</span>
                     </button>
                   </div>
                 </div>
 
                 {studentPrograms.length === 0 ? (
-                  <p className="text-xs text-gray-500 py-2">
+                  <p className="text-xs text-on-surface-subtle py-2">
                     У цього учня ще немає закріплених програм. Створіть нову або клонуйте одну зі своїх.
                   </p>
                 ) : (
@@ -414,14 +450,18 @@ export const CoachingPage: React.FC = () => {
                             setProgramDefaultTitle('');
                             setActiveProgram(prog);
                           }}
-                          className="w-full flex items-start gap-3 p-3.5 rounded-2xl bg-slate-950 border border-slate-800 hover:border-purple-500/50 text-left transition"
+                          className="w-full flex items-start gap-3 p-3.5 rounded-2xl bg-surface border border-outline hover:border-outline-strong text-left transition"
                         >
                           <div className="flex-1 min-w-0 space-y-1.5">
-                            <p className="text-sm font-bold text-white truncate">{prog.title}</p>
+                            <p className="text-sm font-semibold text-on-surface truncate">
+                              {prog.title}
+                            </p>
                             {prog.description && (
-                              <p className="text-[11px] text-gray-400 line-clamp-2">{prog.description}</p>
+                              <p className="text-[11px] text-on-surface-muted line-clamp-2">
+                                {prog.description}
+                              </p>
                             )}
-                            <p className="text-[11px] text-gray-500">
+                            <p className="text-[11px] text-on-surface-subtle font-mono tabular-nums">
                               {prog.days_count ?? (prog.day_titles?.length || 0)} дн.
                               {(prog.exercise_count ?? 0) > 0 ? ` · ${prog.exercise_count} вправ` : ''}
                               {(prog.working_sets_count ?? 0) > 0 ? ` · ${prog.working_sets_count} підх.` : ''}
@@ -431,7 +471,7 @@ export const CoachingPage: React.FC = () => {
                                 {topMuscles.map((m) => (
                                   <span
                                     key={m}
-                                    className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-teal-500/15 text-teal-200 border border-teal-500/20"
+                                    className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-surface-elevated text-on-surface-muted border border-outline"
                                   >
                                     {m}
                                   </span>
@@ -440,10 +480,10 @@ export const CoachingPage: React.FC = () => {
                             )}
                           </div>
                           {hasHighlights && (
-                            <div className="w-16 flex-shrink-0 rounded-xl bg-slate-900 border border-slate-800 p-1">
+                            <div className="w-16 flex-shrink-0 rounded-xl bg-surface-card border border-outline p-1">
                               <BodyMapSvg
                                 highlights={highlights}
-                                accentColor="#14b8a6"
+                                accentColor="#FAFAFA"
                                 views="both"
                                 className="w-full h-auto"
                               />
@@ -480,20 +520,20 @@ export const CoachingPage: React.FC = () => {
                   }}
                   className={`w-full flex items-center justify-between p-3 rounded-xl border text-left transition ${
                     isCurrent
-                      ? 'bg-blue-600/15 border-blue-500/50 text-white'
-                      : 'bg-slate-900 border-slate-800 hover:border-slate-700 text-gray-200'
+                      ? 'bg-surface-elevated border-primary/50 text-on-surface'
+                      : 'bg-surface border-outline hover:border-outline-strong text-on-surface-muted'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span
                       className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                        st.has_active_session ? 'bg-amber-400 animate-pulse' : 'bg-slate-600'
+                        st.has_active_session ? 'bg-warning animate-pulse' : 'bg-on-surface-dim'
                       }`}
                     />
-                    <span className="text-sm font-semibold truncate">{st.user_info.full_name}</span>
+                    <span className="text-sm font-medium truncate">{st.user_info.full_name}</span>
                   </div>
                   {(st.unreviewed_count || 0) > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-teal-500/20 text-teal-300 text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-surface-elevated border border-outline-strong text-on-surface font-mono text-[10px] font-semibold tabular-nums">
                       {st.unreviewed_count}
                     </span>
                   )}
@@ -507,13 +547,13 @@ export const CoachingPage: React.FC = () => {
         <PopupModal
           isOpen={isClonePickerOpen}
           onClose={() => setIsClonePickerOpen(false)}
-          title="📑 Клонувати програму для учня"
+          title="Клонувати програму для учня"
           expandable
           zIndex={210}
         >
           <div className="flex-1 min-h-0 overflow-y-auto space-y-2">
             {clonablePrograms.length === 0 ? (
-              <p className="text-xs text-gray-500 text-center py-6">
+              <p className="text-xs text-on-surface-subtle text-center py-6">
                 Немає інших програм для клонування
               </p>
             ) : (
@@ -523,16 +563,23 @@ export const CoachingPage: React.FC = () => {
                   type="button"
                   disabled={cloningProgramId === prog.id}
                   onClick={() => handleCloneProgramForStudent(prog)}
-                  className="w-full flex items-center justify-between p-3 rounded-xl bg-slate-900 border border-slate-800 hover:border-purple-500/50 text-left transition disabled:opacity-50"
+                  className="w-full flex items-center justify-between p-3 rounded-xl bg-surface border border-outline hover:border-outline-strong text-left transition disabled:opacity-50"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-white truncate">{prog.title}</p>
+                    <p className="text-sm font-semibold text-on-surface truncate">{prog.title}</p>
                     {prog.assigned_student_name && (
-                      <p className="text-[10px] text-gray-400">👤 {prog.assigned_student_name}</p>
+                      <p className="text-[11px] text-on-surface-subtle inline-flex items-center gap-1 mt-0.5">
+                        <User className="h-3 w-3" strokeWidth={1.5} />
+                        {prog.assigned_student_name}
+                      </p>
                     )}
                   </div>
-                  <span className="text-xs text-purple-300 font-semibold flex-shrink-0 ml-2">
-                    {cloningProgramId === prog.id ? '…' : 'Клонувати'}
+                  <span className="text-xs text-on-surface font-medium flex-shrink-0 ml-2">
+                    {cloningProgramId === prog.id ? (
+                      <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                    ) : (
+                      'Клонувати'
+                    )}
                   </span>
                 </button>
               ))
@@ -558,40 +605,50 @@ export const CoachingPage: React.FC = () => {
   }
 
   return (
-    <div className="flex flex-col h-full text-white pb-[70px]">
-      <div className="flex gap-2 p-4 bg-slate-900 border-b border-slate-800 shrink-0">
-        <button
-          onClick={() => setActiveTab('trainers')}
-          className={`flex-1 py-2 rounded-xl text-sm font-medium transition ${
-            resolvedTab === 'trainers'
-              ? 'bg-blue-600 text-white shadow-lg'
-              : 'bg-slate-800 text-gray-300 hover:bg-slate-700'
-          }`}
-        >
-          Мої тренери
-        </button>
-        <button
-          onClick={() => setActiveTab('students')}
-          className={`flex-1 py-2 rounded-xl text-sm font-medium transition ${
-            resolvedTab === 'students'
-              ? 'bg-blue-600 text-white shadow-lg'
-              : 'bg-slate-800 text-gray-300 hover:bg-slate-700'
-          }`}
-        >
-          Мої учні
-          {unreviewedSessions.length > 0 && (
-            <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-teal-500/25 text-teal-200 text-[10px] font-bold">
-              {unreviewedSessions.length}
-            </span>
-          )}
-        </button>
+    <div className="flex flex-col h-full text-on-surface pb-[70px]">
+      <div className="px-4 py-3 bg-surface border-b border-outline shrink-0">
+        <div className="grid grid-cols-2 gap-1 bg-surface-card border border-outline p-1 rounded-xl">
+          <button
+            type="button"
+            onClick={() => setActiveTab('trainers')}
+            className={`py-2 rounded-lg text-label-sm transition ${
+              resolvedTab === 'trainers'
+                ? 'bg-primary text-on-primary font-semibold'
+                : 'text-on-surface-subtle hover:text-on-surface'
+            }`}
+          >
+            Мої тренери
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('students')}
+            className={`py-2 rounded-lg text-label-sm transition inline-flex items-center justify-center gap-1.5 ${
+              resolvedTab === 'students'
+                ? 'bg-primary text-on-primary font-semibold'
+                : 'text-on-surface-subtle hover:text-on-surface'
+            }`}
+          >
+            <span>Мої учні</span>
+            {unreviewedSessions.length > 0 && (
+              <span
+                className={`px-1.5 py-0.5 rounded-full font-mono text-[10px] font-semibold tabular-nums ${
+                  resolvedTab === 'students'
+                    ? 'bg-on-primary/15 text-on-primary'
+                    : 'bg-surface-elevated border border-outline-strong text-on-surface'
+                }`}
+              >
+                {unreviewedSessions.length}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
 
       <div className="p-4 flex-1 overflow-y-auto space-y-4">
         {resolvedTab === 'trainers' && (
           <div>
             {trainers.length === 0 ? (
-              <p className="text-sm text-gray-400">
+              <p className="text-sm text-on-surface-muted">
                 Ви ще не маєте тренерів. Щоб додати тренера, перейдіть за його реферальним посиланням.
               </p>
             ) : (
@@ -599,22 +656,25 @@ export const CoachingPage: React.FC = () => {
                 {trainers.map((tr) => (
                   <div
                     key={tr.id}
-                    className="bg-slate-900 p-4 rounded-2xl flex items-center justify-between border border-slate-800"
+                    className="bg-surface-card p-4 rounded-2xl flex items-center justify-between gap-3 border border-outline"
                   >
-                    <div>
-                      <div className="font-semibold text-base">{tr.user_info.full_name}</div>
-                      <div className="text-xs text-gray-400">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-base text-on-surface truncate">
+                        {tr.user_info.full_name}
+                      </div>
+                      <div className="text-xs text-on-surface-muted">
                         {tr.user_info.username ? `@${tr.user_info.username}` : 'без username'}
                       </div>
-                      <div className="text-[11px] text-gray-500 mt-1">
+                      <div className="text-[11px] text-on-surface-subtle mt-1">
                         {tr.can_view_history_after
                           ? `Доступ до тренувань з ${new Date(tr.can_view_history_after).toLocaleDateString('uk-UA')}`
                           : 'Доступ до всієї історії'}
                       </div>
                     </div>
                     <button
+                      type="button"
                       onClick={() => handleRemoveTrainer(tr.trainer_id)}
-                      className="px-3 py-1.5 bg-red-500/20 text-red-400 rounded-lg text-xs font-semibold hover:bg-red-500/30 transition"
+                      className="px-3 py-1.5 border border-danger/30 bg-danger/8 text-danger rounded-lg text-xs font-medium hover:bg-danger/15 transition flex-shrink-0"
                     >
                       Відписатись
                     </button>
@@ -628,15 +688,22 @@ export const CoachingPage: React.FC = () => {
         {resolvedTab === 'students' && (
           <div>
             {!user?.is_trainer ? (
-              <div className="flex flex-col items-center justify-center h-64 text-center space-y-4">
-                <div className="text-5xl">🎓</div>
-                <h2 className="text-xl font-bold">Станьте тренером</h2>
-                <p className="text-gray-400 text-sm max-w-xs">
-                  Ви зможете запрошувати учнів, створювати для них тренування та слідкувати за прогресом.
-                </p>
+              <div className="flex flex-col items-center justify-center py-14 text-center space-y-4">
+                <div className="h-16 w-16 rounded-full border border-outline bg-surface-elevated flex items-center justify-center">
+                  <GraduationCap className="h-7 w-7 text-on-surface-muted" strokeWidth={1.5} />
+                </div>
+                <div className="space-y-1.5">
+                  <h2 className="text-headline-md-mobile font-semibold text-on-surface">
+                    Станьте тренером
+                  </h2>
+                  <p className="text-on-surface-muted text-sm max-w-xs">
+                    Ви зможете запрошувати учнів, створювати для них тренування та слідкувати за прогресом.
+                  </p>
+                </div>
                 <button
+                  type="button"
                   onClick={handleBecomeTrainer}
-                  className="px-6 py-2.5 bg-blue-600 hover:bg-blue-500 rounded-xl font-medium transition shadow-lg shadow-blue-500/20"
+                  className="px-6 py-2.5 bg-primary hover:opacity-90 text-on-primary rounded-xl text-sm font-semibold transition"
                 >
                   Стати тренером
                 </button>
@@ -647,9 +714,10 @@ export const CoachingPage: React.FC = () => {
                 {liveSessions.length > 0 && (
                   <div className="space-y-2">
                     <div className="flex items-center gap-2 px-1">
-                      <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                      <h3 className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
-                        Зараз у залі ({liveSessions.length})
+                      <span className="w-2 h-2 rounded-full bg-warning animate-pulse" />
+                      <h3 className="text-label-sm font-semibold text-warning">
+                        Зараз у залі{' '}
+                        <span className="font-mono tabular-nums">({liveSessions.length})</span>
                       </h3>
                     </div>
                     <div className="flex gap-2 overflow-x-auto scrollbar-none pb-1">
@@ -658,20 +726,21 @@ export const CoachingPage: React.FC = () => {
                           key={ls.session_id}
                           type="button"
                           onClick={() => setDirectSessionId(ls.session_id)}
-                          className="flex-shrink-0 w-48 p-3 rounded-2xl bg-amber-950/25 border border-amber-700/50 hover:border-amber-500 text-left transition space-y-1"
+                          className="flex-shrink-0 w-48 p-3 rounded-2xl bg-surface-card border border-warning/40 hover:border-warning/60 text-left transition space-y-1"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-white truncate">
+                            <span className="text-xs font-semibold text-on-surface truncate">
                               {ls.student_name}
                             </span>
-                            <span className="text-[10px] font-mono text-amber-300 flex-shrink-0">
+                            <span className="text-[11px] font-mono text-warning tabular-nums flex-shrink-0">
                               {ls.completed_sets}/{ls.total_sets}
                             </span>
                           </div>
-                          <p className="text-[11px] text-amber-200/80 truncate">{ls.title}</p>
+                          <p className="text-[11px] text-on-surface-muted truncate">{ls.title}</p>
                           {ls.current_exercise_name && (
-                            <p className="text-[10px] text-gray-400 truncate">
-                              → {ls.current_exercise_name}
+                            <p className="text-[11px] text-on-surface-subtle truncate inline-flex items-center gap-1 max-w-full">
+                              <ArrowRight className="h-3 w-3 flex-shrink-0" strokeWidth={1.5} />
+                              <span className="truncate">{ls.current_exercise_name}</span>
                             </p>
                           )}
                         </button>
@@ -683,45 +752,51 @@ export const CoachingPage: React.FC = () => {
                 {/* На перевірку (непереглянуті DONE-сесії) */}
                 {unreviewedSessions.length > 0 && (
                   <div className="space-y-2">
-                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-teal-300 px-1">
-                      На перевірку ({unreviewedSessions.length})
+                    <h3 className="text-label-sm font-semibold text-on-surface px-1">
+                      На перевірку{' '}
+                      <span className="font-mono text-on-surface-subtle tabular-nums">
+                        ({unreviewedSessions.length})
+                      </span>
                     </h3>
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       {unreviewedSessions.slice(0, 5).map((item) => (
                         <button
                           key={item.session_id}
                           type="button"
                           onClick={() => setDirectSessionId(item.session_id)}
-                          className="w-full p-3 rounded-2xl bg-slate-900 border border-teal-800/40 hover:border-teal-500/60 text-left transition space-y-1"
+                          className="w-full p-3.5 rounded-2xl bg-surface-card border border-outline hover:border-outline-strong text-left transition space-y-1.5"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <p className="text-xs font-bold text-white truncate">
-                              {item.student_name} · <span className="text-gray-300 font-medium">{item.title}</span>
+                            <p className="text-xs font-semibold text-on-surface truncate">
+                              {item.student_name}{' '}
+                              <span className="text-on-surface-muted font-normal">
+                                · {item.title}
+                              </span>
                             </p>
-                            <span className="text-[10px] text-gray-500 flex-shrink-0">
+                            <span className="font-mono text-[11px] text-on-surface-subtle tabular-nums flex-shrink-0">
                               {new Date(item.planned_date + 'T00:00:00').toLocaleDateString('uk-UA', {
                                 day: 'numeric',
                                 month: 'short',
                               })}
                             </span>
                           </div>
-                          <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-                            <span className="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 font-semibold">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono tabular-nums">
+                            <span className="px-1.5 py-0.5 rounded bg-success/10 text-success font-medium">
                               {item.completed_sets}/{item.planned_sets} підх.
                             </span>
                             {item.extra_sets > 0 && (
-                              <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 font-semibold">
+                              <span className="px-1.5 py-0.5 rounded bg-surface-elevated text-on-surface border border-outline font-medium">
                                 +{item.extra_sets} дод.
                               </span>
                             )}
                             {item.avg_rpe_delta != null && (
                               <span
-                                className={`px-1.5 py-0.5 rounded font-semibold ${
+                                className={`px-1.5 py-0.5 rounded font-medium ${
                                   item.avg_rpe_delta >= 0.8
-                                    ? 'bg-rose-500/15 text-rose-300'
+                                    ? 'bg-danger/10 text-danger'
                                     : item.avg_rpe_delta <= -0.8
-                                    ? 'bg-sky-500/15 text-sky-300'
-                                    : 'bg-slate-800 text-gray-300'
+                                    ? 'bg-surface-elevated text-on-surface-muted'
+                                    : 'bg-surface-elevated text-on-surface-subtle'
                                 }`}
                               >
                                 ΔRPE {item.avg_rpe_delta > 0 ? '+' : ''}
@@ -729,14 +804,16 @@ export const CoachingPage: React.FC = () => {
                               </span>
                             )}
                             {item.feedback_rating != null && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-semibold">
-                                Самопочуття {item.feedback_rating}/5
+                              <span className="px-1.5 py-0.5 rounded bg-surface-elevated text-on-surface font-sans font-medium">
+                                Самопочуття{' '}
+                                <span className="font-mono tabular-nums">{item.feedback_rating}/5</span>
                               </span>
                             )}
                           </div>
                           {item.feedback_comment && (
-                            <p className="text-[11px] text-gray-400 truncate">
-                              💬 {item.feedback_comment}
+                            <p className="text-[11px] text-on-surface-muted truncate inline-flex items-center gap-1 max-w-full">
+                              <MessageSquare className="h-3 w-3 flex-shrink-0 text-on-surface-subtle" strokeWidth={1.5} />
+                              <span className="truncate">{item.feedback_comment}</span>
                             </p>
                           )}
                         </button>
@@ -746,43 +823,58 @@ export const CoachingPage: React.FC = () => {
                 )}
 
                 <div className="flex gap-2 relative">
-                  <input
-                    type="text"
-                    placeholder="Пошук учня..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-blue-500 transition"
-                  />
+                  <div className="relative flex-1">
+                    <Search
+                      className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-subtle pointer-events-none"
+                      strokeWidth={1.5}
+                    />
+                    <input
+                      type="text"
+                      placeholder="Пошук учня..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="w-full h-10 bg-surface-card border border-outline rounded-xl pl-9 pr-3 text-sm text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-outline-strong transition"
+                    />
+                  </div>
                   <button
+                    type="button"
                     onClick={handleCopyLink}
-                    className="px-3 h-10 bg-blue-600 hover:bg-blue-500 rounded-xl flex items-center justify-center text-xs font-bold transition shadow-lg shrink-0"
+                    className="px-3 h-10 bg-primary hover:opacity-90 text-on-primary rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold transition shrink-0"
                     title="Копіювати посилання для запрошення"
                   >
-                    + Інвайт
+                    <UserPlus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    <span>Інвайт</span>
                   </button>
                   <button
+                    type="button"
                     onClick={handleRegenerateInvite}
                     disabled={regeneratingInvite}
-                    className="w-10 h-10 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl flex items-center justify-center text-sm transition shrink-0 disabled:opacity-50"
+                    className="h-10 w-10 bg-surface-elevated hover:border-outline-strong border border-outline rounded-xl flex items-center justify-center text-on-surface-muted hover:text-primary transition shrink-0 disabled:opacity-50"
                     title="Згенерувати нове посилання"
+                    aria-label="Згенерувати нове посилання"
                   >
-                    {regeneratingInvite ? '⏳' : '🔄'}
+                    {regeneratingInvite ? (
+                      <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                    ) : (
+                      <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
+                    )}
                   </button>
                   {copiedMsg && (
-                    <div className="absolute -top-8 right-0 bg-slate-800 text-emerald-400 text-xs px-2.5 py-1 rounded-lg border border-slate-700 shadow-lg">
-                      {copiedMsg}
+                    <div className="absolute -top-9 right-0 bg-surface-elevated text-success text-xs px-2.5 py-1 rounded-lg border border-success/35 shadow-xl inline-flex items-center gap-1.5">
+                      <Check className="h-3.5 w-3.5" strokeWidth={2} />
+                      <span>{copiedMsg}</span>
                     </div>
                   )}
                 </div>
 
                 {sortedStudents.length === 0 ? (
-                  <p className="text-sm text-gray-400">Учнів поки немає.</p>
+                  <p className="text-sm text-on-surface-subtle">Учнів поки немає.</p>
                 ) : (
-                  <div className="space-y-3">
+                  <div className="space-y-2.5">
                     {sortedStudents.map((st) => (
                       <div
                         key={st.id}
-                        className="bg-slate-900 p-4 rounded-2xl flex items-center justify-between border border-slate-800 hover:border-blue-500/40 cursor-pointer transition"
+                        className="bg-surface-card p-3.5 rounded-2xl flex items-center justify-between gap-2 border border-outline hover:border-outline-strong cursor-pointer transition"
                         onClick={() => {
                           setStudentView('training');
                           setSelectedStudent(st);
@@ -790,25 +882,25 @@ export const CoachingPage: React.FC = () => {
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <div className="relative flex-shrink-0">
-                            <div className="w-10 h-10 bg-slate-800 rounded-full flex items-center justify-center text-gray-300 font-bold">
+                            <div className="w-10 h-10 bg-surface-elevated border border-outline rounded-full flex items-center justify-center text-on-surface font-semibold">
                               {(st.user_info.full_name || '?').charAt(0).toUpperCase()}
                             </div>
                             {st.has_active_session && (
-                              <div className="absolute -top-0.5 -right-0.5 w-3 h-3 bg-amber-500 border-2 border-slate-900 rounded-full animate-pulse" />
+                              <div className="absolute -top-0.5 -right-0.5 w-3 h-3 bg-warning border-2 border-surface-card rounded-full animate-pulse" />
                             )}
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
-                              <span className="font-semibold text-base truncate">
+                              <span className="font-semibold text-sm text-on-surface truncate">
                                 {st.user_info.full_name}
                               </span>
                               {(st.unreviewed_count || 0) > 0 && (
-                                <span className="px-1.5 py-0.5 rounded-full bg-teal-500/20 text-teal-300 text-[10px] font-bold flex-shrink-0">
+                                <span className="px-1.5 py-0.5 rounded-full bg-surface-elevated border border-outline-strong text-on-surface font-mono text-[10px] font-semibold tabular-nums flex-shrink-0">
                                   {st.unreviewed_count} нов.
                                 </span>
                               )}
                             </div>
-                            <div className="text-xs text-gray-400 truncate">
+                            <div className="text-xs text-on-surface-muted truncate">
                               {st.has_active_session && st.active_session_id ? (
                                 <button
                                   type="button"
@@ -816,16 +908,21 @@ export const CoachingPage: React.FC = () => {
                                     e.stopPropagation();
                                     setDirectSessionId(st.active_session_id!);
                                   }}
-                                  className="text-amber-300 hover:underline font-semibold"
+                                  className="text-warning hover:underline font-medium inline-flex items-center gap-1"
                                 >
-                                  ▶ {st.active_session_title || 'Активне'} ({st.active_completed_sets ?? 0}/
-                                  {st.active_total_sets ?? 0})
+                                  <Play className="h-3 w-3 fill-current" strokeWidth={1.75} />
+                                  <span>
+                                    {st.active_session_title || 'Активне'}{' '}
+                                    <span className="font-mono tabular-nums">
+                                      ({st.active_completed_sets ?? 0}/{st.active_total_sets ?? 0})
+                                    </span>
+                                  </span>
                                 </button>
                               ) : (
                                 <>
                                   {st.user_info.username ? `@${st.user_info.username}` : 'без username'}
                                   {st.can_view_history_after && (
-                                    <span className="ml-2 text-gray-500">
+                                    <span className="ml-2 text-on-surface-subtle font-mono tabular-nums">
                                       · з {new Date(st.can_view_history_after).toLocaleDateString('uk-UA')}
                                     </span>
                                   )}
@@ -834,15 +931,17 @@ export const CoachingPage: React.FC = () => {
                             </div>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5 flex-shrink-0">
                           <button
+                            type="button"
                             onClick={(e) => handleRemoveStudent(st.student_id, e)}
-                            className="text-gray-600 hover:text-red-400 text-xs px-2 py-1 rounded-lg"
+                            className="h-8 w-8 flex items-center justify-center rounded-lg text-on-surface-dim hover:text-danger transition"
                             title="Видалити учня"
+                            aria-label="Видалити учня"
                           >
-                            ✕
+                            <X className="h-4 w-4" strokeWidth={1.5} />
                           </button>
-                          <div className="text-blue-400 font-bold text-xl">›</div>
+                          <ChevronRight className="h-4 w-4 text-on-surface-dim" strokeWidth={1.5} />
                         </div>
                       </div>
                     ))}

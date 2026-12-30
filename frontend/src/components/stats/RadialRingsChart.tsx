@@ -15,12 +15,12 @@ interface RadialRingsChartProps {
 const CX = 180;
 const CY = 184;
 const RING_RADII = [44, 57, 70, 83];
-const RING_OPACITIES = [0.4, 0.58, 0.78, 1.0];
+const RING_OPACITIES = [0.28, 0.5, 0.75, 1.0];
 const RING_STROKE_WIDTH = 9;
 const BADGE_ORBIT_R = 134;
 const BADGE_R = 23;
-const ACCENT = '#14b8a6';
-const TRACK = '#1e293b';
+const ACCENT = '#FAFAFA';
+const TRACK = '#2E2E34';
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
   const rad = ((angleDeg - 90) * Math.PI) / 180;
@@ -63,7 +63,7 @@ export const RadialRingsChart: React.FC<RadialRingsChartProps> = ({
   const selectedGroup = groups.find((g) => g.slug === selectedSlug) || groups[0];
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-2">
+    <div className="bg-surface-card border border-outline rounded-2xl p-2.5">
       <svg
         viewBox="0 0 360 378"
         className="w-full h-auto max-w-[360px] mx-auto select-none"
@@ -88,7 +88,7 @@ export const RadialRingsChart: React.FC<RadialRingsChartProps> = ({
           cy={CY}
           r={96}
           fill="none"
-          stroke="#1e293b"
+          stroke="#26262C"
           strokeWidth="0.8"
           strokeDasharray="2 4"
         />
@@ -128,7 +128,7 @@ export const RadialRingsChart: React.FC<RadialRingsChartProps> = ({
                       isLit
                         ? isSelected
                           ? RING_OPACITIES[ringIdx]
-                          : RING_OPACITIES[ringIdx] * 0.72
+                          : RING_OPACITIES[ringIdx] * 0.68
                         : isSelected
                         ? 0.95
                         : 0.55
@@ -143,8 +143,8 @@ export const RadialRingsChart: React.FC<RadialRingsChartProps> = ({
                 <path
                   d={describeArc(CX, CY, 96, startAngle + 2, endAngle - 2)}
                   fill="none"
-                  stroke={ACCENT}
-                  strokeOpacity={0.9}
+                  stroke="#FFFFFF"
+                  strokeOpacity={0.95}
                   strokeWidth="2"
                   strokeLinecap="round"
                 />
@@ -158,30 +158,31 @@ export const RadialRingsChart: React.FC<RadialRingsChartProps> = ({
           <g style={{ pointerEvents: 'none' }}>
             <text
               x={CX}
-              y={CY - 8}
+              y={CY - 10}
               textAnchor="middle"
-              fill="#94a3b8"
+              fill="#8A8A95"
               fontSize="10"
-              fontWeight="600"
+              fontWeight="500"
             >
-              {selectedGroup.name.toUpperCase()}
+              {selectedGroup.name}
             </text>
             <text
               x={CX}
               y={CY + 14}
               textAnchor="middle"
-              fill="#f8fafc"
-              fontSize="22"
-              fontWeight="800"
+              fill="#FAFAFA"
+              fontSize="24"
+              fontWeight="600"
+              fontFamily="var(--font-mono)"
             >
               {formatLoad(selectedGroup.total)}
             </text>
             <text
               x={CX}
-              y={CY + 26}
+              y={CY + 27}
               textAnchor="middle"
-              fill="#64748b"
-              fontSize="8.5"
+              fill="#52525B"
+              fontSize="9"
               fontWeight="500"
             >
               підх.
@@ -205,10 +206,8 @@ export const RadialRingsChart: React.FC<RadialRingsChartProps> = ({
               if (leafTotal > 0 && maxL1Load > 0) {
                 badgeHighlights[slug] = Math.max(0.28, Math.min(1, leafTotal / maxL1Load));
               } else if (ratio > 0) {
-                // Якщо навантаження L1 припадає на листки з іншого ракурсу, залишаємо видиму підсвітку зони
                 badgeHighlights[slug] = Math.max(0.26, ratio * 0.55);
               } else {
-                // М'яка підсвітка анатомічної зони навіть при 0 навантаження
                 badgeHighlights[slug] = isSelected ? 0.28 : 0.14;
               }
             }
@@ -225,9 +224,9 @@ export const RadialRingsChart: React.FC<RadialRingsChartProps> = ({
                 cx={pos.x}
                 cy={pos.y}
                 r={BADGE_R}
-                fill="#0f172a"
-                stroke={isSelected ? ACCENT : ratio > 0 ? 'rgba(20,184,166,0.45)' : '#334155'}
-                strokeWidth={isSelected ? 2.2 : 1.2}
+                fill="#121215"
+                stroke={isSelected ? '#FFFFFF' : ratio > 0 ? '#52525B' : '#26262C'}
+                strokeWidth={isSelected ? 2 : 1.1}
               />
 
               {/* Збільшений фрагмент мапи тіла всередині кола */}
@@ -255,30 +254,31 @@ export const RadialRingsChart: React.FC<RadialRingsChartProps> = ({
                 x={pos.x - 32}
                 y={pos.y + BADGE_R - 4}
                 width={64}
-                height={19}
+                height={22}
                 rx={6}
-                fill="#0f172a"
-                fillOpacity="0.92"
-                stroke={isSelected ? 'rgba(20,184,166,0.55)' : '#1e293b'}
+                fill="#121215"
+                fillOpacity="0.95"
+                stroke={isSelected ? '#FFFFFF' : '#26262C'}
                 strokeWidth="0.8"
               />
               <text
                 x={pos.x}
                 y={pos.y + BADGE_R + 5.5}
                 textAnchor="middle"
-                fill={isSelected ? '#f8fafc' : '#cbd5e1'}
+                fill={isSelected ? '#FAFAFA' : '#A1A1AA'}
                 fontSize="8"
-                fontWeight="700"
+                fontWeight="600"
               >
                 {g.name}
               </text>
               <text
                 x={pos.x}
-                y={pos.y + BADGE_R + 13}
+                y={pos.y + BADGE_R + 14}
                 textAnchor="middle"
-                fill={g.total > 0 ? ACCENT : '#64748b'}
+                fill={g.total > 0 ? '#FAFAFA' : '#52525B'}
                 fontSize="7.5"
-                fontWeight="700"
+                fontWeight="600"
+                fontFamily="var(--font-mono)"
               >
                 {formatLoad(g.total)}
               </text>

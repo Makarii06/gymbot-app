@@ -1,5 +1,33 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  ArrowRight,
+  BarChart3,
+  Calendar,
+  Check,
+  ClipboardList,
+  Clock,
+  Copy,
+  Dumbbell,
+  GripVertical,
+  Loader2,
+  MessageSquare,
+  Moon,
+  MoreHorizontal,
+  Pause,
+  Pencil,
+  PenLine,
+  Play,
+  Plus,
+  RotateCcw,
+  Save,
+  Send,
+  Trash2,
+  Undo2,
+  X,
+} from 'lucide-react';
 import { api } from '../../api';
 import { useSessionRealtime } from '../../hooks/useSessionRealtime';
 import { haptic } from '../../hooks/useTelegram';
@@ -471,34 +499,33 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
     ? formatNum(lastSetRef.reps)
     : 'повт';
   const repsPlaceholderClass = hasRangeTarget
-    ? 'placeholder-blue-300/60'
-    : lastSetRef?.reps != null
-    ? 'placeholder-gray-400/65'
-    : 'placeholder-gray-500';
+    ? 'placeholder:text-on-surface-subtle'
+    : 'placeholder:text-on-surface-dim';
 
   const weightPlaceholder = lastSetRef?.weight != null ? formatNum(lastSetRef.weight) : 'кг';
-  const weightPlaceholderClass = lastSetRef?.weight != null ? 'placeholder-gray-400/65' : 'placeholder-gray-500';
+  const weightPlaceholderClass = 'placeholder:text-on-surface-dim';
 
   const durPlaceholder = lastSetRef?.duration_sec != null ? formatNum(lastSetRef.duration_sec) : 'с';
-  const durPlaceholderClass = lastSetRef?.duration_sec != null ? 'placeholder-gray-400/65' : 'placeholder-gray-500';
+  const durPlaceholderClass = 'placeholder:text-on-surface-dim';
 
   const rpePlaceholder = !isPlanned && set.planned_rpe != null ? formatNum(set.planned_rpe) : 'RPE';
-  const rpePlaceholderClass = !isPlanned && set.planned_rpe != null ? 'placeholder-violet-300/60' : 'placeholder-gray-500';
+  const rpePlaceholderClass =
+    !isPlanned && set.planned_rpe != null
+      ? 'placeholder:text-on-surface-subtle'
+      : 'placeholder:text-on-surface-dim';
 
   const canToggleBadge = canEditPlan || !!set.is_extra;
 
   return (
     <div
-      className={`px-2 py-2 rounded-xl transition-all space-y-1 ${
+      className={`px-2 py-2 rounded-xl transition-colors space-y-1 ${
         set.is_extra
-          ? 'bg-cyan-950/25 border border-cyan-800/35'
+          ? 'bg-surface-elevated border border-outline-strong'
           : isCompleted
-          ? 'bg-emerald-900/20 border border-emerald-800/30'
+          ? 'bg-surface-elevated/60 border border-outline'
           : isDone && !isCompleted
-          ? 'bg-rose-950/20 border border-rose-900/35 opacity-80'
-          : isWarmup
-          ? 'bg-amber-900/10 border border-amber-800/20'
-          : 'bg-slate-800/60 border border-slate-700/50'
+          ? 'bg-danger/8 border border-danger/25 opacity-85'
+          : 'bg-surface/70 border border-outline'
       }`}
     >
       <div className="flex items-center gap-1.5">
@@ -525,12 +552,12 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
           }}
           onBlur={handleRepsBlur}
           disabled={inputDisabled}
-          className={`flex-1 min-w-0 text-center text-sm py-1.5 bg-slate-700 border border-slate-600 rounded-lg text-white ${repsPlaceholderClass} focus:outline-none focus:border-blue-500 disabled:opacity-40 transition`}
+          className={`flex-1 min-w-0 text-center font-mono text-sm tabular-nums py-1.5 bg-surface border border-outline rounded-lg text-on-surface ${repsPlaceholderClass} focus:outline-none focus:border-primary disabled:opacity-45 transition`}
         />
       )}
 
       {cols.reps && cols.weight && (
-        <span className="text-gray-500 text-xs flex-shrink-0 select-none w-3 text-center">×</span>
+        <span className="text-on-surface-dim text-xs flex-shrink-0 select-none w-3 text-center">×</span>
       )}
 
       {cols.weight && (
@@ -548,7 +575,7 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
           }}
           onBlur={() => handleBlurSave()}
           disabled={inputDisabled}
-          className={`flex-1 min-w-0 text-center text-sm py-1.5 bg-slate-700 border border-slate-600 rounded-lg text-white ${weightPlaceholderClass} focus:outline-none focus:border-blue-500 disabled:opacity-40 transition`}
+          className={`flex-1 min-w-0 text-center font-mono text-sm tabular-nums py-1.5 bg-surface border border-outline rounded-lg text-on-surface ${weightPlaceholderClass} focus:outline-none focus:border-primary disabled:opacity-45 transition`}
         />
       )}
 
@@ -569,8 +596,8 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
             }}
             onBlur={() => handleBlurSave()}
             disabled={inputDisabled}
-            className={`w-full min-w-0 text-center text-sm py-1.5 bg-slate-700 border rounded-lg text-cyan-300 ${durPlaceholderClass} focus:outline-none focus:border-cyan-500 disabled:opacity-40 transition ${
-              swRunning ? 'border-cyan-400 bg-cyan-950/50' : 'border-slate-600'
+            className={`w-full min-w-0 text-center font-mono text-sm tabular-nums py-1.5 bg-surface border rounded-lg text-on-surface ${durPlaceholderClass} focus:outline-none focus:border-primary disabled:opacity-45 transition ${
+              swRunning ? 'border-warning/60' : 'border-outline'
             }`}
           />
           {isActive && !isCompleted && (
@@ -578,13 +605,18 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
               type="button"
               onClick={toggleStopwatch}
               title={swRunning ? 'Зупинити секундомір' : 'Запустити секундомір'}
-              className={`w-7 h-7 flex-shrink-0 rounded-lg flex items-center justify-center text-[11px] font-bold border transition ${
+              aria-label={swRunning ? 'Зупинити секундомір' : 'Запустити секундомір'}
+              className={`w-7 h-7 flex-shrink-0 rounded-lg flex items-center justify-center border transition ${
                 swRunning
-                  ? 'bg-cyan-600 border-cyan-400 text-white animate-pulse'
-                  : 'bg-slate-700 border-slate-600 text-cyan-300 hover:bg-cyan-900/40'
+                  ? 'bg-warning/15 border-warning/50 text-warning animate-pulse'
+                  : 'bg-surface-elevated border-outline text-on-surface-muted hover:text-primary hover:border-outline-strong'
               }`}
             >
-              {swRunning ? '⏸' : '▶'}
+              {swRunning ? (
+                <Pause className="h-3 w-3 fill-current" strokeWidth={1.75} />
+              ) : (
+                <Play className="h-3 w-3 fill-current" strokeWidth={1.75} />
+              )}
             </button>
           )}
         </div>
@@ -606,24 +638,26 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
           }}
           onBlur={handleRpeBlur}
           disabled={inputDisabled}
-          className={`${compactExtraClass} text-center text-sm py-1.5 bg-slate-700 border border-slate-600 rounded-lg text-violet-300 ${rpePlaceholderClass} focus:outline-none focus:border-violet-500 disabled:opacity-40 transition`}
+          className={`${compactExtraClass} text-center font-mono text-sm tabular-nums py-1.5 bg-surface border border-outline rounded-lg text-on-surface ${rpePlaceholderClass} focus:outline-none focus:border-primary disabled:opacity-45 transition`}
         />
       )}
 
       {showComplete && (
         <button
+          type="button"
           onClick={handleComplete}
           disabled={saving}
-          className={`w-8 h-8 flex-shrink-0 rounded-lg flex items-center justify-center text-sm transition ${
+          aria-label={isCompleted ? 'Зняти відмітку виконання' : 'Позначити підхід виконаним'}
+          className={`w-8 h-8 flex-shrink-0 rounded-lg flex items-center justify-center transition ${
             isCompleted
-              ? 'bg-emerald-600 text-white'
-              : 'bg-slate-700 text-gray-400 hover:bg-emerald-700/50 hover:text-emerald-400'
+              ? 'bg-primary text-on-primary'
+              : 'border border-outline bg-surface-elevated text-on-surface-muted hover:border-primary/50 hover:text-primary'
           }`}
         >
           {saving ? (
             <div className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin" />
           ) : (
-            '✓'
+            <Check className="h-4 w-4" strokeWidth={2.25} />
           )}
         </button>
       )}
@@ -633,9 +667,10 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
           type="button"
           onClick={handleDeleteClick}
           title={set.is_extra ? 'Видалити додатковий підхід' : 'Видалити підхід'}
-          className="w-7 h-7 flex-shrink-0 rounded-lg flex items-center justify-center text-xs text-gray-600 hover:text-red-400 hover:bg-red-900/20 transition"
+          aria-label={set.is_extra ? 'Видалити додатковий підхід' : 'Видалити підхід'}
+          className="w-7 h-7 flex-shrink-0 rounded-lg flex items-center justify-center text-on-surface-dim hover:text-danger hover:bg-danger/10 transition"
         >
-          ✕
+          <X className="h-3.5 w-3.5" strokeWidth={1.75} />
         </button>
       )}
       {!canDeleteRow && canEditPlan && <span className="w-7 flex-shrink-0" />}
@@ -644,7 +679,7 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
       {/* Компактна мітка "+ дод." під час тренування */}
       {!isDone && set.is_extra && (
         <div className="pl-8 flex items-center gap-1.5 text-[10px]">
-          <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/25 font-semibold">
+          <span className="px-1.5 py-0.5 rounded bg-surface-card text-on-surface-muted border border-outline-strong font-medium">
             + дод. підхід
           </span>
         </div>
@@ -652,26 +687,26 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
 
       {/* Рядковий розбір План vs Факт у DONE-сесіях */}
       {isDone && diff && (diff.status === 'extra' || diff.status === 'missed' || diff.planSummary) && (
-        <div className="pl-8 flex flex-wrap items-center gap-1 text-[10px]">
+        <div className="pl-8 flex flex-wrap items-center gap-1 text-[10px] font-mono tabular-nums">
           {diff.status === 'extra' && (
-            <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/25 font-semibold">
+            <span className="px-1.5 py-0.5 rounded bg-surface-card text-on-surface border border-outline-strong font-medium">
               + дод.
             </span>
           )}
           {diff.status === 'missed' && (
-            <span className="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/25 font-semibold">
+            <span className="px-1.5 py-0.5 rounded bg-danger/10 text-danger border border-danger/25 font-sans font-medium">
               Пропущено
             </span>
           )}
           {diff.planSummary && (
-            <span className="text-gray-500">План: {diff.planSummary}</span>
+            <span className="text-on-surface-subtle font-sans">План: {diff.planSummary}</span>
           )}
           {diff.repsDiff != null && diff.repsDiff !== 0 && (
             <span
-              className={`px-1.5 py-0.5 rounded font-semibold ${
+              className={`px-1.5 py-0.5 rounded font-medium ${
                 diff.repsDiff > 0
-                  ? 'bg-emerald-500/15 text-emerald-300'
-                  : 'bg-amber-500/15 text-amber-300'
+                  ? 'bg-success/10 text-success'
+                  : 'bg-warning/10 text-warning'
               }`}
             >
               {diff.repsDiff > 0 ? `+${diff.repsDiff}` : diff.repsDiff} повт
@@ -679,10 +714,10 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
           )}
           {diff.weightDiff != null && diff.weightDiff !== 0 && (
             <span
-              className={`px-1.5 py-0.5 rounded font-semibold ${
+              className={`px-1.5 py-0.5 rounded font-medium ${
                 diff.weightDiff > 0
-                  ? 'bg-emerald-500/15 text-emerald-300'
-                  : 'bg-amber-500/15 text-amber-300'
+                  ? 'bg-success/10 text-success'
+                  : 'bg-warning/10 text-warning'
               }`}
             >
               {diff.weightDiff > 0 ? `+${formatNum(diff.weightDiff)}` : formatNum(diff.weightDiff)} кг
@@ -690,10 +725,10 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
           )}
           {diff.durationDiff != null && diff.durationDiff !== 0 && (
             <span
-              className={`px-1.5 py-0.5 rounded font-semibold ${
+              className={`px-1.5 py-0.5 rounded font-medium ${
                 diff.durationDiff > 0
-                  ? 'bg-emerald-500/15 text-emerald-300'
-                  : 'bg-amber-500/15 text-amber-300'
+                  ? 'bg-success/10 text-success'
+                  : 'bg-warning/10 text-warning'
               }`}
             >
               {diff.durationDiff > 0 ? `+${diff.durationDiff}` : diff.durationDiff} с
@@ -701,12 +736,12 @@ const SessionSetRow: React.FC<SessionSetRowProps> = ({
           )}
           {diff.rpeDiff != null && diff.rpeDiff !== 0 && (
             <span
-              className={`px-1.5 py-0.5 rounded font-semibold ${
+              className={`px-1.5 py-0.5 rounded font-medium ${
                 diff.rpeDiff >= 1
-                  ? 'bg-rose-500/15 text-rose-300'
+                  ? 'bg-danger/10 text-danger'
                   : diff.rpeDiff <= -1
-                  ? 'bg-sky-500/15 text-sky-300'
-                  : 'bg-slate-800 text-gray-400'
+                  ? 'bg-surface-elevated text-on-surface-muted'
+                  : 'bg-surface-elevated text-on-surface-subtle'
               }`}
             >
               ΔRPE {diff.rpeDiff > 0 ? `+${formatNum(diff.rpeDiff)}` : formatNum(diff.rpeDiff)}
@@ -1035,36 +1070,36 @@ const SessionExerciseBlock: React.FC<SessionExerciseBlockProps> = ({
       onDragOver={canEditPlan && showPlanControls ? onDragOver : undefined}
       onDrop={canEditPlan && showPlanControls ? onDrop : undefined}
       onDragEnd={canEditPlan && showPlanControls ? onDragEnd : undefined}
-      className={`bg-slate-900 border rounded-2xl overflow-hidden transition-all ${
+      className={`bg-surface-card border rounded-2xl overflow-hidden transition-colors ${
         isDragOver
-          ? 'border-blue-500 bg-slate-800/80 scale-[1.01]'
+          ? 'border-primary/60 bg-surface-elevated/50 scale-[1.01]'
           : isDragging
-          ? 'border-slate-700 opacity-40'
-          : 'border-slate-800'
+          ? 'border-outline-strong opacity-40'
+          : 'border-outline'
       }`}
     >
-      <div className="flex items-center gap-2.5 p-3">
+      <div className="flex items-center gap-2 p-3">
         {canEditPlan && showPlanControls && (
-          <div className="text-gray-600 text-base cursor-grab active:cursor-grabbing select-none flex-shrink-0">
-            ⠿
+          <div className="text-on-surface-dim cursor-grab active:cursor-grabbing select-none flex-shrink-0 flex items-center">
+            <GripVertical className="h-4 w-4" strokeWidth={1.5} />
           </div>
         )}
 
         <div
-          className="w-10 h-10 rounded-xl overflow-hidden bg-slate-800 flex items-center justify-center flex-shrink-0 cursor-pointer"
+          className="w-10 h-10 rounded-lg overflow-hidden border border-outline bg-surface-elevated flex items-center justify-center flex-shrink-0 cursor-pointer"
           onClick={() => onInfoOpen(ex)}
         >
           {firstImg ? (
             <img src={firstImg.url} alt="" className="w-full h-full object-cover" />
           ) : (
-            <span className="text-lg">💪</span>
+            <Dumbbell className="h-4 w-4 text-on-surface-muted" strokeWidth={1.5} />
           )}
         </div>
 
         <div className="flex-1 min-w-0 cursor-pointer" onClick={() => onInfoOpen(ex)}>
-          <p className="text-sm font-bold text-white truncate">{ex?.name || '—'}</p>
+          <p className="text-sm font-semibold text-on-surface truncate">{ex?.name || '—'}</p>
           {ex?.personal_note && (
-            <p className="text-[11px] text-gray-400 truncate mt-0.5">
+            <p className="text-[11px] text-on-surface-muted truncate mt-0.5">
               {ex.personal_note}
             </p>
           )}
@@ -1076,53 +1111,65 @@ const SessionExerciseBlock: React.FC<SessionExerciseBlockProps> = ({
           <button
             type="button"
             onClick={onSwap}
-            className="w-7 h-7 flex items-center justify-center rounded-lg text-gray-400 hover:text-cyan-300 hover:bg-slate-800 text-sm flex-shrink-0 transition"
+            className="w-7 h-7 flex items-center justify-center rounded-lg border border-outline bg-surface-elevated text-on-surface-muted hover:text-primary hover:border-outline-strong flex-shrink-0 transition"
             title="Замінити вправу"
             aria-label="Замінити вправу"
           >
-            ⇄
+            <ArrowLeftRight className="h-3.5 w-3.5" strokeWidth={1.75} />
           </button>
         )}
 
         {canEditPlan && showPlanControls && (
           <button
+            type="button"
             onClick={openNoteEdit}
-            className="text-gray-500 hover:text-blue-400 text-sm px-1 flex-shrink-0 transition"
+            className="w-7 h-7 flex items-center justify-center rounded-lg border border-outline bg-surface-elevated text-on-surface-muted hover:text-primary hover:border-outline-strong flex-shrink-0 transition"
             title="Нотатка тренування"
+            aria-label="Нотатка тренування"
           >
-            ✏️
+            <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
         )}
 
         {canEditPlan && showPlanControls && (
           <button
+            type="button"
             onClick={handleRemoveClick}
-            className={`text-xs px-2 py-1 rounded-lg transition flex-shrink-0 border ${
+            className={`text-xs h-7 px-2 rounded-lg transition flex-shrink-0 border flex items-center justify-center ${
               confirmRemove
-                ? 'bg-red-600/20 text-red-400 border-red-800'
-                : 'text-gray-600 border-slate-700 hover:text-red-400 hover:border-red-900'
+                ? 'bg-danger/12 text-danger border-danger/35 font-medium'
+                : 'text-on-surface-dim border-outline hover:text-danger hover:border-danger/30'
             }`}
+            aria-label={confirmRemove ? 'Підтвердити видалення вправи' : 'Видалити вправу'}
           >
-            {confirmRemove ? 'Видалити?' : '✕'}
+            {confirmRemove ? 'Видалити?' : <X className="h-3.5 w-3.5" strokeWidth={1.75} />}
           </button>
         )}
       </div>
 
       {lastSetsSummary && (
-        <div className="mx-3 mb-2 px-2.5 py-1.5 bg-cyan-950/35 border border-cyan-800/30 rounded-xl flex items-center justify-between gap-2">
-          <p className="text-[11px] text-cyan-300/90 truncate">↺ Минулого разу: {lastSetsSummary}</p>
+        <div className="mx-3 mb-2 px-2.5 py-1.5 bg-surface-elevated border border-outline rounded-xl flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <RotateCcw className="h-3 w-3 text-on-surface-subtle flex-shrink-0" strokeWidth={1.75} />
+            <p className="font-mono text-[11px] text-on-surface-muted tabular-nums truncate">
+              Минулого разу: {lastSetsSummary}
+            </p>
+          </div>
           {(fillableSets.length > 0 || missingLastSets.length > 0) && (
             <button
               type="button"
               disabled={applyingLastSets}
               onClick={handleApplyLastSets}
-              className="flex-shrink-0 px-2 py-0.5 rounded-lg bg-cyan-700/30 hover:bg-cyan-700/50 border border-cyan-600/40 text-[10px] font-semibold text-cyan-200 transition disabled:opacity-50"
+              className="flex-shrink-0 px-2 py-0.5 rounded-lg bg-surface-card hover:border-primary/50 border border-outline-strong text-[10px] font-medium text-on-surface transition disabled:opacity-50 inline-flex items-center gap-1"
             >
-              {applyingLastSets
-                ? '...'
-                : missingLastSets.length > 0
-                ? `↺ Підставити (+${missingLastSets.length})`
-                : '↺ Підставити'}
+              {applyingLastSets ? (
+                <span>...</span>
+              ) : (
+                <>
+                  <RotateCcw className="h-2.5 w-2.5" strokeWidth={1.75} />
+                  <span>{missingLastSets.length > 0 ? `Підставити (+${missingLastSets.length})` : 'Підставити'}</span>
+                </>
+              )}
             </button>
           )}
         </div>
@@ -1138,36 +1185,39 @@ const SessionExerciseBlock: React.FC<SessionExerciseBlockProps> = ({
             onBlur={handleNoteBlur}
             placeholder="Коментар на це тренування..."
             rows={2}
-            className="flex-1 text-xs bg-slate-800 border border-blue-700/60 rounded-xl px-3 py-2 text-gray-300 placeholder-gray-600 focus:outline-none resize-none"
+            className="flex-1 text-xs bg-surface border border-outline-strong rounded-xl px-3 py-2 text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary resize-none"
           />
           <button
+            type="button"
             onMouseDown={(e) => {
               e.preventDefault();
               handleNoteBlur();
             }}
-            className="w-9 h-9 flex items-center justify-center bg-blue-600 hover:bg-blue-500 rounded-xl text-white transition flex-shrink-0"
+            aria-label="Зберегти коментар"
+            className="w-9 h-9 flex items-center justify-center bg-primary hover:opacity-90 rounded-xl text-on-primary transition flex-shrink-0"
           >
-            ✓
+            <Check className="h-4 w-4" strokeWidth={2.25} />
           </button>
         </div>
       ) : noteValue ? (
         <div
-          className={`mx-3 mb-2 px-2.5 py-1.5 bg-slate-800/60 border border-slate-700/50 rounded-lg ${
-            canEditPlan ? 'cursor-pointer hover:border-slate-600' : ''
+          className={`mx-3 mb-2 px-2.5 py-1.5 bg-surface-elevated/70 border border-outline rounded-xl flex items-start gap-1.5 ${
+            canEditPlan ? 'cursor-pointer hover:border-outline-strong' : ''
           } transition`}
           onClick={openNoteEdit}
         >
-          <p className="text-xs text-gray-400">💬 {noteValue}</p>
+          <MessageSquare className="h-3.5 w-3.5 text-on-surface-subtle flex-shrink-0 mt-0.5" strokeWidth={1.5} />
+          <p className="text-xs text-on-surface-muted">{noteValue}</p>
         </div>
       ) : null}
 
-      <div className="flex items-center gap-1.5 px-4 pb-1 text-[10px] text-gray-500 uppercase tracking-wider font-semibold">
-        <div className="w-7 text-center flex-shrink-0">#</div>
+      <div className="flex items-center gap-1.5 px-4 pb-1 text-[10px] text-on-surface-subtle font-medium">
+        <div className="w-7 text-center flex-shrink-0 font-mono">#</div>
         {cols.reps && <div className="flex-1 min-w-0 text-center">Повт</div>}
         {cols.reps && cols.weight && <div className="w-3 flex-shrink-0" />}
         {cols.weight && <div className="flex-1 min-w-0 text-center">Вага (кг)</div>}
-        {cols.duration && <div className={`${compactExtraClass} text-center text-cyan-400/80`}>Сек</div>}
-        {cols.rpe && <div className={`${compactExtraClass} text-center text-violet-400/80`}>RPE</div>}
+        {cols.duration && <div className={`${compactExtraClass} text-center`}>Сек</div>}
+        {cols.rpe && <div className={`${compactExtraClass} text-center`}>RPE</div>}
         {(isActive || sessionStatus === 'DONE') && <div className="w-8 flex-shrink-0" />}
         {canEditPlan && <div className="w-7 flex-shrink-0" />}
       </div>
@@ -1224,9 +1274,10 @@ const SessionExerciseBlock: React.FC<SessionExerciseBlockProps> = ({
                 setAddingSets(false);
               }
             }}
-            className="w-full py-2 rounded-xl border border-dashed border-cyan-700/60 bg-cyan-950/20 hover:bg-cyan-950/40 text-xs font-semibold text-cyan-300 transition disabled:opacity-50"
+            className="w-full py-2 rounded-xl border border-dashed border-outline-strong bg-surface-card hover:border-primary/50 text-xs font-semibold text-on-surface-muted hover:text-primary transition disabled:opacity-50 inline-flex items-center justify-center gap-1"
           >
-            {addingSets ? 'Додавання...' : '+ Додатковий підхід'}
+            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            <span>{addingSets ? 'Додавання...' : 'Додатковий підхід'}</span>
           </button>
         )}
       </div>
@@ -1433,13 +1484,38 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
     [exercises, session?.rest_duration_seconds]
   );
 
-  const statusLabel = isActive
-    ? `⏱ ${timer}`
-    : isDone
-    ? '✓ Виконано'
-    : dateKind === 'night_yesterday'
-    ? '🌙 Нічне'
-    : '📅 План';
+  const renderStatusBadgeContent = () => {
+    if (isActive) {
+      return (
+        <>
+          <Clock className="h-3 w-3" strokeWidth={1.75} />
+          <span className="font-mono tabular-nums">{timer}</span>
+        </>
+      );
+    }
+    if (isDone) {
+      return (
+        <>
+          <Check className="h-3 w-3" strokeWidth={2.25} />
+          <span>Виконано</span>
+        </>
+      );
+    }
+    if (dateKind === 'night_yesterday') {
+      return (
+        <>
+          <Moon className="h-3 w-3" strokeWidth={1.75} />
+          <span>Нічне</span>
+        </>
+      );
+    }
+    return (
+      <>
+        <Calendar className="h-3 w-3" strokeWidth={1.75} />
+        <span>План</span>
+      </>
+    );
+  };
 
   const patchLocalSession = (updater: (prev: any) => any) => {
     queryClient.setQueryData(['session', sessionId], (old: any) => (old ? updater(old) : old));
@@ -2035,13 +2111,15 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
   const renderPlanVsActualCard = () => {
     if (!isDone || !comparison || !session) return null;
     return (
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+      <div className="bg-surface-card border border-outline rounded-2xl p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <span className="text-xl">📊</span>
+            <div className="h-9 w-9 rounded-lg border border-outline bg-surface-elevated flex items-center justify-center flex-shrink-0">
+              <BarChart3 className="h-4 w-4 text-on-surface-muted" strokeWidth={1.5} />
+            </div>
             <div>
-              <p className="text-xs font-bold text-white">План vs Факт</p>
-              <p className="text-[11px] text-gray-400">
+              <p className="text-xs font-semibold text-on-surface">План vs Факт</p>
+              <p className="text-[11px] text-on-surface-subtle font-mono tabular-nums">
                 {sessionDurationMin != null
                   ? `Тривалість: ${formatDurationMinutes(sessionDurationMin)}`
                   : formattedSessionDate}
@@ -2049,65 +2127,75 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
             </div>
           </div>
           {isViewingAsTrainer && session.reviewed_at && (
-            <span className="text-[10px] px-2 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
-              Перевірено ✓
+            <span className="inline-flex items-center gap-1 text-[10px] px-2 py-1 rounded-full bg-success/10 text-success border border-success/25 font-medium">
+              <Check className="h-3 w-3" strokeWidth={2.25} />
+              <span>Перевірено</span>
             </span>
           )}
         </div>
 
         <div className="grid grid-cols-3 gap-1.5 text-center">
-          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2">
-            <p className="text-sm font-bold text-emerald-400">
+          <div className="bg-surface border border-outline rounded-xl p-2">
+            <p className="font-mono text-sm font-semibold text-success tabular-nums">
               {comparison.completedPlannedCount}/{comparison.plannedCount}
             </p>
-            <p className="text-[9px] text-gray-500 uppercase">
+            <p className="text-[10px] text-on-surface-subtle">
               {comparison.plannedCount > 0 ? `${comparison.completionPct}% виконано` : 'Підходів'}
             </p>
           </div>
-          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2">
+          <div className="bg-surface border border-outline rounded-xl p-2">
             <p
-              className={`text-sm font-bold ${
+              className={`font-mono text-sm font-semibold tabular-nums ${
                 comparison.avgRpeDelta == null
-                  ? 'text-gray-400'
+                  ? 'text-on-surface-dim'
                   : comparison.avgRpeDelta >= 0.8
-                  ? 'text-rose-300'
+                  ? 'text-danger'
                   : comparison.avgRpeDelta <= -0.8
-                  ? 'text-sky-300'
-                  : 'text-white'
+                  ? 'text-on-surface-muted'
+                  : 'text-on-surface'
               }`}
             >
               {comparison.avgRpeDelta == null
                 ? '—'
                 : `${comparison.avgRpeDelta > 0 ? '+' : ''}${formatNum(comparison.avgRpeDelta)}`}
             </p>
-            <p className="text-[9px] text-gray-500 uppercase">Сер. Δ RPE</p>
+            <p className="text-[10px] text-on-surface-subtle">Сер. Δ RPE</p>
           </div>
-          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2">
-            <p className="text-sm font-bold text-cyan-300">
+          <div className="bg-surface border border-outline rounded-xl p-2">
+            <p
+              className={`font-mono text-sm font-semibold tabular-nums ${
+                comparison.extraCount > 0
+                  ? 'text-on-surface'
+                  : comparison.missedCount > 0
+                  ? 'text-danger'
+                  : 'text-on-surface-muted'
+              }`}
+            >
               {comparison.extraCount > 0
                 ? `+${comparison.extraCount}`
                 : comparison.missedCount > 0
                 ? `-${comparison.missedCount}`
                 : '0'}
             </p>
-            <p className="text-[9px] text-gray-500 uppercase">
+            <p className="text-[10px] text-on-surface-subtle">
               {comparison.extraCount > 0 ? 'Дод. підх.' : 'Пропущено'}
             </p>
           </div>
         </div>
 
         {(session.student_feedback_rating != null || session.student_feedback_comment) && (
-          <div className="pt-2 border-t border-slate-800/80 space-y-1">
+          <div className="pt-2 border-t border-outline space-y-1">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-gray-500 font-semibold">Відгук учня</span>
+              <span className="text-on-surface-subtle font-medium">Відгук учня</span>
               {session.student_feedback_rating != null && (
-                <span className="font-bold text-amber-300">
-                  Самопочуття: {session.student_feedback_rating}/5
+                <span className="font-medium text-on-surface">
+                  Самопочуття:{' '}
+                  <span className="font-mono tabular-nums">{session.student_feedback_rating}/5</span>
                 </span>
               )}
             </div>
             {session.student_feedback_comment && (
-              <p className="text-xs text-gray-300 leading-relaxed whitespace-pre-wrap">
+              <p className="text-xs text-on-surface-muted leading-relaxed whitespace-pre-wrap">
                 {session.student_feedback_comment}
               </p>
             )}
@@ -2131,21 +2219,34 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                 await handleSaveDurationInput();
                 setMode('view');
               }}
-              className="flex-1 py-3 rounded-2xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 text-white transition"
+              className="flex-1 py-3 rounded-xl font-semibold text-sm bg-primary hover:opacity-90 text-on-primary transition inline-flex items-center justify-center gap-1.5"
             >
-              ✓ Готово
+              <Check className="h-4 w-4" strokeWidth={2.25} />
+              <span>Готово</span>
             </button>
             <button
               type="button"
               onClick={handleNotifyStudent}
               disabled={notifyingStudent}
-              className={`flex-1 py-3 rounded-2xl font-bold text-sm transition ${
+              className={`flex-1 py-3 rounded-xl font-semibold text-sm transition inline-flex items-center justify-center gap-1.5 border ${
                 studentNotified
-                  ? 'bg-emerald-900/30 border border-emerald-700 text-emerald-300'
-                  : 'bg-fuchsia-600 hover:bg-fuchsia-500 text-white'
+                  ? 'bg-success/10 border-success/35 text-success'
+                  : 'bg-surface-elevated border-outline hover:border-outline-strong text-on-surface'
               }`}
             >
-              {notifyingStudent ? '⏳…' : studentNotified ? '✓ Надіслано' : '📩 Надіслати'}
+              {notifyingStudent ? (
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+              ) : studentNotified ? (
+                <>
+                  <Check className="h-4 w-4" strokeWidth={2.25} />
+                  <span>Надіслано</span>
+                </>
+              ) : (
+                <>
+                  <Send className="h-4 w-4" strokeWidth={1.5} />
+                  <span>Надіслати</span>
+                </>
+              )}
             </button>
           </div>
         );
@@ -2158,9 +2259,10 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
             await handleSaveDurationInput();
             setMode('view');
           }}
-          className="w-full py-3 rounded-2xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 text-white transition"
+          className="w-full py-3 rounded-xl font-semibold text-sm bg-primary hover:opacity-90 text-on-primary transition inline-flex items-center justify-center gap-1.5"
         >
-          ✓ Готово
+          <Check className="h-4 w-4" strokeWidth={2.25} />
+          <span>Готово</span>
         </button>
       );
     }
@@ -2174,24 +2276,33 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
               type="button"
               onClick={handleNotifyStudent}
               disabled={notifyingStudent}
-              className={`flex-1 py-3 rounded-2xl font-bold text-sm transition ${
+              className={`flex-1 py-3 rounded-xl font-semibold text-sm transition inline-flex items-center justify-center gap-1.5 ${
                 studentNotified
-                  ? 'bg-emerald-900/30 border border-emerald-700 text-emerald-300'
-                  : 'bg-fuchsia-600 hover:bg-fuchsia-500 text-white'
+                  ? 'bg-success/10 border border-success/35 text-success'
+                  : 'bg-primary hover:opacity-90 text-on-primary'
               }`}
             >
-              {notifyingStudent
-                ? '⏳…'
-                : studentNotified
-                ? '✓ Надіслано учню'
-                : '📩 Надіслати учню'}
+              {notifyingStudent ? (
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+              ) : studentNotified ? (
+                <>
+                  <Check className="h-4 w-4" strokeWidth={2.25} />
+                  <span>Надіслано учню</span>
+                </>
+              ) : (
+                <>
+                  <Send className="h-4 w-4" strokeWidth={1.75} />
+                  <span>Надіслати учню</span>
+                </>
+              )}
             </button>
             <button
               type="button"
               onClick={() => setMode('edit')}
-              className="px-4 py-3 rounded-2xl font-bold text-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white transition"
+              className="px-4 py-3 rounded-xl font-medium text-sm bg-surface-elevated hover:border-outline-strong border border-outline text-on-surface transition inline-flex items-center gap-1.5"
             >
-              ✏️ Редагувати
+              <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>Редагувати</span>
             </button>
           </div>
         );
@@ -2199,18 +2310,19 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
       if (isActive) {
         return (
           <div className="flex items-center gap-2">
-            <div className="flex-1 px-3 py-2.5 rounded-2xl bg-amber-950/30 border border-amber-800/40 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-              <span className="text-xs font-bold text-amber-200">
+            <div className="flex-1 px-3 py-2.5 rounded-xl bg-warning/10 border border-warning/35 flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-warning animate-pulse flex-shrink-0" />
+              <span className="font-mono text-xs font-semibold text-warning tabular-nums">
                 LIVE · {completedSets}/{totalSets} підх.
               </span>
             </div>
             <button
               type="button"
               onClick={() => setMode('edit')}
-              className="px-4 py-2.5 rounded-2xl font-bold text-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white transition"
+              className="px-4 py-2.5 rounded-xl font-medium text-sm bg-surface-elevated hover:border-outline-strong border border-outline text-on-surface transition inline-flex items-center gap-1.5"
             >
-              ✏️ План
+              <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>План</span>
             </button>
           </div>
         );
@@ -2222,9 +2334,16 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
               type="button"
               onClick={handleMarkReviewed}
               disabled={reviewing}
-              className="w-full py-3 rounded-2xl font-bold text-sm bg-teal-600 hover:bg-teal-500 text-white transition disabled:opacity-50"
+              className="w-full py-3 rounded-xl font-semibold text-sm bg-primary hover:opacity-90 text-on-primary transition disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
             >
-              {reviewing ? '⏳…' : '✓ Позначити перевіреним'}
+              {reviewing ? (
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+              ) : (
+                <>
+                  <Check className="h-4 w-4" strokeWidth={2.25} />
+                  <span>Позначити перевіреним</span>
+                </>
+              )}
             </button>
           );
         }
@@ -2232,9 +2351,10 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
           <button
             type="button"
             onClick={openDuplicateModal}
-            className="w-full py-3 rounded-2xl font-bold text-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 text-teal-300 transition"
+            className="w-full py-3 rounded-xl font-medium text-sm bg-surface-elevated hover:border-outline-strong border border-outline text-on-surface transition inline-flex items-center justify-center gap-1.5"
           >
-            📑 Запланувати наступне
+            <Copy className="h-4 w-4 text-on-surface-muted" strokeWidth={1.5} />
+            <span>Запланувати наступне</span>
           </button>
         );
       }
@@ -2247,11 +2367,19 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
         <button
           type="button"
           onClick={handleStart}
-          className="w-full py-3.5 rounded-2xl font-bold text-sm bg-amber-600 hover:bg-amber-500 text-white transition"
+          className="w-full py-3.5 rounded-xl font-semibold text-sm bg-primary hover:opacity-90 text-on-primary transition inline-flex items-center justify-center gap-2"
         >
-          {dateKind === 'night_yesterday'
-            ? '🌙 Почати нічне тренування'
-            : '▶ Почати тренування'}
+          {dateKind === 'night_yesterday' ? (
+            <>
+              <Moon className="h-4 w-4" strokeWidth={1.75} />
+              <span>Почати нічне тренування</span>
+            </>
+          ) : (
+            <>
+              <Play className="h-4 w-4 fill-current" strokeWidth={1.75} />
+              <span>Почати тренування</span>
+            </>
+          )}
         </button>
       );
     }
@@ -2259,16 +2387,18 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
     if (isPlanned && dateKind === 'future') {
       return (
         <div className="flex items-center gap-2">
-          <div className="flex-1 text-center py-2.5 px-3 rounded-2xl text-xs font-semibold text-gray-400 bg-slate-900 border border-slate-800">
-            📅 {formattedSessionDate}
+          <div className="flex-1 text-center py-2.5 px-3 rounded-xl font-mono text-xs font-medium text-on-surface-muted bg-surface-card border border-outline inline-flex items-center justify-center gap-1.5">
+            <Calendar className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <span>{formattedSessionDate}</span>
           </div>
           {canEditPlan && (
             <button
               type="button"
               onClick={() => setMode('edit')}
-              className="px-4 py-2.5 rounded-2xl font-bold text-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white transition"
+              className="px-4 py-2.5 rounded-xl font-medium text-sm bg-surface-elevated hover:border-outline-strong border border-outline text-on-surface transition inline-flex items-center gap-1.5"
             >
-              ✏️ Редагувати
+              <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>Редагувати</span>
             </button>
           )}
         </div>
@@ -2281,17 +2411,19 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
           <button
             type="button"
             onClick={openLogPastModal}
-            className="flex-1 py-3 rounded-2xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 text-white transition"
+            className="flex-1 py-3 rounded-xl font-semibold text-sm bg-primary hover:opacity-90 text-on-primary transition inline-flex items-center justify-center gap-1.5"
           >
-            📝 Записати виконання
+            <PenLine className="h-4 w-4" strokeWidth={1.75} />
+            <span>Записати виконання</span>
           </button>
           {canEditPlan && (
             <button
               type="button"
               onClick={handleMoveToToday}
-              className="px-3.5 py-3 rounded-2xl font-bold text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 text-blue-300 transition whitespace-nowrap"
+              className="px-3.5 py-3 rounded-xl font-medium text-xs bg-surface-elevated hover:border-outline-strong border border-outline text-on-surface transition whitespace-nowrap inline-flex items-center gap-1.5"
             >
-              📅 На сьогодні
+              <Calendar className="h-3.5 w-3.5 text-on-surface-muted" strokeWidth={1.5} />
+              <span>На сьогодні</span>
             </button>
           )}
         </div>
@@ -2305,21 +2437,32 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
             <button
               type="button"
               onClick={() => setIsStepByStepOpen(true)}
-              className="px-4 py-3.5 rounded-2xl font-bold text-sm bg-blue-600 hover:bg-blue-500 text-white transition whitespace-nowrap"
+              className="px-4 py-3.5 rounded-xl font-semibold text-sm bg-primary hover:opacity-90 text-on-primary transition whitespace-nowrap inline-flex items-center gap-1.5"
             >
-              ▶ Покроково
+              <Play className="h-4 w-4 fill-current" strokeWidth={1.75} />
+              <span>Покроково</span>
             </button>
           )}
           <button
             type="button"
             onClick={handleFinish}
-            className={`flex-1 py-3.5 rounded-2xl font-bold text-sm transition ${
+            className={`flex-1 py-3.5 rounded-xl font-semibold text-sm transition inline-flex items-center justify-center gap-1.5 ${
               confirmFinish
-                ? 'bg-emerald-600 text-white animate-pulse'
-                : 'bg-slate-800 border border-emerald-700/60 text-emerald-300 hover:bg-emerald-900/25'
+                ? 'border border-warning/45 bg-warning/15 text-warning animate-pulse'
+                : 'border border-outline bg-surface-elevated text-on-surface hover:border-primary/50'
             }`}
           >
-            {confirmFinish ? '⚠️ Підтвердити завершення' : '✓ Завершити'}
+            {confirmFinish ? (
+              <>
+                <AlertTriangle className="h-4 w-4" strokeWidth={1.75} />
+                <span>Підтвердити завершення</span>
+              </>
+            ) : (
+              <>
+                <Check className="h-4 w-4" strokeWidth={2.25} />
+                <span>Завершити</span>
+              </>
+            )}
           </button>
         </div>
       );
@@ -2342,7 +2485,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
               onChange={(e) => setTitleInput(e.target.value)}
               onBlur={() => handleSaveSessionMeta()}
               placeholder="Назва тренування..."
-              className="w-full bg-transparent text-base font-bold text-white placeholder-gray-500 focus:outline-none border-b border-transparent focus:border-amber-500 pb-0.5 transition"
+              className="w-full bg-transparent text-headline-md-mobile font-semibold text-on-surface placeholder:text-on-surface-dim focus:outline-none border-b border-transparent focus:border-primary pb-0.5 transition"
             />
           ) : undefined
         }
@@ -2353,32 +2496,30 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
             <div className="flex items-center gap-1.5">
               {isConnected && (
                 <span
-                  className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"
+                  className="w-2 h-2 rounded-full bg-success animate-pulse"
                   title="Live-синхронізація активна"
                 />
               )}
               <span
-                className={`text-[11px] font-mono px-2 py-1 rounded-full border ${
+                className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-full border ${
                   isActive
-                    ? 'bg-amber-900/30 border-amber-700 text-amber-400'
+                    ? 'bg-warning/12 border-warning/35 text-warning'
                     : isDone
-                    ? 'bg-emerald-900/20 border-emerald-800 text-emerald-400'
-                    : dateKind === 'night_yesterday'
-                    ? 'bg-indigo-900/30 border-indigo-700 text-indigo-300'
-                    : 'bg-slate-800 border-slate-700 text-gray-400'
+                    ? 'bg-success/10 border-success/25 text-success'
+                    : 'bg-surface-elevated border-outline text-on-surface-muted'
                 }`}
               >
-                {statusLabel}
+                {renderStatusBadgeContent()}
               </span>
               {!isEditMode && canEditSession && (
                 <button
                   type="button"
                   onClick={() => setMode('edit')}
-                  className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-sm text-gray-200 transition"
+                  className="h-8 w-8 rounded-lg bg-surface-elevated hover:border-outline-strong border border-outline flex items-center justify-center text-on-surface-muted hover:text-primary transition"
                   aria-label="Редагувати"
                   title="Редагувати"
                 >
-                  ✏️
+                  <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </button>
               )}
               {!isEditMode && (
@@ -2388,11 +2529,11 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                     setConfirmDelete(false);
                     setIsMenuOpen(true);
                   }}
-                  className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-base text-gray-200 transition"
+                  className="h-8 w-8 rounded-lg bg-surface-elevated hover:border-outline-strong border border-outline flex items-center justify-center text-on-surface-muted hover:text-primary transition"
                   aria-label="Меню дій"
                   title="Дії"
                 >
-                  ⋯
+                  <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} />
                 </button>
               )}
             </div>
@@ -2401,7 +2542,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
       >
         {loading && (
           <div className="flex justify-center py-20">
-            <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
+            <div className="w-7 h-7 border-2 border-primary border-t-transparent rounded-full animate-spin" />
           </div>
         )}
 
@@ -2417,19 +2558,19 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                       key={ls.session_id}
                       type="button"
                       onClick={() => !isCurrent && onSwitchSession(ls.session_id)}
-                      className={`flex-shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${
+                      className={`flex-shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-medium transition ${
                         isCurrent
-                          ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
-                          : 'bg-slate-900 border-slate-800 text-gray-300 hover:border-slate-700'
+                          ? 'bg-warning/12 border-warning/40 text-warning'
+                          : 'bg-surface-card border-outline text-on-surface-muted hover:border-outline-strong'
                       }`}
                     >
                       <span
                         className={`w-1.5 h-1.5 rounded-full ${
-                          isCurrent ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400'
+                          isCurrent ? 'bg-warning animate-pulse' : 'bg-success'
                         }`}
                       />
                       <span className="max-w-[90px] truncate">{ls.student_name.split(' ')[0]}</span>
-                      <span className="text-[10px] text-gray-400 font-mono">
+                      <span className="text-[10px] text-on-surface-subtle font-mono tabular-nums">
                         {ls.completed_sets}/{ls.total_sets}
                       </span>
                     </button>
@@ -2442,46 +2583,52 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
             {!isEditMode && (isPlanned || isDone) && (
               <>
                 {isPlanned && dateKind === 'night_yesterday' && (
-                  <div className="px-3 py-2 bg-indigo-950/40 border border-indigo-700/40 rounded-xl text-xs text-indigo-200 flex items-center gap-2">
-                    <span>🌙</span>
+                  <div className="px-3 py-2 bg-surface-card border border-outline rounded-xl text-xs text-on-surface-muted flex items-center gap-2">
+                    <Moon className="h-3.5 w-3.5 text-on-surface-subtle flex-shrink-0" strokeWidth={1.5} />
                     <span>Нічне тренування · запишеться за {formattedSessionDateShort}</span>
                   </div>
                 )}
 
                 {!canEditPlan && isPlanned && (
-                  <div className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-gray-400 flex items-center gap-2">
-                    <span>📋</span>
+                  <div className="px-3 py-2 bg-surface-card border border-outline rounded-xl text-xs text-on-surface-muted flex items-center gap-2">
+                    <ClipboardList className="h-3.5 w-3.5 text-on-surface-subtle flex-shrink-0" strokeWidth={1.5} />
                     <span>План призначив тренер</span>
                   </div>
                 )}
 
                 {isPlanned && (
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-gray-400 px-0.5">
-                    <span>📅 {formattedSessionDate}</span>
-                    <span>· ⏱ {Math.floor(restInput / 60)}:{fmt2(restInput % 60)}</span>
-                    <span>· {exercises.length} вправ</span>
-                    <span>· {muscleLoad.totalWorkingSets} роб. підх.</span>
-                    {estimatedMinutes > 0 && <span>· ~{estimatedMinutes} хв</span>}
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-on-surface-subtle font-mono tabular-nums px-0.5">
+                    <span className="inline-flex items-center gap-1 font-sans">
+                      <Calendar className="h-3 w-3" strokeWidth={1.5} />
+                      {formattedSessionDate}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="h-3 w-3" strokeWidth={1.5} />
+                      {Math.floor(restInput / 60)}:{fmt2(restInput % 60)}
+                    </span>
+                    <span>{exercises.length} вправ</span>
+                    <span>{muscleLoad.totalWorkingSets} роб. підх.</span>
+                    {estimatedMinutes > 0 && <span>~{estimatedMinutes} хв</span>}
                   </div>
                 )}
 
                 {isDone && renderPlanVsActualCard()}
 
                 {session.description && (
-                  <p className="text-xs text-gray-400 leading-relaxed whitespace-pre-wrap px-0.5">
+                  <p className="text-xs text-on-surface-muted leading-relaxed whitespace-pre-wrap px-0.5">
                     {session.description}
                   </p>
                 )}
 
                 {/* 2 вкладки: Вправи / М'язи */}
-                <div className="flex bg-slate-900 border border-slate-800 p-1 rounded-2xl gap-1">
+                <div className="flex bg-surface-card border border-outline p-1 rounded-xl gap-1">
                   <button
                     type="button"
                     onClick={() => setViewTab('exercises')}
-                    className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+                    className={`flex-1 py-2 rounded-lg text-label-sm transition ${
                       viewTab === 'exercises'
-                        ? 'bg-slate-800 text-white'
-                        : 'text-gray-500 hover:text-white'
+                        ? 'bg-primary text-on-primary font-semibold'
+                        : 'text-on-surface-subtle hover:text-on-surface'
                     }`}
                   >
                     Вправи
@@ -2489,10 +2636,10 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setViewTab('muscles')}
-                    className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+                    className={`flex-1 py-2 rounded-lg text-label-sm transition ${
                       viewTab === 'muscles'
-                        ? 'bg-slate-800 text-white'
-                        : 'text-gray-500 hover:text-white'
+                        ? 'bg-primary text-on-primary font-semibold'
+                        : 'text-on-surface-subtle hover:text-on-surface'
                     }`}
                   >
                     М&apos;язи
@@ -2502,16 +2649,19 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                 {viewTab === 'exercises' ? (
                   <div className="space-y-3">
                     {exercises.length === 0 ? (
-                      <div className="border border-dashed border-slate-700 rounded-2xl p-8 text-center space-y-2">
-                        <div className="text-4xl">💪</div>
-                        <p className="text-gray-500 text-sm">Вправ ще немає</p>
+                      <div className="border border-dashed border-outline-strong rounded-2xl p-8 text-center space-y-3">
+                        <div className="h-12 w-12 rounded-full border border-outline bg-surface-elevated flex items-center justify-center mx-auto">
+                          <Dumbbell className="h-5 w-5 text-on-surface-muted" strokeWidth={1.5} />
+                        </div>
+                        <p className="text-on-surface-subtle text-sm">Вправ ще немає</p>
                         {canEditPlan && (
                           <button
                             type="button"
                             onClick={() => setMode('edit')}
-                            className="mt-1 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white transition"
+                            className="mt-1 px-4 py-2 rounded-xl border border-outline bg-surface-elevated hover:border-outline-strong text-xs font-semibold text-on-surface transition inline-flex items-center gap-1.5"
                           >
-                            ✏️ Додати вправи
+                            <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            <span>Додати вправи</span>
                           </button>
                         )}
                       </div>
@@ -2544,14 +2694,14 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
             {!isEditMode && isActive && (
               <>
                 {!canEditPlan && (
-                  <div className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-gray-400 flex items-center gap-2">
-                    <span>📋</span>
+                  <div className="px-3 py-2 bg-surface-card border border-outline rounded-xl text-xs text-on-surface-muted flex items-center gap-2">
+                    <ClipboardList className="h-3.5 w-3.5 text-on-surface-subtle flex-shrink-0" strokeWidth={1.5} />
                     <span>План веде тренер. Записуйте фактичні результати; за потреби можна додати додатковий підхід.</span>
                   </div>
                 )}
 
                 {session.description && (
-                  <p className="text-xs text-gray-400 leading-relaxed px-0.5">
+                  <p className="text-xs text-on-surface-muted leading-relaxed px-0.5">
                     {session.description}
                   </p>
                 )}
@@ -2559,34 +2709,36 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                 {totalSets > 0 && (
                   <button
                     ref={progressBarRef}
+                    type="button"
                     onClick={() => setIsStepByStepOpen(true)}
-                    className={`w-full border rounded-2xl p-3 transition-all duration-500 group ${
+                    className={`w-full border rounded-2xl p-3 transition-colors group ${
                       showStepHint
-                        ? 'border-blue-400 bg-blue-900/20 shadow-lg shadow-blue-500/20 animate-pulse'
-                        : 'bg-slate-900 border-slate-700 hover:border-blue-600 hover:bg-blue-900/10'
+                        ? 'border-primary bg-surface-elevated animate-pulse'
+                        : 'bg-surface-card border-outline-strong hover:border-primary/50'
                     }`}
                   >
-                    <div className="flex justify-between text-xs text-gray-400 mb-1.5">
+                    <div className="flex justify-between text-xs text-on-surface-muted mb-1.5">
                       <span className="flex items-center gap-1.5">
-                        <span className="text-blue-500 text-base">📋</span>
+                        <ClipboardList className="h-3.5 w-3.5 text-on-surface-muted" strokeWidth={1.5} />
                         <span>Підходів виконано</span>
                         {showStepHint ? (
-                          <span className="text-[10px] text-blue-400 font-bold ml-1">
-                            Натисніть для покрокового режиму!
+                          <span className="text-[11px] text-primary font-semibold ml-1">
+                            Натисніть для покрокового режиму
                           </span>
                         ) : (
-                          <span className="text-[10px] text-blue-500 opacity-0 group-hover:opacity-100 transition">
-                            → покроковий режим
+                          <span className="inline-flex items-center gap-0.5 text-[11px] text-on-surface-subtle opacity-0 group-hover:opacity-100 transition">
+                            <ArrowRight className="h-3 w-3" strokeWidth={1.5} />
+                            <span>покроковий режим</span>
                           </span>
                         )}
                       </span>
-                      <span className="font-bold text-white">
+                      <span className="font-mono font-semibold text-on-surface tabular-nums">
                         {completedSets} / {totalSets}
                       </span>
                     </div>
-                    <div className="h-1.5 bg-slate-700 rounded-full overflow-hidden">
+                    <div className="h-1.5 bg-ring-track rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                        className="h-full bg-primary rounded-full transition-[width] duration-300"
                         style={{
                           width: totalSets > 0 ? `${(completedSets / totalSets) * 100}%` : '0%',
                         }}
@@ -2596,9 +2748,11 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                 )}
 
                 {exercises.length === 0 ? (
-                  <div className="border border-dashed border-slate-700 rounded-2xl p-8 text-center">
-                    <div className="text-4xl mb-3">💪</div>
-                    <p className="text-gray-500 text-sm">Вправ ще немає</p>
+                  <div className="border border-dashed border-outline-strong rounded-2xl p-8 text-center space-y-2">
+                    <div className="h-12 w-12 rounded-full border border-outline bg-surface-elevated flex items-center justify-center mx-auto">
+                      <Dumbbell className="h-5 w-5 text-on-surface-muted" strokeWidth={1.5} />
+                    </div>
+                    <p className="text-on-surface-subtle text-sm">Вправ ще немає</p>
                   </div>
                 ) : (
                   exercises.map((se) => (
@@ -2632,8 +2786,8 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
             {isEditMode && (
               <>
                 {!canEditPlan && (
-                  <div className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-gray-400 flex items-center gap-2">
-                    <span>📋</span>
+                  <div className="px-3 py-2 bg-surface-card border border-outline rounded-xl text-xs text-on-surface-muted flex items-center gap-2">
+                    <ClipboardList className="h-3.5 w-3.5 text-on-surface-subtle flex-shrink-0" strokeWidth={1.5} />
                     <span>План веде тренер. Записуйте фактичні результати; за потреби можна додати додатковий підхід.</span>
                   </div>
                 )}
@@ -2644,37 +2798,39 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setIsDatePickerOpen(true)}
-                        className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-semibold text-gray-200 transition"
+                        className="flex items-center gap-1.5 px-2.5 py-1.5 bg-surface-card hover:border-outline-strong border border-outline rounded-lg text-xs font-medium text-on-surface transition"
                       >
-                        <span>📅</span>
+                        <Calendar className="h-3.5 w-3.5 text-on-surface-muted" strokeWidth={1.5} />
                         <span>{formattedSessionDateShort || 'Дата'}</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => setShowRestPicker((v) => !v)}
-                        className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border font-mono text-xs font-medium tabular-nums transition ${
                           showRestPicker
-                            ? 'bg-blue-600/20 border-blue-500/40 text-blue-300'
-                            : 'bg-slate-900 border-slate-800 text-gray-300 hover:border-slate-700'
+                            ? 'bg-primary border-primary text-on-primary'
+                            : 'bg-surface-card border-outline text-on-surface-muted hover:border-outline-strong hover:text-on-surface'
                         }`}
                       >
-                        ⏱ {Math.floor(restInput / 60)}:{fmt2(restInput % 60)}
+                        <Clock className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        <span>{Math.floor(restInput / 60)}:{fmt2(restInput % 60)}</span>
                       </button>
 
                       {!isDone && (
                         <button
                           type="button"
                           onClick={() => setIsTemplateSelectorOpen(true)}
-                          className="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-semibold text-blue-300 transition"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-surface-card hover:border-outline-strong border border-outline rounded-lg text-xs font-medium text-on-surface transition"
                         >
-                          📋 З шаблону
+                          <ClipboardList className="h-3.5 w-3.5 text-on-surface-muted" strokeWidth={1.5} />
+                          <span>З шаблону</span>
                         </button>
                       )}
                     </div>
 
                     {showRestPicker && (
-                      <div className="flex items-center gap-1.5 flex-wrap p-2 bg-slate-900 border border-slate-800 rounded-xl">
+                      <div className="flex items-center gap-1.5 flex-wrap p-2 bg-surface-card border border-outline rounded-xl">
                         {[30, 60, 90, 120, 180].map((sec) => (
                           <button
                             key={sec}
@@ -2683,10 +2839,10 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                               setRestInput(sec);
                               handleSaveSessionMeta({ rest_duration_seconds: sec });
                             }}
-                            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
+                            className={`px-2.5 py-1 rounded-lg font-mono text-xs font-semibold tabular-nums border transition ${
                               restInput === sec
-                                ? 'bg-blue-600 border-blue-500 text-white'
-                                : 'bg-slate-950 border-slate-800 text-gray-400'
+                                ? 'bg-primary border-primary text-on-primary'
+                                : 'bg-surface border-outline text-on-surface-muted hover:text-on-surface'
                             }`}
                           >
                             {sec < 60 ? `0:${sec}` : `${Math.floor(sec / 60)}:${fmt2(sec % 60)}`}
@@ -2699,16 +2855,17 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                           value={restInput}
                           onChange={(e) => setRestInput(Math.max(10, Number(e.target.value) || 90))}
                           onBlur={() => handleSaveSessionMeta({ rest_duration_seconds: restInput })}
-                          className="w-14 text-center px-1.5 py-1 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-blue-500"
+                          className="w-14 text-center px-1.5 py-1 bg-surface border border-outline rounded-lg font-mono text-xs text-on-surface tabular-nums focus:outline-none focus:border-primary"
                         />
-                        <span className="text-[11px] text-gray-500">с</span>
+                        <span className="text-[11px] text-on-surface-subtle">с</span>
                       </div>
                     )}
 
                     {/* Ненав'язливе поле тривалості для DONE-сесії */}
                     {isDone && (
-                      <div className="flex items-center gap-2 px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl">
-                        <span className="text-xs text-gray-400">⏱ Тривалість (необов&apos;язково):</span>
+                      <div className="flex items-center gap-2 px-3 py-2 bg-surface-card border border-outline rounded-xl">
+                        <Clock className="h-3.5 w-3.5 text-on-surface-subtle flex-shrink-0" strokeWidth={1.5} />
+                        <span className="text-xs text-on-surface-muted">Тривалість (необов&apos;язково):</span>
                         <input
                           type="number"
                           inputMode="numeric"
@@ -2718,9 +2875,9 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                           onChange={(e) => setDurationInput(e.target.value)}
                           onBlur={handleSaveDurationInput}
                           placeholder="—"
-                          className="w-16 text-center px-2 py-1 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white placeholder-gray-600 focus:outline-none focus:border-teal-500"
+                          className="w-16 text-center px-2 py-1 bg-surface border border-outline rounded-lg font-mono text-xs text-on-surface tabular-nums placeholder:text-on-surface-dim focus:outline-none focus:border-primary"
                         />
-                        <span className="text-[11px] text-gray-500">хв</span>
+                        <span className="text-[11px] text-on-surface-subtle">хв</span>
                       </div>
                     )}
 
@@ -2730,15 +2887,17 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                       onBlur={() => handleSaveSessionMeta()}
                       placeholder="Опис / цілі тренування (необов'язково)..."
                       rows={2}
-                      className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-gray-200 placeholder-gray-600 focus:outline-none focus:border-amber-500 transition resize-none"
+                      className="w-full px-3 py-2 bg-surface-card border border-outline rounded-xl text-xs text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-outline-strong transition resize-none"
                     />
                   </div>
                 )}
 
                 {exercises.length === 0 && (
-                  <div className="border border-dashed border-slate-700 rounded-2xl p-8 text-center">
-                    <div className="text-4xl mb-3">💪</div>
-                    <p className="text-gray-500 text-sm">Вправ ще немає</p>
+                  <div className="border border-dashed border-outline-strong rounded-2xl p-8 text-center space-y-2">
+                    <div className="h-12 w-12 rounded-full border border-outline bg-surface-elevated flex items-center justify-center mx-auto">
+                      <Dumbbell className="h-5 w-5 text-on-surface-muted" strokeWidth={1.5} />
+                    </div>
+                    <p className="text-on-surface-subtle text-sm">Вправ ще немає</p>
                   </div>
                 )}
 
@@ -2768,10 +2927,12 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
 
                 {canEditPlan && (
                   <button
+                    type="button"
                     onClick={() => setIsExerciseSelectorOpen(true)}
-                    className="w-full py-3 rounded-2xl text-sm font-bold text-emerald-400 border border-dashed border-emerald-800 hover:bg-emerald-900/20 transition flex items-center justify-center gap-2"
+                    className="w-full py-3 rounded-xl text-sm font-semibold text-on-surface border border-dashed border-outline-strong bg-surface-card hover:border-primary/50 hover:text-primary transition flex items-center justify-center gap-1.5"
                   >
-                    <span className="text-lg">+</span> Додати вправу
+                    <Plus className="h-4 w-4" strokeWidth={2} />
+                    <span>Додати вправу</span>
                   </button>
                 )}
               </>
@@ -2801,9 +2962,9 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                   setIsMenuOpen(false);
                   setIsTemplateSelectorOpen(true);
                 }}
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-semibold text-white text-left transition"
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-surface hover:border-outline-strong border border-outline text-sm font-medium text-on-surface text-left transition"
               >
-                <span>📋</span>
+                <ClipboardList className="h-4 w-4 text-on-surface-muted flex-shrink-0" strokeWidth={1.5} />
                 <span>Заповнити з шаблону</span>
               </button>
             )}
@@ -2815,9 +2976,9 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                   setIsMenuOpen(false);
                   handleMoveToToday();
                 }}
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-semibold text-blue-300 text-left transition"
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-surface hover:border-outline-strong border border-outline text-sm font-medium text-on-surface text-left transition"
               >
-                <span>📅</span>
+                <Calendar className="h-4 w-4 text-on-surface-muted flex-shrink-0" strokeWidth={1.5} />
                 <span>Перенести на сьогодні</span>
               </button>
             )}
@@ -2829,9 +2990,9 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                   setIsMenuOpen(false);
                   setIsDatePickerOpen(true);
                 }}
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-semibold text-white text-left transition"
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-surface hover:border-outline-strong border border-outline text-sm font-medium text-on-surface text-left transition"
               >
-                <span>📅</span>
+                <Calendar className="h-4 w-4 text-on-surface-muted flex-shrink-0" strokeWidth={1.5} />
                 <span>Змінити дату</span>
               </button>
             )}
@@ -2843,9 +3004,9 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                   setIsMenuOpen(false);
                   handleStart();
                 }}
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-amber-800/50 text-sm font-semibold text-amber-300 text-left transition"
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-surface hover:border-outline-strong border border-outline text-sm font-medium text-on-surface text-left transition"
               >
-                <span>▶</span>
+                <Play className="h-4 w-4 text-warning flex-shrink-0" strokeWidth={1.75} />
                 <span>Почати за учня</span>
               </button>
             )}
@@ -2857,9 +3018,9 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                   setIsMenuOpen(false);
                   openLogPastModal();
                 }}
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-emerald-800/50 text-sm font-semibold text-emerald-300 text-left transition"
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-surface hover:border-outline-strong border border-outline text-sm font-medium text-on-surface text-left transition"
               >
-                <span>📝</span>
+                <PenLine className="h-4 w-4 text-success flex-shrink-0" strokeWidth={1.75} />
                 <span>Записати як виконане</span>
               </button>
             )}
@@ -2871,9 +3032,9 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                   setIsMenuOpen(false);
                   handleCompleteAll();
                 }}
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-semibold text-blue-300 text-left transition"
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-surface hover:border-outline-strong border border-outline text-sm font-medium text-on-surface text-left transition"
               >
-                <span>✓</span>
+                <Check className="h-4 w-4 text-on-surface-muted flex-shrink-0" strokeWidth={2} />
                 <span>Позначити всі підходи виконаними</span>
               </button>
             )}
@@ -2885,9 +3046,9 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                   setIsMenuOpen(false);
                   handleFinish();
                 }}
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-emerald-800/50 text-sm font-semibold text-emerald-300 text-left transition"
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-surface hover:border-outline-strong border border-outline text-sm font-medium text-on-surface text-left transition"
               >
-                <span>✓</span>
+                <Check className="h-4 w-4 text-success flex-shrink-0" strokeWidth={2} />
                 <span>Завершити за учня</span>
               </button>
             )}
@@ -2899,9 +3060,9 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                   setIsMenuOpen(false);
                   handleResume();
                 }}
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-amber-800/50 text-sm font-semibold text-amber-300 text-left transition"
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-surface hover:border-outline-strong border border-outline text-sm font-medium text-on-surface text-left transition"
               >
-                <span>↩</span>
+                <Undo2 className="h-4 w-4 text-warning flex-shrink-0" strokeWidth={1.75} />
                 <span>Повернути в активні</span>
               </button>
             )}
@@ -2914,14 +3075,14 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                   handleNotifyStudent();
                 }}
                 disabled={notifyingStudent}
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-semibold text-fuchsia-300 text-left transition disabled:opacity-50"
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-surface hover:border-outline-strong border border-outline text-sm font-medium text-on-surface text-left transition disabled:opacity-50"
               >
-                <span>📩</span>
+                <Send className="h-4 w-4 text-on-surface-muted flex-shrink-0" strokeWidth={1.5} />
                 <span>
                   {notifyingStudent
                     ? 'Надсилання...'
                     : studentNotified
-                    ? '✓ Надіслано учню'
+                    ? 'Надіслано учню'
                     : 'Надіслати учню в Telegram'}
                 </span>
               </button>
@@ -2933,9 +3094,9 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                 setIsMenuOpen(false);
                 openDuplicateModal();
               }}
-              className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-semibold text-teal-300 text-left transition"
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-surface hover:border-outline-strong border border-outline text-sm font-medium text-on-surface text-left transition"
             >
-              <span>📑</span>
+              <Copy className="h-4 w-4 text-on-surface-muted flex-shrink-0" strokeWidth={1.5} />
               <span>{isDone ? 'Запланувати на основі цієї' : 'Копіювати на іншу дату'}</span>
             </button>
 
@@ -2943,31 +3104,35 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
               type="button"
               onClick={handleSaveAsTemplate}
               disabled={savingTemplate}
-              className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-sm font-semibold text-gray-200 text-left transition disabled:opacity-50"
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-surface hover:border-outline-strong border border-outline text-sm font-medium text-on-surface text-left transition disabled:opacity-50"
             >
-              <span>💾</span>
+              <Save className="h-4 w-4 text-on-surface-muted flex-shrink-0" strokeWidth={1.5} />
               <span>
                 {savingTemplate
                   ? 'Збереження...'
                   : templateSaved
-                  ? '✓ Збережено в Галерею'
+                  ? 'Збережено в Галерею'
                   : 'Зберегти як шаблон у Галерею'}
               </span>
             </button>
 
             {canEditPlan && (
               <>
-                <div className="h-px bg-slate-800 my-1" />
+                <div className="h-px bg-outline my-1" />
                 <button
                   type="button"
                   onClick={handleDelete}
-                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold text-left border transition ${
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-left border transition ${
                     confirmDelete
-                      ? 'bg-red-600 border-red-500 text-white'
-                      : 'bg-slate-900 border-slate-800 text-red-400 hover:bg-red-950/30'
+                      ? 'bg-danger/20 border-danger/55 text-danger'
+                      : 'bg-danger/8 border-danger/30 text-danger hover:bg-danger/15'
                   }`}
                 >
-                  <span>{confirmDelete ? '⚠️' : '🗑'}</span>
+                  {confirmDelete ? (
+                    <AlertTriangle className="h-4 w-4 flex-shrink-0" strokeWidth={1.75} />
+                  ) : (
+                    <Trash2 className="h-4 w-4 flex-shrink-0" strokeWidth={1.5} />
+                  )}
                   <span>
                     {confirmDelete ? 'Підтвердити видалення' : 'Видалити тренування'}
                   </span>
@@ -2982,16 +3147,16 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
       <PopupModal
         isOpen={isLogPastOpen}
         onClose={() => setIsLogPastOpen(false)}
-        title="📝 Записати минуле тренування"
+        title="Записати минуле тренування"
         zIndex={zIndex + 80}
       >
         <div className="space-y-3">
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-on-surface-muted">
             Тренування за {formattedSessionDate} буде збережене як виконане без запуску таймера.
           </p>
 
           <div>
-            <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1.5">
+            <label className="text-[11px] font-medium text-on-surface-subtle block mb-1.5">
               Тривалість, хв (необов&apos;язково)
             </label>
             <input
@@ -3002,19 +3167,19 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
               value={pastDurationInput}
               onChange={(e) => setPastDurationInput(e.target.value)}
               placeholder="Напр., 50"
-              className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-sm text-white placeholder-gray-600 focus:outline-none focus:border-emerald-500"
+              className="w-full px-3.5 py-2.5 bg-surface border border-outline rounded-xl font-mono text-sm text-on-surface tabular-nums placeholder:text-on-surface-dim focus:outline-none focus:border-primary"
             />
           </div>
 
           {totalSets > 0 && (
-            <label className="flex items-center gap-2.5 px-3 py-2.5 bg-slate-900 border border-slate-800 rounded-xl cursor-pointer">
+            <label className="flex items-center gap-2.5 px-3 py-2.5 bg-surface border border-outline rounded-xl cursor-pointer">
               <input
                 type="checkbox"
                 checked={pastMarkAllDone}
                 onChange={(e) => setPastMarkAllDone(e.target.checked)}
-                className="w-4 h-4 rounded accent-emerald-500"
+                className="w-4 h-4 rounded accent-white"
               />
-              <span className="text-xs text-gray-200">
+              <span className="text-xs text-on-surface">
                 Позначити заплановані підходи виконаними ({totalSets})
               </span>
             </label>
@@ -3022,7 +3187,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
 
           {isOwner && session?.trainer_id != null && (
             <div className="space-y-2 pt-1">
-              <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
+              <p className="text-[11px] font-medium text-on-surface-subtle">
                 Самопочуття (1–5, необов&apos;язково)
               </p>
               <div className="grid grid-cols-5 gap-1.5">
@@ -3031,10 +3196,10 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                     key={n}
                     type="button"
                     onClick={() => setPastFeedbackRating((prev) => (prev === n ? null : n))}
-                    className={`py-2 rounded-xl border text-sm font-bold transition ${
+                    className={`py-2 rounded-xl border font-mono text-sm font-semibold tabular-nums transition ${
                       pastFeedbackRating === n
-                        ? 'bg-amber-500/25 border-amber-500 text-amber-200'
-                        : 'bg-slate-900 border-slate-800 text-gray-400 hover:text-white'
+                        ? 'bg-primary border-primary text-on-primary'
+                        : 'bg-surface border-outline text-on-surface-muted hover:text-on-surface hover:border-outline-strong'
                     }`}
                   >
                     {n}
@@ -3046,7 +3211,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                 onChange={(e) => setPastFeedbackComment(e.target.value)}
                 placeholder="Коментар для тренера..."
                 rows={2}
-                className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white placeholder-gray-600 focus:outline-none focus:border-emerald-500 resize-none"
+                className="w-full px-3 py-2 bg-surface border border-outline rounded-xl text-xs text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-outline-strong resize-none"
               />
             </div>
           )}
@@ -3056,15 +3221,25 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
               type="button"
               onClick={() => handleConfirmLogPast(false)}
               disabled={loggingPast}
-              className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition disabled:opacity-50"
+              className="w-full py-3 rounded-xl bg-primary hover:opacity-90 text-on-primary font-semibold text-sm transition disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
             >
-              {loggingPast ? '⏳ Збереження...' : '✓ Зберегти як виконане'}
+              {loggingPast ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                  <span>Збереження...</span>
+                </>
+              ) : (
+                <>
+                  <Check className="h-4 w-4" strokeWidth={2.25} />
+                  <span>Зберегти як виконане</span>
+                </>
+              )}
             </button>
             <button
               type="button"
               onClick={() => handleConfirmLogPast(true)}
               disabled={loggingPast}
-              className="w-full py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-gray-200 font-semibold text-xs transition disabled:opacity-50"
+              className="w-full py-2.5 rounded-xl bg-surface-elevated hover:border-outline-strong border border-outline text-on-surface font-medium text-xs transition disabled:opacity-50"
             >
               Ввести підходи вручну
             </button>
@@ -3100,18 +3275,18 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
       <PopupModal
         isOpen={isDuplicateOpen}
         onClose={() => setIsDuplicateOpen(false)}
-        title={isDone ? '📑 Запланувати на основі цієї' : '📑 Копіювати на дату'}
+        title={isDone ? 'Запланувати на основі цієї' : 'Копіювати на дату'}
         zIndex={zIndex + 75}
       >
         <div className="space-y-3">
           <div>
-            <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+            <p className="text-[11px] font-medium text-on-surface-subtle mb-1.5">
               Дата
             </p>
             <button
               type="button"
               onClick={() => setIsDupDatePickerOpen(true)}
-              className="w-full flex items-center justify-between px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-sm text-white hover:border-teal-500/50 transition"
+              className="w-full flex items-center justify-between px-3.5 py-2.5 bg-surface border border-outline rounded-xl text-sm text-on-surface hover:border-outline-strong transition"
             >
               <span>
                 {dupDate.toLocaleDateString('uk-UA', {
@@ -3120,20 +3295,22 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                   month: 'long',
                 })}
               </span>
-              <span className="text-gray-400">📅</span>
+              <Calendar className="h-4 w-4 text-on-surface-muted" strokeWidth={1.5} />
             </button>
           </div>
 
           <div>
-            <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+            <p className="text-[11px] font-medium text-on-surface-subtle mb-1.5">
               Що скопіювати в план
             </p>
-            <div className="flex bg-slate-900 border border-slate-800 p-1 rounded-xl gap-1">
+            <div className="flex bg-surface border border-outline p-1 rounded-xl gap-1">
               <button
                 type="button"
                 onClick={() => setDupMode('plan')}
-                className={`flex-1 py-2 rounded-lg text-xs font-bold transition ${
-                  dupMode === 'plan' ? 'bg-teal-600 text-white' : 'text-gray-400 hover:text-white'
+                className={`flex-1 py-2 rounded-lg text-xs transition ${
+                  dupMode === 'plan'
+                    ? 'bg-primary text-on-primary font-semibold'
+                    : 'text-on-surface-subtle hover:text-on-surface'
                 }`}
               >
                 За планом
@@ -3141,8 +3318,10 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => setDupMode('actual')}
-                className={`flex-1 py-2 rounded-lg text-xs font-bold transition ${
-                  dupMode === 'actual' ? 'bg-teal-600 text-white' : 'text-gray-400 hover:text-white'
+                className={`flex-1 py-2 rounded-lg text-xs transition ${
+                  dupMode === 'actual'
+                    ? 'bg-primary text-on-primary font-semibold'
+                    : 'text-on-surface-subtle hover:text-on-surface'
                 }`}
               >
                 За фактом
@@ -3154,9 +3333,19 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
             type="button"
             onClick={handleDuplicateConfirm}
             disabled={duplicating}
-            className="w-full py-3 rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-sm transition disabled:opacity-50"
+            className="w-full py-3 rounded-xl bg-primary hover:opacity-90 text-on-primary font-semibold text-sm transition disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
           >
-            {duplicating ? '⏳ Копіювання...' : '✓ Створити копію'}
+            {duplicating ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                <span>Копіювання...</span>
+              </>
+            ) : (
+              <>
+                <Check className="h-4 w-4" strokeWidth={2.25} />
+                <span>Створити копію</span>
+              </>
+            )}
           </button>
         </div>
       </PopupModal>
@@ -3164,15 +3353,15 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
       <PopupModal
         isOpen={isFeedbackModalOpen}
         onClose={() => setIsFeedbackModalOpen(false)}
-        title="✓ Завершити тренування"
+        title="Завершити тренування"
         zIndex={zIndex + 80}
       >
         <div className="space-y-3">
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-on-surface-muted">
             За бажанням оцініть самопочуття та залиште короткий коментар (видно тренеру).
           </p>
           <div>
-            <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+            <p className="text-[11px] font-medium text-on-surface-subtle mb-1.5">
               Самопочуття (1–5)
             </p>
             <div className="grid grid-cols-5 gap-1.5">
@@ -3181,10 +3370,10 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
                   key={n}
                   type="button"
                   onClick={() => setFeedbackRating((prev) => (prev === n ? null : n))}
-                  className={`py-2.5 rounded-xl border text-sm font-bold transition ${
+                  className={`py-2.5 rounded-xl border font-mono text-sm font-semibold tabular-nums transition ${
                     feedbackRating === n
-                      ? 'bg-amber-500/25 border-amber-500 text-amber-200'
-                      : 'bg-slate-900 border-slate-800 text-gray-400 hover:text-white'
+                      ? 'bg-primary border-primary text-on-primary'
+                      : 'bg-surface border-outline text-on-surface-muted hover:text-on-surface hover:border-outline-strong'
                   }`}
                 >
                   {n}
@@ -3197,15 +3386,25 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
             onChange={(e) => setFeedbackComment(e.target.value)}
             placeholder="Напр.: трохи тягнуло плече, останній підхід дався важко..."
             rows={3}
-            className="w-full px-3 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-sm text-white placeholder-gray-600 focus:outline-none focus:border-emerald-500 resize-none"
+            className="w-full px-3 py-2.5 bg-surface border border-outline rounded-xl text-sm text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-outline-strong resize-none"
           />
           <button
             type="button"
             onClick={handleConfirmFinishWithFeedback}
             disabled={finishingWithFeedback}
-            className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition disabled:opacity-50"
+            className="w-full py-3 rounded-xl bg-primary hover:opacity-90 text-on-primary font-semibold text-sm transition disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
           >
-            {finishingWithFeedback ? '⏳ Завершення...' : '✓ Завершити тренування'}
+            {finishingWithFeedback ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                <span>Завершення...</span>
+              </>
+            ) : (
+              <>
+                <Check className="h-4 w-4" strokeWidth={2.25} />
+                <span>Завершити тренування</span>
+              </>
+            )}
           </button>
         </div>
       </PopupModal>
@@ -3232,7 +3431,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
         singleSelect
         onSelectSingle={handleSwapExercise}
         initialMuscleFilter={swapInitialMuscle}
-        title="⇄ Замінити вправу"
+        title="Замінити вправу"
         zIndex={zIndex + 85}
       />
 

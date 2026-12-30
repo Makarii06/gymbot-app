@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Dumbbell } from 'lucide-react';
 import type { MuscleGroup, MuscleLoadMode } from '../../types';
 import { formatNum } from '../../utils/format';
 import { computeWorkoutMuscleLoad, ExerciseLike } from '../../utils/workoutLoad';
@@ -44,12 +45,16 @@ export const WorkoutMuscleTab: React.FC<WorkoutMuscleTabProps> = ({
 
   if (exercises.length === 0) {
     return (
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center space-y-1.5">
-        <p className="text-3xl">💪</p>
-        <p className="text-sm text-gray-400 font-medium">Вправ ще немає</p>
-        <p className="text-xs text-gray-600">
-          Додайте вправи з прив&apos;язаними м&apos;язами, щоб побачити мапу навантаження
-        </p>
+      <div className="bg-surface-card border border-outline rounded-2xl p-8 text-center space-y-3">
+        <div className="h-14 w-14 rounded-full border border-outline bg-surface-elevated flex items-center justify-center mx-auto">
+          <Dumbbell className="h-6 w-6 text-on-surface-muted" strokeWidth={1.5} />
+        </div>
+        <div className="space-y-1">
+          <p className="text-sm text-on-surface font-medium">Вправ ще немає</p>
+          <p className="text-xs text-on-surface-subtle">
+            Додайте вправи з прив&apos;язаними м&apos;язами, щоб побачити мапу навантаження
+          </p>
+        </div>
       </div>
     );
   }
@@ -57,14 +62,14 @@ export const WorkoutMuscleTab: React.FC<WorkoutMuscleTabProps> = ({
   return (
     <div className="space-y-3">
       {/* Перемикач режиму розрахунку */}
-      <div className="flex bg-slate-900 border border-slate-800 p-1 rounded-2xl gap-1">
+      <div className="flex bg-surface-card border border-outline p-1 rounded-xl gap-1">
         <button
           type="button"
           onClick={() => setMode('weighted')}
-          className={`flex-1 py-1.5 rounded-xl text-[11px] font-semibold transition ${
+          className={`flex-1 py-1.5 rounded-lg text-label-sm transition ${
             mode === 'weighted'
-              ? 'bg-teal-500/20 text-teal-300 border border-teal-500/30'
-              : 'text-gray-400 border border-transparent hover:text-white'
+              ? 'bg-primary text-on-primary font-semibold'
+              : 'text-on-surface-subtle hover:text-on-surface'
           }`}
         >
           Із коефіцієнтами
@@ -72,10 +77,10 @@ export const WorkoutMuscleTab: React.FC<WorkoutMuscleTabProps> = ({
         <button
           type="button"
           onClick={() => setMode('primary_only')}
-          className={`flex-1 py-1.5 rounded-xl text-[11px] font-semibold transition ${
+          className={`flex-1 py-1.5 rounded-lg text-label-sm transition ${
             mode === 'primary_only'
-              ? 'bg-teal-500/20 text-teal-300 border border-teal-500/30'
-              : 'text-gray-400 border border-transparent hover:text-white'
+              ? 'bg-primary text-on-primary font-semibold'
+              : 'text-on-surface-subtle hover:text-on-surface'
           }`}
         >
           Тільки Primary
@@ -83,47 +88,48 @@ export const WorkoutMuscleTab: React.FC<WorkoutMuscleTabProps> = ({
       </div>
 
       {/* Мапа тіла з яскравістю від навантаження */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
+      <div className="bg-surface-card border border-outline rounded-2xl p-3 space-y-2">
         <div className="flex items-center justify-between text-[11px] px-1">
-          <span className="text-gray-400 font-medium">
+          <span className="text-on-surface-muted font-medium">
             {subtitle || (setsScope === 'actual' ? 'Навантаження за фактом' : 'Планове навантаження')}
           </span>
-          <span className="text-gray-500">
-            Робочих: <span className="text-white font-bold">{load.totalWorkingSets}</span> підх.
+          <span className="text-on-surface-subtle">
+            Робочих:{' '}
+            <span className="text-on-surface font-mono font-semibold tabular-nums">
+              {load.totalWorkingSets}
+            </span>{' '}
+            підх.
           </span>
         </div>
 
         <BodyMapSvg
           highlights={load.highlights}
-          accentColor="#14b8a6"
+          accentColor="#FAFAFA"
           views="both"
           showLabels
           className="w-full max-w-[320px] mx-auto h-auto"
         />
 
-        <div className="flex items-center justify-center gap-2 text-[10px] text-gray-500">
+        <div className="flex items-center justify-center gap-2 text-[11px] text-on-surface-subtle">
           <span>Малий</span>
           <div className="flex items-center gap-1">
-            {[0.22, 0.45, 0.72, 1].map((op) => (
-              <span
-                key={op}
-                className="w-4 h-2 rounded-full"
-                style={{ backgroundColor: '#14b8a6', opacity: op }}
-              />
-            ))}
+            <span className="w-4 h-2 rounded-full bg-data-10" />
+            <span className="w-4 h-2 rounded-full bg-data-25" />
+            <span className="w-4 h-2 rounded-full bg-data-75" />
+            <span className="w-4 h-2 rounded-full bg-data-100" />
           </div>
           <span>Макс. обсяг</span>
         </div>
       </div>
 
       {sortedActiveGroups.length === 0 ? (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-1">
-          <p className="text-sm text-gray-400 font-medium">
+        <div className="bg-surface-card border border-outline rounded-2xl p-6 text-center space-y-1">
+          <p className="text-sm text-on-surface-muted font-medium">
             {setsScope === 'actual' && load.totalWorkingSets === 0
               ? 'Ще немає виконаних робочих підходів'
               : 'До вправ не привʼязані групи мʼязів'}
           </p>
-          <p className="text-xs text-gray-600">
+          <p className="text-xs text-on-surface-subtle">
             {mode === 'primary_only'
               ? 'Спробуйте режим «Із коефіцієнтами»'
               : 'Привʼяжіть мʼязи в картці вправи, щоб побачити деталізацію'}
@@ -140,16 +146,16 @@ export const WorkoutMuscleTab: React.FC<WorkoutMuscleTabProps> = ({
                   key={g.slug}
                   type="button"
                   onClick={() => setSelectedL1Slug(g.slug)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition flex items-center gap-1.5 ${
                     isSelected
-                      ? 'bg-teal-500/20 border-teal-500/50 text-teal-200'
-                      : 'bg-slate-900 border-slate-800 text-gray-300 hover:border-slate-700'
+                      ? 'bg-primary border-primary text-on-primary font-semibold'
+                      : 'bg-surface-card border-outline text-on-surface-muted hover:border-outline-strong hover:text-on-surface'
                   }`}
                 >
                   <span>{g.name}</span>
                   <span
-                    className={`font-mono text-[11px] font-bold ${
-                      isSelected ? 'text-teal-300' : 'text-gray-500'
+                    className={`font-mono text-[11px] font-semibold tabular-nums ${
+                      isSelected ? 'text-on-primary/75' : 'text-on-surface-subtle'
                     }`}
                   >
                     {formatVal(g.total)}

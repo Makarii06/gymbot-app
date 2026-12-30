@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { ChevronsUpDown, Plus } from 'lucide-react';
 import { haptic } from '../../hooks/useTelegram';
 import { countActiveColumns, SetColumns } from '../../utils/format';
 
@@ -122,12 +123,12 @@ export const AddSetDragBar: React.FC<AddSetDragBarProps> = ({
     onAddSets(1);
   };
 
-  const dragHandleClass = `w-11 flex-shrink-0 rounded-xl border select-none flex items-center justify-center text-xs transition ${
+  const dragHandleClass = `w-11 flex-shrink-0 rounded-xl border select-none flex items-center justify-center transition ${
     adding
-      ? 'bg-slate-800/40 border-slate-800 text-gray-600 cursor-wait'
+      ? 'bg-surface-elevated/40 border-outline text-on-surface-dim cursor-wait'
       : isDragging
-      ? 'bg-blue-600/25 border-blue-500/60 text-blue-300 cursor-ns-resize'
-      : 'bg-slate-900/60 border-dashed border-slate-700/80 text-gray-500 hover:text-blue-400 hover:border-blue-500/50 cursor-ns-resize'
+      ? 'bg-surface-elevated border-primary/60 text-primary cursor-ns-resize'
+      : 'bg-surface-card border-dashed border-outline-strong text-on-surface-muted hover:text-primary hover:border-primary/50 hover:bg-surface-elevated/60 cursor-ns-resize'
   }`;
 
   return (
@@ -150,7 +151,7 @@ export const AddSetDragBar: React.FC<AddSetDragBarProps> = ({
             style={{ touchAction: 'none' }}
             className={dragHandleClass}
           >
-            ↕
+            <ChevronsUpDown className="h-3.5 w-3.5" strokeWidth={1.75} />
           </div>
         )}
 
@@ -161,12 +162,12 @@ export const AddSetDragBar: React.FC<AddSetDragBarProps> = ({
           disabled={adding}
           className={`flex-1 py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1 transition select-none ${
             adding
-              ? 'bg-slate-800/60 border-slate-700 text-gray-500 cursor-wait'
+              ? 'bg-surface-elevated/60 border-outline text-on-surface-dim cursor-wait'
               : dragCount > 0
-              ? 'bg-blue-600/20 border-blue-500/60 text-blue-300'
+              ? 'bg-surface-elevated border-primary/60 text-primary'
               : crossedThreshold
-              ? 'bg-slate-800/60 border-slate-700 text-gray-400'
-              : 'bg-transparent border-dashed border-slate-700/80 text-gray-400 hover:text-blue-400 hover:border-blue-500/50 hover:bg-blue-900/10'
+              ? 'bg-surface-elevated/60 border-outline-strong text-on-surface-muted'
+              : 'bg-surface-card border-dashed border-outline-strong text-on-surface-muted hover:text-primary hover:border-primary/50 hover:bg-surface-elevated/60'
           }`}
         >
           {adding ? (
@@ -175,14 +176,14 @@ export const AddSetDragBar: React.FC<AddSetDragBarProps> = ({
               <span>Додавання...</span>
             </>
           ) : dragCount > 0 ? (
-            <span>
+            <span className="font-mono tabular-nums">
               + Додати {dragCount} {pluralSets(dragCount)}
             </span>
           ) : crossedThreshold ? (
             <span>Відпустіть для скасування</span>
           ) : (
             <>
-              <span className="text-base leading-none">+</span>
+              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
               <span>підхід</span>
             </>
           )}
@@ -205,7 +206,7 @@ export const AddSetDragBar: React.FC<AddSetDragBarProps> = ({
             style={{ touchAction: 'none' }}
             className={dragHandleClass}
           >
-            ↕
+            <ChevronsUpDown className="h-3.5 w-3.5" strokeWidth={1.75} />
           </div>
         )}
       </div>
@@ -215,27 +216,27 @@ export const AddSetDragBar: React.FC<AddSetDragBarProps> = ({
           {Array.from({ length: dragCount }).map((_, i) => (
             <div
               key={i}
-              className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl border border-dashed border-blue-500/40 bg-blue-950/25 text-xs text-blue-300/80"
+              className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl border border-dashed border-outline-strong bg-surface-elevated/50 font-mono text-xs text-on-surface-muted tabular-nums"
             >
-              <span className="w-7 text-center font-mono font-bold text-blue-400/90 flex-shrink-0">
+              <span className="w-7 text-center font-semibold text-on-surface flex-shrink-0">
                 {nextWorkIndex + i}
               </span>
               {cols.reps && (
                 <span className="flex-1 min-w-0 text-center">{previewReps || 'повт'}</span>
               )}
               {cols.reps && cols.weight && (
-                <span className="text-blue-400/40 text-xs flex-shrink-0 w-3 text-center">×</span>
+                <span className="text-on-surface-dim text-xs flex-shrink-0 w-3 text-center">×</span>
               )}
               {cols.weight && (
                 <span className="flex-1 min-w-0 text-center">{previewWeight || 'кг'}</span>
               )}
               {cols.duration && (
-                <span className={`${compactExtraClass} text-center text-cyan-300/80`}>
+                <span className={`${compactExtraClass} text-center text-on-surface-muted`}>
                   {previewDur || 'с'}
                 </span>
               )}
               {cols.rpe && (
-                <span className={`${compactExtraClass} text-center text-violet-300/80`}>
+                <span className={`${compactExtraClass} text-center text-on-surface-muted`}>
                   {previewRpe || 'RPE'}
                 </span>
               )}

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useTelegramBackButton } from '../../hooks/useTelegram';
 
 interface MediaLightboxModalProps {
@@ -81,16 +82,16 @@ export const MediaLightboxModal: React.FC<MediaLightboxModalProps> = ({
     >
       {/* Top bar */}
       <div className="flex-shrink-0 flex items-center justify-between px-4 py-3">
-        <span className="text-sm text-gray-400">
+        <span className="font-mono text-xs text-on-surface-muted tabular-nums">
           {safeIdx + 1} / {media.length}
         </span>
         <button
           type="button"
           onClick={onClose}
-          className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center text-white text-lg hover:bg-white/25 transition"
+          className="w-10 h-10 rounded-full bg-black/60 border border-white/15 flex items-center justify-center text-white hover:bg-black/80 transition"
           aria-label="Закрити"
         >
-          ✕
+          <X className="h-4 w-4" strokeWidth={1.75} />
         </button>
       </div>
 
@@ -125,9 +126,10 @@ export const MediaLightboxModal: React.FC<MediaLightboxModalProps> = ({
               e.stopPropagation();
               prev();
             }}
-            className="absolute left-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/50 text-white flex items-center justify-center hover:bg-black/70 transition"
+            className="absolute left-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/60 border border-white/15 text-white flex items-center justify-center hover:bg-black/80 transition"
+            aria-label="Попереднє медіа"
           >
-            ‹
+            <ChevronLeft className="h-5 w-5" strokeWidth={1.75} />
           </button>
         )}
         {safeIdx < media.length - 1 && (
@@ -137,9 +139,10 @@ export const MediaLightboxModal: React.FC<MediaLightboxModalProps> = ({
               e.stopPropagation();
               next();
             }}
-            className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/50 text-white flex items-center justify-center hover:bg-black/70 transition"
+            className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/60 border border-white/15 text-white flex items-center justify-center hover:bg-black/80 transition"
+            aria-label="Наступне медіа"
           >
-            ›
+            <ChevronRight className="h-5 w-5" strokeWidth={1.75} />
           </button>
         )}
       </div>

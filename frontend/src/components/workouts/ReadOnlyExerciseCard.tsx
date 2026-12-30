@@ -1,4 +1,5 @@
 import React from 'react';
+import { Check, ChevronRight, Dumbbell, MessageSquare, RotateCcw } from 'lucide-react';
 import type { Exercise, LastSetInfo, SessionExerciseSet, WorkoutSetTemplate } from '../../types';
 import {
   computeWorkIndices,
@@ -96,44 +97,48 @@ export const ReadOnlyExerciseCard: React.FC<ReadOnlyExerciseCardProps> = ({
   const lastSetsSummary = mode === 'planned' ? formatLastSetsSummary(lastSets) : null;
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+    <div className="bg-surface-card border border-outline rounded-2xl overflow-hidden">
       <button
         type="button"
         onClick={() => onInfoOpen(exercise)}
-        className="w-full flex items-center gap-2.5 p-3 text-left hover:bg-slate-800/40 active:bg-slate-800/60 transition"
+        className="w-full flex items-center gap-3 p-3 text-left hover:bg-surface-elevated/50 active:bg-surface-elevated/70 transition"
       >
-        <div className="w-10 h-10 rounded-xl overflow-hidden bg-slate-800 flex items-center justify-center flex-shrink-0">
+        <div className="w-10 h-10 rounded-lg overflow-hidden border border-outline bg-surface-elevated flex items-center justify-center flex-shrink-0">
           {firstImg ? (
             <img src={firstImg.url} alt="" className="w-full h-full object-cover" />
           ) : (
-            <span className="text-lg">💪</span>
+            <Dumbbell className="h-4 w-4 text-on-surface-muted" strokeWidth={1.5} />
           )}
         </div>
 
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-bold text-white truncate">{exercise?.name || '—'}</p>
+          <p className="text-sm font-semibold text-on-surface truncate">{exercise?.name || '—'}</p>
           {exercise?.personal_note && (
-            <p className="text-[11px] text-gray-400 truncate mt-0.5">{exercise.personal_note}</p>
+            <p className="text-[11px] text-on-surface-muted truncate mt-0.5">{exercise.personal_note}</p>
           )}
         </div>
 
-        <span className="text-gray-600 text-sm flex-shrink-0 pr-0.5">›</span>
+        <ChevronRight className="h-4 w-4 text-on-surface-dim flex-shrink-0" strokeWidth={1.5} />
       </button>
 
       {lastSetsSummary && (
-        <div className="mx-3 mb-2 px-2.5 py-1.5 bg-cyan-950/35 border border-cyan-800/30 rounded-xl">
-          <p className="text-[11px] text-cyan-300/90 truncate">↺ Минулого разу: {lastSetsSummary}</p>
+        <div className="mx-3 mb-2 px-2.5 py-1.5 bg-surface-elevated border border-outline rounded-xl flex items-center gap-1.5">
+          <RotateCcw className="h-3 w-3 text-on-surface-subtle flex-shrink-0" strokeWidth={1.75} />
+          <p className="text-[11px] text-on-surface-muted font-mono tabular-nums truncate">
+            Минулого разу: {lastSetsSummary}
+          </p>
         </div>
       )}
 
       {note && (
-        <div className="mx-3 mb-2 px-2.5 py-1.5 bg-slate-800/50 border border-slate-700/40 rounded-lg">
-          <p className="text-xs text-gray-300 whitespace-pre-wrap">💬 {note}</p>
+        <div className="mx-3 mb-2 px-2.5 py-1.5 bg-surface-elevated/70 border border-outline rounded-xl flex items-start gap-1.5">
+          <MessageSquare className="h-3.5 w-3.5 text-on-surface-subtle flex-shrink-0 mt-0.5" strokeWidth={1.5} />
+          <p className="text-xs text-on-surface-muted whitespace-pre-wrap">{note}</p>
         </div>
       )}
 
       {sets.length > 0 && (
-        <div className="px-3 pb-3 space-y-1">
+        <div className="px-3 pb-3 space-y-1.5">
           {sets.map((s, i) => {
             const label = s.is_warmup ? 'Р' : String(workIndices[i]);
             const sessSet = isSessionSet(s) ? s : null;
@@ -144,59 +149,65 @@ export const ReadOnlyExerciseCard: React.FC<ReadOnlyExerciseCardProps> = ({
 
             const rowClass = isDoneMode
               ? sessSet.is_extra
-                ? 'bg-cyan-950/25 border border-cyan-800/35'
+                ? 'bg-surface-elevated border border-outline-strong'
                 : sessSet.completed
-                ? 'bg-emerald-950/25 border border-emerald-800/25'
-                : 'bg-rose-950/20 border border-rose-900/30 opacity-75'
-              : s.is_warmup
-              ? 'bg-amber-900/10 border border-amber-800/20'
-              : 'bg-slate-950/50 border border-slate-800/70';
+                ? 'bg-surface-elevated/60 border border-outline'
+                : 'bg-danger/8 border border-danger/25 opacity-85'
+              : 'bg-surface/70 border border-outline';
 
             return (
               <div key={s.id} className={`rounded-xl px-2.5 py-1.5 space-y-1 ${rowClass}`}>
                 <div className="flex items-center gap-2 text-xs">
                   <span
-                    className={`w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-bold flex-shrink-0 ${
+                    className={`w-6 h-6 rounded-md flex items-center justify-center font-mono text-[11px] font-semibold tabular-nums flex-shrink-0 ${
                       s.is_warmup
-                        ? 'bg-amber-500/15 text-amber-300 border border-amber-500/25'
-                        : 'bg-slate-800 text-gray-300'
+                        ? 'border border-outline-strong bg-surface-elevated text-on-surface-muted'
+                        : 'bg-surface-elevated text-on-surface-muted'
                     }`}
                   >
                     {label}
                   </span>
                   <span
-                    className={`flex-1 min-w-0 font-medium ${
-                      isDoneMode && !sessSet.completed ? 'text-gray-400 line-through' : 'text-gray-200'
+                    className={`flex-1 min-w-0 font-mono tabular-nums font-medium ${
+                      isDoneMode && !sessSet.completed
+                        ? 'text-on-surface-subtle line-through'
+                        : 'text-on-surface'
                     }`}
                   >
                     {parts.length > 0 ? parts.join(' · ') : '—'}
                   </span>
                   {isDoneMode && (
                     <span
-                      className={`text-[11px] font-bold flex-shrink-0 ${
+                      className={`inline-flex items-center gap-1 text-[11px] font-semibold flex-shrink-0 ${
                         sessSet.is_extra
-                          ? 'text-cyan-300'
+                          ? 'text-on-surface'
                           : sessSet.completed
-                          ? 'text-emerald-400'
-                          : 'text-rose-400'
+                          ? 'text-success'
+                          : 'text-danger'
                       }`}
                     >
-                      {sessSet.is_extra ? '+ дод.' : sessSet.completed ? '✓' : 'Пропущено'}
+                      {sessSet.is_extra ? (
+                        '+ дод.'
+                      ) : sessSet.completed ? (
+                        <Check className="h-3.5 w-3.5" strokeWidth={2.25} />
+                      ) : (
+                        'Пропущено'
+                      )}
                     </span>
                   )}
                 </div>
 
                 {isDoneMode && diff && (diff.planSummary || diff.repsDiff || diff.weightDiff || diff.durationDiff || diff.rpeDiff) && (
-                  <div className="pl-7 flex flex-wrap items-center gap-1 text-[10px]">
+                  <div className="pl-8 flex flex-wrap items-center gap-1 text-[10px] font-mono tabular-nums">
                     {diff.planSummary && (
-                      <span className="text-gray-500">План: {diff.planSummary}</span>
+                      <span className="text-on-surface-subtle font-sans">План: {diff.planSummary}</span>
                     )}
                     {diff.repsDiff != null && diff.repsDiff !== 0 && (
                       <span
-                        className={`px-1.5 py-0.5 rounded font-semibold ${
+                        className={`px-1.5 py-0.5 rounded font-medium ${
                           diff.repsDiff > 0
-                            ? 'bg-emerald-500/15 text-emerald-300'
-                            : 'bg-amber-500/15 text-amber-300'
+                            ? 'bg-success/10 text-success'
+                            : 'bg-warning/10 text-warning'
                         }`}
                       >
                         {diff.repsDiff > 0 ? `+${diff.repsDiff}` : diff.repsDiff} повт
@@ -204,10 +215,10 @@ export const ReadOnlyExerciseCard: React.FC<ReadOnlyExerciseCardProps> = ({
                     )}
                     {diff.weightDiff != null && diff.weightDiff !== 0 && (
                       <span
-                        className={`px-1.5 py-0.5 rounded font-semibold ${
+                        className={`px-1.5 py-0.5 rounded font-medium ${
                           diff.weightDiff > 0
-                            ? 'bg-emerald-500/15 text-emerald-300'
-                            : 'bg-amber-500/15 text-amber-300'
+                            ? 'bg-success/10 text-success'
+                            : 'bg-warning/10 text-warning'
                         }`}
                       >
                         {diff.weightDiff > 0 ? `+${formatNum(diff.weightDiff)}` : formatNum(diff.weightDiff)} кг
@@ -215,10 +226,10 @@ export const ReadOnlyExerciseCard: React.FC<ReadOnlyExerciseCardProps> = ({
                     )}
                     {diff.durationDiff != null && diff.durationDiff !== 0 && (
                       <span
-                        className={`px-1.5 py-0.5 rounded font-semibold ${
+                        className={`px-1.5 py-0.5 rounded font-medium ${
                           diff.durationDiff > 0
-                            ? 'bg-emerald-500/15 text-emerald-300'
-                            : 'bg-amber-500/15 text-amber-300'
+                            ? 'bg-success/10 text-success'
+                            : 'bg-warning/10 text-warning'
                         }`}
                       >
                         {diff.durationDiff > 0 ? `+${diff.durationDiff}` : diff.durationDiff} с
@@ -226,12 +237,12 @@ export const ReadOnlyExerciseCard: React.FC<ReadOnlyExerciseCardProps> = ({
                     )}
                     {diff.rpeDiff != null && diff.rpeDiff !== 0 && (
                       <span
-                        className={`px-1.5 py-0.5 rounded font-semibold ${
+                        className={`px-1.5 py-0.5 rounded font-medium ${
                           diff.rpeDiff >= 1
-                            ? 'bg-rose-500/15 text-rose-300'
+                            ? 'bg-danger/10 text-danger'
                             : diff.rpeDiff <= -1
-                            ? 'bg-sky-500/15 text-sky-300'
-                            : 'bg-slate-800 text-gray-400'
+                            ? 'bg-surface-elevated text-on-surface-muted'
+                            : 'bg-surface-elevated text-on-surface-subtle'
                         }`}
                       >
                         ΔRPE {diff.rpeDiff > 0 ? `+${formatNum(diff.rpeDiff)}` : formatNum(diff.rpeDiff)}

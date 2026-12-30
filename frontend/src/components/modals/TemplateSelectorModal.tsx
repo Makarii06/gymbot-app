@@ -1,4 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Calendar,
+  ChevronDown,
+  ChevronUp,
+  ClipboardList,
+  Folder,
+  Search,
+  Sparkles,
+  User,
+} from 'lucide-react';
 import { api } from '../../api';
 import { NextProgramDayResponse, WorkoutDay, WorkoutProgram } from '../../types';
 import { PopupModal } from './PopupModal';
@@ -128,58 +138,72 @@ export const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
         key={day.id}
         className={`rounded-xl overflow-hidden mb-2 border transition ${
           isNextRecommended
-            ? 'border-teal-500/70 bg-teal-950/30 shadow-sm shadow-teal-900/40'
-            : 'border-slate-700 bg-slate-800'
+            ? 'border-primary/55 bg-surface-elevated'
+            : 'border-outline bg-surface'
         }`}
       >
         <div
-          className="p-3 flex items-center cursor-pointer hover:bg-slate-700/70 transition"
+          className="p-3 flex items-center cursor-pointer hover:bg-surface-elevated/70 transition"
           onClick={() => onSelect(day)}
         >
           <div
-            className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm mr-3 flex-shrink-0 ${
-              isNextRecommended ? 'bg-teal-500/20 text-teal-300' : 'bg-slate-700'
+            className={`w-8 h-8 rounded-lg border flex items-center justify-center mr-3 flex-shrink-0 ${
+              isNextRecommended
+                ? 'bg-primary border-primary text-on-primary'
+                : 'bg-surface-elevated border-outline text-on-surface-muted'
             }`}
           >
-            {isStandalone ? '📋' : isNextRecommended ? '✨' : '📅'}
+            {isStandalone ? (
+              <ClipboardList className="h-4 w-4" strokeWidth={1.5} />
+            ) : isNextRecommended ? (
+              <Sparkles className="h-4 w-4" strokeWidth={1.75} />
+            ) : (
+              <Calendar className="h-4 w-4" strokeWidth={1.5} />
+            )}
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <p className="text-sm font-semibold text-white truncate">{day.title}</p>
+              <p className="text-sm font-semibold text-on-surface truncate">{day.title}</p>
               {isNextRecommended && (
-                <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-500/40 font-bold uppercase tracking-wide flex-shrink-0">
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary text-on-primary font-semibold flex-shrink-0">
                   Наступне
                 </span>
               )}
             </div>
             {day.description && (
-              <p className="text-xs text-gray-500 truncate mt-0.5">{day.description}</p>
+              <p className="text-xs text-on-surface-subtle truncate mt-0.5">{day.description}</p>
             )}
           </div>
           <button
+            type="button"
             onClick={(e) => toggleDayPreview(day.id, e)}
-            className="px-2 py-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-slate-600 transition text-xs ml-2 flex-shrink-0"
+            className="h-8 w-8 rounded-lg text-on-surface-muted hover:text-primary hover:bg-surface-card transition flex items-center justify-center ml-2 flex-shrink-0"
+            aria-label={isPreviewOpen ? 'Згорнути превʼю' : 'Показати превʼю'}
           >
-            {isPreviewOpen ? '▲' : '▼'}
+            {isPreviewOpen ? (
+              <ChevronUp className="h-4 w-4" strokeWidth={1.75} />
+            ) : (
+              <ChevronDown className="h-4 w-4" strokeWidth={1.75} />
+            )}
           </button>
         </div>
 
         {isPreviewOpen && (
-          <div className="border-t border-slate-700 bg-slate-900/50 p-3">
-            <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">
-              Вправи:
+          <div className="border-t border-outline bg-surface-card/70 p-3">
+            <h4 className="text-[11px] font-medium text-on-surface-subtle mb-2">
+              Вправи
             </h4>
             {!day.exercises || day.exercises.length === 0 ? (
-              <p className="text-xs text-gray-500">Немає вправ</p>
+              <p className="text-xs text-on-surface-subtle">Немає вправ</p>
             ) : (
               <ul className="space-y-1.5">
                 {day.exercises.map((ex, idx) => (
-                  <li key={idx} className="flex items-center text-sm text-gray-300">
-                    <span className="w-4 h-4 rounded-full bg-slate-700 flex items-center justify-center text-[10px] mr-2 flex-shrink-0">
+                  <li key={idx} className="flex items-center text-sm text-on-surface">
+                    <span className="w-5 h-5 rounded-md bg-surface-elevated border border-outline flex items-center justify-center font-mono text-[10px] text-on-surface-muted tabular-nums mr-2 flex-shrink-0">
                       {idx + 1}
                     </span>
                     <span className="truncate">{ex.exercise?.name || 'Невідома вправа'}</span>
-                    <span className="ml-auto text-xs text-gray-500 flex-shrink-0">
+                    <span className="ml-auto font-mono text-xs text-on-surface-subtle tabular-nums flex-shrink-0 pl-2">
                       {ex.sets?.length || 0} підх.
                     </span>
                   </li>
@@ -187,12 +211,9 @@ export const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
               </ul>
             )}
             <button
+              type="button"
               onClick={() => onSelect(day)}
-              className={`mt-3 w-full py-2 text-white rounded-lg text-sm font-semibold transition ${
-                isNextRecommended
-                  ? 'bg-teal-600 hover:bg-teal-500'
-                  : 'bg-blue-600 hover:bg-blue-500'
-              }`}
+              className="mt-3 w-full py-2.5 bg-primary hover:opacity-90 text-on-primary rounded-xl text-xs font-semibold transition"
             >
               Вибрати цей шаблон
             </button>
@@ -205,41 +226,55 @@ export const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
   return (
     <PopupModal isOpen={isOpen} onClose={onClose} title="Виберіть шаблон" zIndex={zIndex} expandable>
       <div className="flex flex-col flex-1 min-h-0">
-        <div className="flex bg-slate-800 p-1 rounded-xl mb-4 flex-shrink-0">
+        <div className="flex bg-surface border border-outline p-1 rounded-xl gap-1 mb-4 flex-shrink-0">
           <button
+            type="button"
             onClick={() => setTab('templates')}
-            className={`flex-1 py-2 rounded-lg text-xs font-bold transition ${
-              tab === 'templates' ? 'bg-slate-700 text-white' : 'text-gray-500'
+            className={`flex-1 py-2 rounded-lg text-label-sm transition inline-flex items-center justify-center gap-1.5 ${
+              tab === 'templates'
+                ? 'bg-primary text-on-primary font-semibold'
+                : 'text-on-surface-subtle hover:text-on-surface'
             }`}
           >
-            📋 Шаблони
+            <ClipboardList className="h-3.5 w-3.5" strokeWidth={tab === 'templates' ? 1.75 : 1.5} />
+            <span>Шаблони</span>
           </button>
           <button
+            type="button"
             onClick={() => setTab('programs')}
-            className={`flex-1 py-2 rounded-lg text-xs font-bold transition ${
-              tab === 'programs' ? 'bg-slate-700 text-white' : 'text-gray-500'
+            className={`flex-1 py-2 rounded-lg text-label-sm transition inline-flex items-center justify-center gap-1.5 ${
+              tab === 'programs'
+                ? 'bg-primary text-on-primary font-semibold'
+                : 'text-on-surface-subtle hover:text-on-surface'
             }`}
           >
-            📂 Програми
+            <Folder className="h-3.5 w-3.5" strokeWidth={tab === 'programs' ? 1.75 : 1.5} />
+            <span>Програми</span>
           </button>
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto pr-1">
           {tab === 'templates' && (
             <div className="space-y-3">
-              <input
-                type="text"
-                placeholder="Пошук..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition"
-              />
+              <div className="relative">
+                <Search
+                  className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-subtle pointer-events-none"
+                  strokeWidth={1.5}
+                />
+                <input
+                  type="text"
+                  placeholder="Пошук..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2.5 bg-surface border border-outline rounded-xl text-sm text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-outline-strong transition"
+                />
+              </div>
               {loadingTemplates ? (
                 <div className="flex justify-center py-4">
-                  <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+                  <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
                 </div>
               ) : filteredTemplates.length === 0 ? (
-                <p className="text-center text-gray-500 text-sm py-4">Шаблонів не знайдено</p>
+                <p className="text-center text-on-surface-subtle text-sm py-4">Шаблонів не знайдено</p>
               ) : (
                 <div>{filteredTemplates.map((day) => renderDayItem(day, true))}</div>
               )}
@@ -250,10 +285,10 @@ export const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
             <div className="space-y-3">
               {loadingPrograms ? (
                 <div className="flex justify-center py-4">
-                  <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+                  <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
                 </div>
               ) : sortedPrograms.length === 0 ? (
-                <p className="text-center text-gray-500 text-sm py-4">У вас ще немає програм</p>
+                <p className="text-center text-on-surface-subtle text-sm py-4">У вас ще немає програм</p>
               ) : (
                 sortedPrograms.map((prog) => {
                   const isAssignedToCurrent =
@@ -263,52 +298,57 @@ export const TemplateSelectorModal: React.FC<TemplateSelectorModalProps> = ({
                       key={prog.id}
                       className={`border rounded-xl overflow-hidden mb-2 ${
                         isAssignedToCurrent
-                          ? 'border-teal-500/50 bg-slate-800'
-                          : 'border-slate-700 bg-slate-800'
+                          ? 'border-primary/45 bg-surface'
+                          : 'border-outline bg-surface'
                       }`}
                     >
                       <div
-                        className="p-3 flex items-center cursor-pointer hover:bg-slate-700 transition"
+                        className="p-3 flex items-center cursor-pointer hover:bg-surface-elevated/60 transition"
                         onClick={() => toggleProgram(prog.id)}
                       >
                         <div
-                          className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm mr-3 flex-shrink-0 ${
+                          className={`w-8 h-8 rounded-lg border flex items-center justify-center mr-3 flex-shrink-0 ${
                             isAssignedToCurrent
-                              ? 'bg-teal-500/20 text-teal-300'
-                              : 'bg-blue-900/30 text-blue-400'
+                              ? 'bg-primary border-primary text-on-primary'
+                              : 'bg-surface-elevated border-outline text-on-surface-muted'
                           }`}
                         >
-                          📂
+                          <Folder className="h-4 w-4" strokeWidth={1.5} />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-semibold text-white truncate">{prog.title}</p>
+                          <p className="text-sm font-semibold text-on-surface truncate">{prog.title}</p>
                           {isAssignedToCurrent ? (
-                            <p className="text-[10px] text-teal-300 font-semibold mt-0.5">
+                            <p className="text-[10px] text-on-surface-muted font-medium mt-0.5">
                               Персональна програма учня
                             </p>
                           ) : prog.assigned_student_name ? (
-                            <p className="text-[10px] text-gray-400 mt-0.5">
-                              👤 {prog.assigned_student_name}
+                            <p className="text-[10px] text-on-surface-subtle mt-0.5 inline-flex items-center gap-1">
+                              <User className="h-3 w-3" strokeWidth={1.5} />
+                              {prog.assigned_student_name}
                             </p>
                           ) : null}
                         </div>
-                        <div className="ml-2 text-gray-400 flex-shrink-0">
-                          {expandedProgramId === prog.id ? '▲' : '▼'}
+                        <div className="ml-2 text-on-surface-muted flex-shrink-0">
+                          {expandedProgramId === prog.id ? (
+                            <ChevronUp className="h-4 w-4" strokeWidth={1.75} />
+                          ) : (
+                            <ChevronDown className="h-4 w-4" strokeWidth={1.75} />
+                          )}
                         </div>
                       </div>
 
                       {expandedProgramId === prog.id && (
-                        <div className="border-t border-slate-700 bg-slate-900/30 p-2">
+                        <div className="border-t border-outline bg-surface-card/50 p-2">
                           {loadingProgramDays[prog.id] ? (
                             <div className="flex justify-center py-4">
-                              <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+                              <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
                             </div>
                           ) : (programDaysCache[prog.id] || []).length === 0 ? (
-                            <p className="text-center text-gray-500 text-sm py-3">
+                            <p className="text-center text-on-surface-subtle text-sm py-3">
                               Немає тренувань у програмі
                             </p>
                           ) : (
-                            <div className="pl-2 border-l border-slate-700 ml-2 mt-1 mb-1">
+                            <div className="pl-2 border-l border-outline ml-2 mt-1 mb-1">
                               {(programDaysCache[prog.id] || []).map((day) =>
                                 renderDayItem(day, false)
                               )}

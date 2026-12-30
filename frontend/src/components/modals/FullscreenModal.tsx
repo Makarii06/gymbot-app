@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
 import { useTelegramBackButton } from '../../hooks/useTelegram';
 
 interface FullscreenModalProps {
@@ -55,29 +56,30 @@ export const FullscreenModal: React.FC<FullscreenModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 bg-slate-950 flex justify-center pointer-events-auto"
+      className="fixed inset-0 bg-surface flex justify-center pointer-events-auto"
       style={{ zIndex }}
       data-modal-layer=""
       data-modal-z={zIndex}
     >
-      <div className="w-full max-w-md h-[100dvh] bg-slate-950 text-white flex flex-col tg-safe-top">
-        <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-800/80 flex-shrink-0">
+      <div className="w-full max-w-md h-[100dvh] bg-surface text-on-surface flex flex-col tg-safe-top">
+        <div className="flex items-center gap-2 px-4 py-3 border-b border-outline bg-surface/95 backdrop-blur-md flex-shrink-0">
           <div className="flex-1 min-w-0">
             {titleNode ? (
               titleNode
             ) : (
-              <h2 className="font-bold text-base tracking-wide text-white truncate">
+              <h2 className="font-semibold text-headline-md-mobile tracking-tight text-on-surface truncate">
                 {title}
               </h2>
             )}
           </div>
           {headerCenter && <div className="flex-shrink-0">{headerCenter}</div>}
           <button
+            type="button"
             onClick={onClose}
-            className="w-8 h-8 flex items-center justify-center rounded-full bg-slate-800 text-gray-400 hover:text-white hover:bg-slate-700 transition flex-shrink-0"
+            className="h-9 w-9 flex items-center justify-center rounded-lg border border-outline bg-surface-elevated text-on-surface-muted hover:text-primary hover:border-outline-strong transition flex-shrink-0"
             aria-label="Закрити"
           >
-            ✕
+            <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
 
@@ -89,7 +91,7 @@ export const FullscreenModal: React.FC<FullscreenModalProps> = ({
         </div>
 
         {footer && (
-          <div className="flex-shrink-0 border-t border-slate-800 bg-slate-950/95 backdrop-blur-sm px-4 py-3 tg-safe-bottom">
+          <div className="flex-shrink-0 border-t border-outline bg-surface/95 backdrop-blur-md px-4 py-3 tg-safe-bottom">
             {footer}
           </div>
         )}

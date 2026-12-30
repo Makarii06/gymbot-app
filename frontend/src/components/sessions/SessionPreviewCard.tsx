@@ -1,4 +1,15 @@
 import React from 'react';
+import {
+  ArrowRight,
+  Calendar,
+  Check,
+  Clock,
+  Loader2,
+  Moon,
+  PenLine,
+  Play,
+  Users,
+} from 'lucide-react';
 import { TrainingSession } from '../../types';
 import {
   canStartSessionOnDate,
@@ -9,21 +20,24 @@ import {
 import { BodyMapSvg } from '../muscles/BodyMapSvg';
 
 const statusBadgeClass = (status: string) => {
-  if (status === 'IN_PROGRESS') return 'bg-amber-500/20 text-amber-300 border-amber-500/35';
-  if (status === 'DONE') return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
-  return 'bg-blue-500/15 text-blue-300 border-blue-500/30';
+  if (status === 'IN_PROGRESS') return 'bg-warning/12 text-warning border-warning/30';
+  if (status === 'DONE') return 'bg-success/10 text-success border-success/25';
+  return 'bg-surface-elevated text-on-surface-muted border-outline';
 };
 
-const statusBg = (status: string) => {
-  if (status === 'IN_PROGRESS') return 'bg-amber-950/25 border-amber-700/50';
-  if (status === 'DONE') return 'bg-emerald-950/15 border-emerald-800/35';
-  return 'bg-slate-900 border-slate-800';
+const statusCardClass = (status: string) => {
+  if (status === 'IN_PROGRESS') return 'bg-surface-card border-warning/40';
+  return 'bg-surface-card border-outline';
 };
 
-const statusIcon = (status: string) => {
-  if (status === 'IN_PROGRESS') return '▶';
-  if (status === 'DONE') return '✓';
-  return '📅';
+const StatusIcon: React.FC<{ status: string }> = ({ status }) => {
+  if (status === 'IN_PROGRESS') {
+    return <Play className="h-3 w-3 fill-current animate-pulse" strokeWidth={1.75} />;
+  }
+  if (status === 'DONE') {
+    return <Check className="h-3 w-3" strokeWidth={2.25} />;
+  }
+  return <Calendar className="h-3 w-3" strokeWidth={1.75} />;
 };
 
 const statusLabel = (status: string) => {
@@ -82,7 +96,7 @@ export const SessionPreviewCard: React.FC<SessionPreviewCardProps> = ({
   return (
     <div
       onClick={() => onOpen(session.id)}
-      className={`w-full rounded-3xl border p-4 space-y-3.5 cursor-pointer transition hover:brightness-105 active:scale-[0.99] ${statusBg(
+      className={`w-full rounded-2xl border p-4 space-y-3.5 cursor-pointer transition hover:border-outline-strong active:scale-[0.99] ${statusCardClass(
         session.status
       )}`}
     >
@@ -90,33 +104,40 @@ export const SessionPreviewCard: React.FC<SessionPreviewCardProps> = ({
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-1.5 flex-wrap">
           <span
-            className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full border ${statusBadgeClass(
+            className={`inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full border ${statusBadgeClass(
               session.status
             )}`}
           >
-            <span className={isActive ? 'animate-pulse' : ''}>{statusIcon(session.status)}</span>
+            <StatusIcon status={session.status} />
             {statusLabel(session.status)}
           </span>
           {session.trainer_id && (
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/25 font-semibold">
-              🤝 Тренер
+            <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-surface-elevated text-on-surface-muted border border-outline font-medium">
+              <Users className="h-3 w-3" strokeWidth={1.5} />
+              Тренер
             </span>
           )}
           {needsReview && (
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-200 border border-teal-500/35 font-semibold">
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-surface-elevated text-primary border border-primary/35 font-medium">
               На перевірку
             </span>
           )}
           {session.status === 'PLANNED' && dateKind === 'night_yesterday' && (
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-200 border border-indigo-500/30 font-semibold">
-              🌙 Нічне
+            <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-surface-elevated text-on-surface-muted border border-outline font-medium">
+              <Moon className="h-3 w-3" strokeWidth={1.5} />
+              Нічне
             </span>
           )}
         </div>
         {(formattedDate || durMin != null) && (
-          <div className="flex items-center gap-2 text-[11px] font-semibold text-gray-400">
+          <div className="flex items-center gap-2 font-mono text-[11px] font-medium text-on-surface-subtle tabular-nums">
             {formattedDate && <span>{formattedDate}</span>}
-            {durMin != null && <span>⏱ {formatDurationMinutes(durMin)}</span>}
+            {durMin != null && (
+              <span className="inline-flex items-center gap-1">
+                <Clock className="h-3 w-3" strokeWidth={1.5} />
+                {formatDurationMinutes(durMin)}
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -125,18 +146,18 @@ export const SessionPreviewCard: React.FC<SessionPreviewCardProps> = ({
       <div className="flex items-start gap-3">
         <div className="flex-1 min-w-0 space-y-2">
           <div>
-            <h3 className="text-lg font-extrabold text-white leading-snug break-words">
+            <h3 className="text-base font-semibold text-on-surface leading-snug break-words">
               {session.title}
             </h3>
             {session.description && (
-              <p className="text-xs text-gray-400 line-clamp-2 mt-1 leading-relaxed">
+              <p className="text-xs text-on-surface-muted line-clamp-2 mt-1 leading-relaxed">
                 {session.description}
               </p>
             )}
           </div>
 
           {(exCount > 0 || workSets > 0) && (
-            <p className="text-xs text-gray-400 font-medium">
+            <p className="text-xs text-on-surface-muted font-mono tabular-nums">
               {exCount} вправ
               {workSets > 0 ? ` · ${workSets} роб. підх.` : ''}
             </p>
@@ -147,7 +168,7 @@ export const SessionPreviewCard: React.FC<SessionPreviewCardProps> = ({
               {topMuscles.map((m) => (
                 <span
                   key={m}
-                  className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-200 border border-teal-500/25"
+                  className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-surface-elevated text-on-surface-muted border border-outline"
                 >
                   {m}
                 </span>
@@ -158,23 +179,27 @@ export const SessionPreviewCard: React.FC<SessionPreviewCardProps> = ({
           {exNames.length > 0 && (
             <div className="space-y-0.5 pt-1">
               {exNames.slice(0, 5).map((name, idx) => (
-                <p key={`${name}-${idx}`} className="text-xs text-gray-300 truncate">
-                  <span className="text-gray-500 font-mono mr-1.5">{idx + 1}.</span>
+                <p key={`${name}-${idx}`} className="text-xs text-on-surface-muted truncate">
+                  <span className="text-on-surface-dim font-mono tabular-nums mr-1.5">
+                    {idx + 1}.
+                  </span>
                   {name}
                 </p>
               ))}
               {exNames.length > 5 && (
-                <p className="text-[11px] text-gray-500 pl-4">+ ще {exNames.length - 5}</p>
+                <p className="text-[11px] text-on-surface-subtle font-mono tabular-nums pl-4">
+                  + ще {exNames.length - 5}
+                </p>
               )}
             </div>
           )}
         </div>
 
         {hasHighlights && (
-          <div className="w-24 flex-shrink-0 rounded-2xl bg-slate-950/60 border border-slate-800/80 p-1.5">
+          <div className="w-24 flex-shrink-0 rounded-xl bg-surface border border-outline p-1.5">
             <BodyMapSvg
               highlights={highlights}
-              accentColor="#14b8a6"
+              accentColor="#FAFAFA"
               views="both"
               className="w-full h-auto"
             />
@@ -184,16 +209,16 @@ export const SessionPreviewCard: React.FC<SessionPreviewCardProps> = ({
 
       {/* Прогрес-бар для активної сесії */}
       {isActive && totalSets > 0 && (
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <div className="flex justify-between text-[11px]">
-            <span className="text-amber-200/90 font-medium">Виконано підходів</span>
-            <span className="text-white font-bold">
+            <span className="text-on-surface-muted font-medium">Виконано підходів</span>
+            <span className="text-on-surface font-mono font-semibold tabular-nums">
               {completedSets} / {totalSets} ({progressPct}%)
             </span>
           </div>
-          <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
+          <div className="h-1.5 bg-ring-track rounded-full overflow-hidden">
             <div
-              className="h-full bg-amber-500 rounded-full transition-all duration-500"
+              className="h-full bg-warning rounded-full transition-[width] duration-300"
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -209,9 +234,11 @@ export const SessionPreviewCard: React.FC<SessionPreviewCardProps> = ({
               e.stopPropagation();
               onOpen(session.id);
             }}
-            className="w-full py-3 rounded-2xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-sm transition"
+            className="w-full py-3 rounded-xl bg-primary hover:opacity-90 text-on-primary font-semibold text-sm transition inline-flex items-center justify-center gap-2"
           >
-            ▶ Продовжити тренування →
+            <Play className="h-4 w-4 fill-current" strokeWidth={1.75} />
+            <span>Продовжити тренування</span>
+            <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
           </button>
         ) : canStartHere && onQuickStart ? (
           <div className="flex gap-2">
@@ -219,13 +246,24 @@ export const SessionPreviewCard: React.FC<SessionPreviewCardProps> = ({
               type="button"
               disabled={starting}
               onClick={(e) => onQuickStart(session, e)}
-              className="flex-1 py-3 rounded-2xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-sm transition disabled:opacity-60"
+              className="flex-1 py-3 rounded-xl bg-primary hover:opacity-90 text-on-primary font-semibold text-sm transition disabled:opacity-60 inline-flex items-center justify-center gap-2"
             >
-              {starting
-                ? '⏳ Запуск...'
-                : dateKind === 'night_yesterday'
-                ? '🌙 Почати нічне'
-                : '▶ Почати тренування'}
+              {starting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                  <span>Запуск...</span>
+                </>
+              ) : dateKind === 'night_yesterday' ? (
+                <>
+                  <Moon className="h-4 w-4" strokeWidth={1.75} />
+                  <span>Почати нічне</span>
+                </>
+              ) : (
+                <>
+                  <Play className="h-4 w-4 fill-current" strokeWidth={1.75} />
+                  <span>Почати тренування</span>
+                </>
+              )}
             </button>
             <button
               type="button"
@@ -233,7 +271,7 @@ export const SessionPreviewCard: React.FC<SessionPreviewCardProps> = ({
                 e.stopPropagation();
                 onOpen(session.id);
               }}
-              className="px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-gray-200 font-bold text-sm transition"
+              className="px-4 py-3 rounded-xl border border-outline bg-surface-elevated hover:border-outline-strong text-on-surface font-medium text-sm transition"
             >
               Переглянути
             </button>
@@ -245,9 +283,10 @@ export const SessionPreviewCard: React.FC<SessionPreviewCardProps> = ({
               e.stopPropagation();
               onOpen(session.id);
             }}
-            className="w-full py-3 rounded-2xl bg-emerald-600/90 hover:bg-emerald-500 text-white font-bold text-sm transition"
+            className="w-full py-3 rounded-xl bg-primary hover:opacity-90 text-on-primary font-semibold text-sm transition inline-flex items-center justify-center gap-2"
           >
-            📝 Записати виконання
+            <PenLine className="h-4 w-4" strokeWidth={1.75} />
+            <span>Записати виконання</span>
           </button>
         ) : isDone ? (
           <button
@@ -256,9 +295,10 @@ export const SessionPreviewCard: React.FC<SessionPreviewCardProps> = ({
               e.stopPropagation();
               onOpen(session.id);
             }}
-            className="w-full py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-emerald-800/40 text-emerald-300 font-bold text-xs transition"
+            className="w-full py-2.5 rounded-xl border border-outline bg-surface-elevated hover:border-outline-strong text-on-surface font-medium text-xs transition inline-flex items-center justify-center gap-1.5"
           >
-            Переглянути звіт →
+            <span>Переглянути звіт</span>
+            <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
         ) : (
           <button
@@ -267,9 +307,10 @@ export const SessionPreviewCard: React.FC<SessionPreviewCardProps> = ({
               e.stopPropagation();
               onOpen(session.id);
             }}
-            className="w-full py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-blue-300 font-bold text-xs transition"
+            className="w-full py-2.5 rounded-xl border border-outline bg-surface-elevated hover:border-outline-strong text-on-surface font-medium text-xs transition inline-flex items-center justify-center gap-1.5"
           >
-            Відкрити план →
+            <span>Відкрити план</span>
+            <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
         )}
       </div>

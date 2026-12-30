@@ -1,5 +1,28 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Bell,
+  BellOff,
+  Calendar,
+  Check,
+  Clock,
+  Cpu,
+  ExternalLink,
+  FileText,
+  Film,
+  Image,
+  ListChecks,
+  Loader2,
+  Mic,
+  Pencil,
+  Plus,
+  Send,
+  Sparkles,
+  Square,
+  User,
+  X,
+  Zap,
+} from 'lucide-react';
 import { api } from '../../api';
 import { haptic } from '../../hooks/useTelegram';
 import type {
@@ -29,20 +52,32 @@ import { TagPickerModal } from '../modals/TagPickerModal';
 import { DraftExerciseCard } from './DraftExerciseCard';
 import { ExerciseMediaGenerator } from './ExerciseMediaGenerator';
 
-const MODEL_LABELS: Record<AiModelName, string> = {
-  'gemini-3.5-flash-lite': '⚡ Flash-Lite',
-  'gemini-helium': '🚀 Helium',
+const KIND_META: Record<AiWorkspaceDraftItem['kind'], { badge: string; color: string }> = {
+  exercise_create: { badge: 'Нова вправа', color: 'text-on-surface border-outline-strong bg-surface-elevated' },
+  exercise_update: { badge: 'Оновлення вправи', color: 'text-warning border-warning/35 bg-warning/10' },
+  workout_day_create: { badge: 'Новий шаблон', color: 'text-on-surface border-outline-strong bg-surface-elevated' },
+  workout_day_update: { badge: 'Оновлення шаблону', color: 'text-warning border-warning/35 bg-warning/10' },
+  program_create: { badge: 'Нова програма', color: 'text-on-surface border-outline-strong bg-surface-elevated' },
+  program_update: { badge: 'Оновлення програми', color: 'text-warning border-warning/35 bg-warning/10' },
+  session_plan: { badge: 'Тренування', color: 'text-on-surface border-outline-strong bg-surface-elevated' },
 };
 
-const KIND_META: Record<AiWorkspaceDraftItem['kind'], { icon: string; badge: string; color: string }> = {
-  exercise_create: { icon: '✨', badge: 'Нова вправа', color: 'text-teal-300 border-teal-500/40 bg-teal-950/30' },
-  exercise_update: { icon: '✏️', badge: 'Оновлення вправи', color: 'text-amber-300 border-amber-500/40 bg-amber-950/30' },
-  workout_day_create: { icon: '📝', badge: 'Новий шаблон', color: 'text-blue-300 border-blue-500/40 bg-blue-950/30' },
-  workout_day_update: { icon: '✏️', badge: 'Оновлення шаблону', color: 'text-amber-300 border-amber-500/40 bg-amber-950/30' },
-  program_create: { icon: '📋', badge: 'Нова програма', color: 'text-indigo-300 border-indigo-500/40 bg-indigo-950/30' },
-  program_update: { icon: '✏️', badge: 'Оновлення програми', color: 'text-amber-300 border-amber-500/40 bg-amber-950/30' },
-  session_plan: { icon: '📅', badge: 'Тренування', color: 'text-fuchsia-300 border-fuchsia-500/40 bg-fuchsia-950/30' },
-};
+function renderKindIcon(kind: AiWorkspaceDraftItem['kind'], className = 'h-3.5 w-3.5') {
+  switch (kind) {
+    case 'exercise_create':
+      return <Sparkles className={className} strokeWidth={1.75} />;
+    case 'exercise_update':
+    case 'workout_day_update':
+    case 'program_update':
+      return <Pencil className={className} strokeWidth={1.75} />;
+    case 'workout_day_create':
+      return <FileText className={className} strokeWidth={1.75} />;
+    case 'program_create':
+      return <ListChecks className={className} strokeWidth={1.75} />;
+    case 'session_plan':
+      return <Calendar className={className} strokeWidth={1.75} />;
+  }
+}
 
 const ROLES: MuscleRole[] = ['primary', 'secondary', 'stabilizer'];
 const REST_PRESETS = [30, 60, 90, 120, 180];
@@ -430,7 +465,7 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
       };
       await persistSingleItem(item.temp_id, ctx);
       haptic.success();
-      showToast(`✓ Збережено: ${item.title}`);
+      showToast(`Збережено: ${item.title}`);
     } catch (e: any) {
       setErrorMsg(e.message || 'Помилка збереження чернетки.');
     } finally {
@@ -454,7 +489,7 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
         await persistSingleItem(it.temp_id, ctx);
       }
       haptic.success();
-      showToast(`✓ Збережено все (${unsavedItems.length})`);
+      showToast(`Збережено все (${unsavedItems.length})`);
     } catch (e: any) {
       setErrorMsg(e.message || 'Помилка пакетного збереження.');
     } finally {
@@ -637,12 +672,14 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
     return (
       <div className="space-y-3">
         {/* Вкладки як у ExerciseFormModal */}
-        <div className="flex bg-slate-900 border border-slate-800 p-1 rounded-2xl gap-1">
+        <div className="flex bg-surface-card border border-outline p-1 rounded-2xl gap-1">
           <button
             type="button"
             onClick={() => setExSubTabByTempId((p) => ({ ...p, [item.temp_id]: 'basic' }))}
-            className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
-              subTab === 'basic' ? 'bg-slate-800 text-white' : 'text-gray-500 hover:text-white'
+            className={`flex-1 py-2 rounded-xl text-xs transition ${
+              subTab === 'basic'
+                ? 'bg-primary text-on-primary font-semibold'
+                : 'text-on-surface-subtle hover:text-on-surface font-medium'
             }`}
           >
             Основне
@@ -650,13 +687,21 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
           <button
             type="button"
             onClick={() => setExSubTabByTempId((p) => ({ ...p, [item.temp_id]: 'muscles' }))}
-            className={`flex-1 py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${
-              subTab === 'muscles' ? 'bg-slate-800 text-white' : 'text-gray-500 hover:text-white'
+            className={`flex-1 py-2 rounded-xl text-xs transition flex items-center justify-center gap-1.5 ${
+              subTab === 'muscles'
+                ? 'bg-primary text-on-primary font-semibold'
+                : 'text-on-surface-subtle hover:text-on-surface font-medium'
             }`}
           >
-            <span>М'язи</span>
+            <span>М&apos;язи</span>
             {ed.muscles.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-teal-500/20 text-teal-300">
+              <span
+                className={`px-1.5 py-0.5 rounded-full font-mono tabular-nums text-[10px] ${
+                  subTab === 'muscles'
+                    ? 'bg-on-primary/15 text-on-primary'
+                    : 'bg-surface-elevated text-on-surface-muted'
+                }`}
+              >
                 {ed.muscles.length}
               </span>
             )}
@@ -666,8 +711,8 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
         {subTab === 'basic' && (
           <div className="space-y-3.5">
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1.5 uppercase tracking-wider">
-                Назва вправи <span className="text-red-400">*</span>
+              <label className="block text-xs font-medium text-on-surface-muted mb-1.5">
+                Назва вправи <span className="text-danger">*</span>
               </label>
               <input
                 type="text"
@@ -675,33 +720,36 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                 value={ed.name}
                 onChange={(e) => patchEd({ name: e.target.value })}
                 placeholder="напр: Жим гантелей на похилій"
-                className="w-full px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white text-sm placeholder-gray-500 focus:outline-none focus:border-blue-500 transition disabled:opacity-60"
+                className="w-full px-3.5 py-3 bg-surface-card border border-outline rounded-xl text-on-surface text-sm placeholder:text-on-surface-dim focus:outline-none focus:border-primary transition disabled:opacity-60"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1.5 uppercase tracking-wider">
+              <label className="block text-xs font-medium text-on-surface-muted mb-1.5">
                 Тип обліку
               </label>
-              <div className="flex bg-slate-900 border border-slate-800 p-1 rounded-2xl gap-1">
+              <div className="flex bg-surface-card border border-outline p-1 rounded-2xl gap-1">
                 {(['reps', 'duration'] as TrackingType[]).map((tt) => (
                   <button
                     key={tt}
                     type="button"
                     disabled={saved}
                     onClick={() => patchEd({ tracking_type: tt })}
-                    className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
-                      ed.tracking_type === tt ? 'bg-teal-600 text-white' : 'text-gray-400 hover:text-white'
+                    className={`flex-1 py-2 rounded-xl text-xs inline-flex items-center justify-center gap-1.5 transition ${
+                      ed.tracking_type === tt
+                        ? 'bg-primary text-on-primary font-semibold'
+                        : 'text-on-surface-subtle hover:text-on-surface font-medium'
                     }`}
                   >
-                    {tt === 'reps' ? 'Повтори' : '⏱ На час'}
+                    {tt === 'duration' && <Clock className="h-3.5 w-3.5" strokeWidth={1.75} />}
+                    <span>{tt === 'reps' ? 'Повтори' : 'На час'}</span>
                   </button>
                 ))}
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1.5 uppercase tracking-wider">
+              <label className="block text-xs font-medium text-on-surface-muted mb-1.5">
                 Опис
               </label>
               <textarea
@@ -710,12 +758,12 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                 value={ed.description || ''}
                 onChange={(e) => patchEd({ description: e.target.value })}
                 placeholder="Короткий опис вправи (3–7 слів)..."
-                className="w-full px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white text-sm placeholder-gray-500 focus:outline-none focus:border-blue-500 transition resize-none disabled:opacity-60"
+                className="w-full px-3.5 py-3 bg-surface-card border border-outline rounded-xl text-on-surface text-sm placeholder:text-on-surface-dim focus:outline-none focus:border-primary transition resize-none disabled:opacity-60"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1.5 uppercase tracking-wider">
+              <label className="block text-xs font-medium text-on-surface-muted mb-1.5">
                 Деталі
               </label>
               <textarea
@@ -724,28 +772,29 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                 value={ed.details || ''}
                 onChange={(e) => patchEd({ details: e.target.value })}
                 placeholder="Детальна техніка виконання, типові помилки, дихання..."
-                className="w-full px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white text-sm placeholder-gray-500 focus:outline-none focus:border-blue-500 transition resize-none disabled:opacity-60"
+                className="w-full px-3.5 py-3 bg-surface-card border border-outline rounded-xl text-on-surface text-sm placeholder:text-on-surface-dim focus:outline-none focus:border-primary transition resize-none disabled:opacity-60"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1.5 uppercase tracking-wider">
+              <label className="block text-xs font-medium text-on-surface-muted mb-1.5">
                 Теги
               </label>
               <div className="flex flex-wrap gap-2 min-h-[32px] items-center">
                 {(ed.tag_names || []).map((tn) => (
                   <span
                     key={tn}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-500/20 text-blue-400 text-xs rounded-full border border-blue-500/30"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-surface-elevated text-on-surface text-xs rounded-full border border-outline-strong"
                   >
                     {tn}
                     {!saved && (
                       <button
                         type="button"
                         onClick={() => patchEd({ tag_names: ed.tag_names.filter((x) => x !== tn) })}
-                        className="text-blue-400/70 hover:text-red-400 transition ml-0.5 leading-none"
+                        aria-label="Прибрати тег"
+                        className="text-on-surface-muted hover:text-danger transition ml-0.5 leading-none"
                       >
-                        ×
+                        <X className="h-3 w-3" strokeWidth={2} />
                       </button>
                     )}
                   </span>
@@ -754,29 +803,34 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setTagPickerOpen(true)}
-                    className="inline-flex items-center justify-center w-7 h-7 rounded-full border-2 border-dashed border-slate-700 text-gray-500 hover:border-blue-500 hover:text-blue-400 transition text-lg leading-none"
+                    aria-label="Додати тег"
+                    className="inline-flex items-center justify-center w-7 h-7 rounded-full border border-dashed border-outline-strong text-on-surface-muted hover:border-primary/50 hover:text-on-surface transition"
                   >
-                    +
+                    <Plus className="h-3.5 w-3.5" strokeWidth={2} />
                   </button>
                 )}
                 {(ed.tag_names || []).length === 0 && saved && (
-                  <span className="text-xs text-gray-600">Без тегів</span>
+                  <span className="text-xs text-on-surface-subtle">Без тегів</span>
                 )}
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-2 uppercase tracking-wider">
-                Фото / Відео ({pendingFiles.length})
+              <label className="block text-xs font-medium text-on-surface-muted mb-2">
+                Фото / Відео (<span className="font-mono tabular-nums">{pendingFiles.length}</span>)
               </label>
               {pendingFiles.length > 0 && (
                 <div className="flex gap-2 overflow-x-auto pb-1">
                   {pendingFiles.map((f, idx) => (
                     <div
                       key={idx}
-                      className="relative px-2.5 py-1.5 rounded-xl bg-slate-900 border border-violet-500/40 text-[11px] text-violet-200 flex items-center gap-1.5"
+                      className="relative px-2.5 py-1.5 rounded-xl bg-surface-card border border-outline-strong text-[11px] text-on-surface-muted flex items-center gap-1.5"
                     >
-                      <span>{f.type.startsWith('video/') ? '🎬' : '🎞'}</span>
+                      {f.type.startsWith('video/') ? (
+                        <Film className="h-3.5 w-3.5 flex-shrink-0" strokeWidth={1.75} />
+                      ) : (
+                        <Image className="h-3.5 w-3.5 flex-shrink-0" strokeWidth={1.75} />
+                      )}
                       <span className="truncate max-w-[140px]">{f.name}</span>
                       {!saved && (
                         <button
@@ -787,9 +841,10 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                               [item.temp_id]: (prev[item.temp_id] || []).filter((_, i) => i !== idx),
                             }))
                           }
-                          className="text-gray-400 hover:text-red-400"
+                          aria-label="Прибрати файл"
+                          className="text-on-surface-muted hover:text-danger transition"
                         >
-                          ✕
+                          <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                         </button>
                       )}
                     </div>
@@ -816,7 +871,7 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1.5 uppercase tracking-wider">
+              <label className="block text-xs font-medium text-on-surface-muted mb-1.5">
                 Особиста нотатка
               </label>
               <textarea
@@ -825,7 +880,7 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                 value={ed.personal_note || ''}
                 onChange={(e) => patchEd({ personal_note: e.target.value })}
                 placeholder="Налаштування тренажера, хват, власні підказки..."
-                className="w-full px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white text-sm placeholder-gray-500 focus:outline-none focus:border-blue-500 transition resize-none disabled:opacity-60"
+                className="w-full px-3.5 py-3 bg-surface-card border border-outline rounded-xl text-on-surface text-sm placeholder:text-on-surface-dim focus:outline-none focus:border-primary transition resize-none disabled:opacity-60"
               />
             </div>
           </div>
@@ -833,10 +888,10 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
 
         {subTab === 'muscles' && (
           <div className="space-y-4">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3">
+            <div className="bg-surface-card border border-outline rounded-2xl p-3">
               <BodyMapSvg
                 highlights={liveHighlights}
-                accentColor="#14b8a6"
+                accentColor="#FAFAFA"
                 views="both"
                 showLabels
                 className="w-full h-auto max-w-[300px] mx-auto"
@@ -847,15 +902,16 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
               <button
                 type="button"
                 onClick={() => setMusclePickerOpen(true)}
-                className="w-full py-3 rounded-2xl border-2 border-dashed border-slate-700 hover:border-teal-500 text-xs font-bold text-teal-400 transition"
+                className="w-full py-3 rounded-xl border border-dashed border-outline-strong bg-surface-card hover:border-primary/50 text-xs font-semibold text-on-surface transition inline-flex items-center justify-center gap-1.5"
               >
-                + Додати м'яз
+                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                <span>Додати м&apos;яз</span>
               </button>
             )}
 
             {ed.muscles.length === 0 ? (
-              <p className="text-center text-xs text-gray-500 py-4">
-                Додайте конкретні м'язи (з 31 листка), щоб бачити навантаження у статистиці
+              <p className="text-center text-xs text-on-surface-subtle py-4">
+                Додайте конкретні м&apos;язи (з 31 листка), щоб бачити навантаження у статистиці
               </p>
             ) : (
               <div className="space-y-2.5">
@@ -870,15 +926,15 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                   return (
                     <div
                       key={m.muscle_group_id}
-                      className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2.5"
+                      className="bg-surface-card border border-outline rounded-2xl p-3 space-y-2.5"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-sm font-bold text-white leading-tight">
+                          <p className="text-sm font-semibold text-on-surface leading-tight">
                             {mg?.name || `#${m.muscle_group_id}`}
                           </p>
                           {parentName && (
-                            <p className="text-[10px] text-gray-500 mt-0.5">{parentName}</p>
+                            <p className="text-[11px] text-on-surface-subtle mt-0.5">{parentName}</p>
                           )}
                         </div>
                         {!saved && (
@@ -889,15 +945,15 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                                 muscles: ed.muscles.filter((x) => x.muscle_group_id !== m.muscle_group_id),
                               })
                             }
-                            className="w-7 h-7 rounded-full bg-slate-800 hover:bg-red-900/30 text-gray-400 hover:text-red-400 flex items-center justify-center text-xs transition flex-shrink-0"
+                            className="w-7 h-7 rounded-lg border border-outline bg-surface-elevated hover:border-danger/40 text-on-surface-muted hover:text-danger flex items-center justify-center transition flex-shrink-0"
                             aria-label="Прибрати м'яз"
                           >
-                            ×
+                            <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                           </button>
                         )}
                       </div>
 
-                      <div className="flex bg-slate-950 border border-slate-800 p-0.5 rounded-xl gap-0.5">
+                      <div className="flex bg-surface border border-outline p-0.5 rounded-xl gap-0.5">
                         {ROLES.map((r) => (
                           <button
                             key={r}
@@ -912,14 +968,10 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                                 ),
                               })
                             }
-                            className={`flex-1 py-1.5 rounded-lg text-[11px] font-semibold transition ${
+                            className={`flex-1 py-1.5 rounded-lg text-[11px] transition ${
                               m.role === r
-                                ? r === 'primary'
-                                  ? 'bg-teal-500/25 text-teal-300'
-                                  : r === 'secondary'
-                                  ? 'bg-teal-500/15 text-teal-200'
-                                  : 'bg-slate-700 text-slate-200'
-                                : 'text-gray-500 hover:text-gray-300'
+                                ? 'bg-primary text-on-primary font-semibold'
+                                : 'text-on-surface-subtle hover:text-on-surface'
                             }`}
                           >
                             {ROLE_LABELS[r]}
@@ -927,8 +979,8 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                         ))}
                       </div>
 
-                      <div className="flex items-center gap-3">
-                        <span className="text-[10px] text-gray-500 uppercase tracking-wider flex-shrink-0">
+                      <div className="flex items-center gap-3" data-vaul-no-drag>
+                        <span className="text-[11px] text-on-surface-subtle flex-shrink-0">
                           Вага
                         </span>
                         <input
@@ -951,9 +1003,9 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                               ),
                             });
                           }}
-                          className="flex-1 accent-teal-500 cursor-pointer disabled:opacity-60"
+                          className="flex-1 accent-white cursor-pointer disabled:opacity-60"
                         />
-                        <span className="w-10 text-right font-mono text-xs font-bold text-teal-400 flex-shrink-0">
+                        <span className="w-10 text-right font-mono tabular-nums text-xs font-semibold text-on-surface flex-shrink-0">
                           {formatNum(safeWeight.toFixed(2))}
                         </span>
                       </div>
@@ -995,14 +1047,14 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
 
     return (
       <div className="space-y-3">
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
+        <div className="bg-surface-card border border-outline rounded-2xl p-3 space-y-2">
           <input
             type="text"
             disabled={saved}
             value={wd.title}
             onChange={(e) => patchDay((cur) => ({ ...cur, title: e.target.value }))}
             placeholder="Назва тренування..."
-            className="w-full px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-sm font-bold text-white focus:outline-none focus:border-blue-500 disabled:opacity-60"
+            className="w-full px-3 py-2 rounded-xl bg-surface border border-outline text-sm font-semibold text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary disabled:opacity-60"
           />
           <textarea
             rows={2}
@@ -1010,7 +1062,7 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
             value={wd.description || ''}
             onChange={(e) => patchDay((cur) => ({ ...cur, description: e.target.value }))}
             placeholder="Опис блоку (необов'язково)..."
-            className="w-full px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-xs text-gray-200 placeholder-gray-600 resize-none focus:outline-none focus:border-blue-500 disabled:opacity-60"
+            className="w-full px-3 py-2 rounded-xl bg-surface border border-outline text-xs text-on-surface placeholder:text-on-surface-dim resize-none focus:outline-none focus:border-primary disabled:opacity-60"
           />
         </div>
 
@@ -1079,9 +1131,10 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
           <button
             type="button"
             onClick={() => setExSelectorTarget(target)}
-            className="w-full py-3 rounded-2xl border border-dashed border-slate-700 bg-slate-900/60 hover:bg-slate-900 text-sm font-semibold text-gray-300 hover:text-white transition"
+            className="w-full py-3 rounded-2xl border border-dashed border-outline-strong bg-surface-card/60 hover:border-primary/50 text-sm font-semibold text-on-surface-muted hover:text-on-surface transition inline-flex items-center justify-center gap-1.5"
           >
-            + Додати вправу
+            <Plus className="h-4 w-4" strokeWidth={1.75} />
+            <span>Додати вправу</span>
           </button>
         )}
       </div>
@@ -1096,18 +1149,18 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
     return (
       <div className="space-y-3">
         {pg.assign_to_student_id ? (
-          <div className="px-3 py-2 rounded-2xl bg-fuchsia-950/30 border border-fuchsia-700/40 text-xs font-semibold text-fuchsia-200 flex items-center gap-2">
-            <span>👤</span>
+          <div className="px-3 py-2 rounded-2xl bg-surface-card border border-outline-strong text-xs font-semibold text-on-surface flex items-center gap-2">
+            <User className="h-3.5 w-3.5 text-on-surface-muted flex-shrink-0" strokeWidth={1.75} />
             <span>Персональна програма для учня: {pg.assign_to_student_name}</span>
           </div>
         ) : (
-          <div className="px-3 py-2 rounded-2xl bg-slate-900 border border-slate-800 text-xs font-semibold text-gray-300 flex items-center gap-2">
-            <span>👤</span>
+          <div className="px-3 py-2 rounded-2xl bg-surface-card border border-outline text-xs font-semibold text-on-surface-muted flex items-center gap-2">
+            <User className="h-3.5 w-3.5 text-on-surface-muted flex-shrink-0" strokeWidth={1.75} />
             <span>Особиста програма (для мене)</span>
           </div>
         )}
 
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
+        <div className="bg-surface-card border border-outline rounded-2xl p-3 space-y-2">
           <input
             type="text"
             disabled={saved}
@@ -1120,7 +1173,7 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
               }))
             }
             placeholder="Назва програми..."
-            className="w-full px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-sm font-bold text-white focus:outline-none focus:border-indigo-500 disabled:opacity-60"
+            className="w-full px-3 py-2 rounded-xl bg-surface border border-outline text-sm font-semibold text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary disabled:opacity-60"
           />
           <textarea
             rows={2}
@@ -1133,7 +1186,7 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
               }))
             }
             placeholder="Опис програми..."
-            className="w-full px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-xs text-gray-200 placeholder-gray-600 resize-none focus:outline-none focus:border-indigo-500 disabled:opacity-60"
+            className="w-full px-3 py-2 rounded-xl bg-surface border border-outline text-xs text-on-surface placeholder:text-on-surface-dim resize-none focus:outline-none focus:border-primary disabled:opacity-60"
           />
         </div>
 
@@ -1143,10 +1196,10 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
               key={d.temp_id || i}
               type="button"
               onClick={() => setActiveProgramDayIdx((prev) => ({ ...prev, [item.temp_id]: i }))}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition ${
+              className={`px-3 py-1.5 rounded-xl text-xs whitespace-nowrap border transition ${
                 i === dayIdx
-                  ? 'bg-indigo-600 text-white border-indigo-500'
-                  : 'bg-slate-900 text-gray-400 border-slate-800 hover:text-white'
+                  ? 'bg-primary text-on-primary border-primary font-semibold'
+                  : 'bg-surface-card text-on-surface-muted border-outline hover:text-on-surface font-medium'
               }`}
             >
               {d.title || `День ${i + 1}`}
@@ -1169,9 +1222,10 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                 }));
                 setActiveProgramDayIdx((prev) => ({ ...prev, [item.temp_id]: newIdx }));
               }}
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-dashed border-slate-700 text-gray-400 hover:text-white whitespace-nowrap"
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-dashed border-outline-strong text-on-surface-muted hover:text-on-surface hover:border-primary/50 whitespace-nowrap inline-flex items-center gap-1 transition"
             >
-              + День
+              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+              <span>День</span>
             </button>
           )}
         </div>
@@ -1196,25 +1250,38 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
       <div className="space-y-3">
         {/* Плашка отримувача */}
         {sd.assign_to_student_id ? (
-          <div className="px-3 py-2 rounded-2xl bg-fuchsia-950/30 border border-fuchsia-700/40 text-xs font-semibold text-fuchsia-200 flex items-center justify-between gap-2">
-            <span className="truncate">👤 Для учня: {sd.assign_to_student_name}</span>
+          <div className="px-3 py-2 rounded-2xl bg-surface-card border border-outline-strong text-xs font-semibold text-on-surface flex items-center justify-between gap-2">
+            <span className="truncate inline-flex items-center gap-2">
+              <User className="h-3.5 w-3.5 text-on-surface-muted flex-shrink-0" strokeWidth={1.75} />
+              <span className="truncate">Для учня: {sd.assign_to_student_name}</span>
+            </span>
             {!saved && (
               <button
                 type="button"
                 onClick={() => setNotifyByTempId((p) => ({ ...p, [item.temp_id]: !p[item.temp_id] }))}
-                className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border flex-shrink-0 ${
+                className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold border flex-shrink-0 inline-flex items-center gap-1 transition ${
                   notifyByTempId[item.temp_id]
-                    ? 'bg-fuchsia-600 text-white border-fuchsia-500'
-                    : 'bg-slate-900 text-gray-400 border-slate-700'
+                    ? 'bg-primary text-on-primary border-primary'
+                    : 'bg-surface-elevated text-on-surface-muted border-outline'
                 }`}
               >
-                {notifyByTempId[item.temp_id] ? '🔔 Сповістити' : '🔕 Тихо'}
+                {notifyByTempId[item.temp_id] ? (
+                  <>
+                    <Bell className="h-3 w-3" strokeWidth={1.75} />
+                    <span>Сповістити</span>
+                  </>
+                ) : (
+                  <>
+                    <BellOff className="h-3 w-3" strokeWidth={1.75} />
+                    <span>Тихо</span>
+                  </>
+                )}
               </button>
             )}
           </div>
         ) : (
-          <div className="px-3 py-2 rounded-2xl bg-sky-950/30 border border-sky-700/40 text-xs font-semibold text-sky-200 flex items-center gap-2">
-            <span>👤</span>
+          <div className="px-3 py-2 rounded-2xl bg-surface-card border border-outline text-xs font-semibold text-on-surface-muted flex items-center gap-2">
+            <User className="h-3.5 w-3.5 text-on-surface-muted flex-shrink-0" strokeWidth={1.75} />
             <span>Для мене</span>
           </div>
         )}
@@ -1226,21 +1293,22 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
               onOpenSession(createdSessId);
               onClose();
             }}
-            className="w-full py-2.5 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold hover:bg-emerald-600/30 transition"
+            className="w-full py-2.5 rounded-xl bg-success/10 border border-success/35 text-success text-xs font-semibold hover:bg-success/15 transition inline-flex items-center justify-center gap-1.5"
           >
-            ↗ Відкрити створене тренування
+            <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span>Відкрити створене тренування</span>
           </button>
         )}
 
         {/* Мета-дані сесії як у SessionDetailModal */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2.5">
+        <div className="bg-surface-card border border-outline rounded-2xl p-3 space-y-2.5">
           <input
             type="text"
             disabled={saved}
             value={sd.title}
             onChange={(e) => patchSession({ title: e.target.value })}
             placeholder="Назва тренування..."
-            className="w-full px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-sm font-bold text-white focus:outline-none focus:border-fuchsia-500 disabled:opacity-60"
+            className="w-full px-3 py-2 rounded-xl bg-surface border border-outline text-sm font-semibold text-on-surface placeholder:text-on-surface-dim focus:outline-none focus:border-primary disabled:opacity-60"
           />
 
           <div className="flex items-center gap-2">
@@ -1248,22 +1316,23 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
               type="button"
               disabled={saved}
               onClick={() => setDatePickerOpen(true)}
-              className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-gray-200 transition disabled:opacity-60"
+              className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-surface-elevated hover:border-outline-strong border border-outline text-xs font-semibold font-mono tabular-nums text-on-surface transition disabled:opacity-60"
             >
-              <span>📅</span>
+              <Calendar className="h-3.5 w-3.5 text-on-surface-muted" strokeWidth={1.75} />
               <span>{sd.planned_date}</span>
             </button>
             <button
               type="button"
               disabled={saved}
               onClick={() => setShowRestPickerFor(showRest ? null : item.temp_id)}
-              className={`px-3 py-2 rounded-xl border text-xs font-semibold transition disabled:opacity-60 ${
+              className={`px-3 py-2 rounded-xl border text-xs font-semibold font-mono tabular-nums transition disabled:opacity-60 inline-flex items-center gap-1.5 ${
                 showRest
-                  ? 'bg-amber-900/30 border-amber-600/60 text-amber-300'
-                  : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-gray-200'
+                  ? 'bg-surface-elevated border-primary text-on-surface'
+                  : 'bg-surface-elevated hover:border-outline-strong border-outline text-on-surface'
               }`}
             >
-              ⏱ {sd.rest_duration_seconds} с
+              <Clock className="h-3.5 w-3.5 text-on-surface-muted" strokeWidth={1.75} />
+              <span>{sd.rest_duration_seconds} с</span>
             </button>
           </div>
 
@@ -1277,10 +1346,10 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                     patchSession({ rest_duration_seconds: sec });
                     setShowRestPickerFor(null);
                   }}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+                  className={`px-2.5 py-1 rounded-lg text-xs font-mono tabular-nums font-semibold transition ${
                     sd.rest_duration_seconds === sec
-                      ? 'bg-amber-500 text-slate-950'
-                      : 'bg-slate-800 text-gray-300 border border-slate-700'
+                      ? 'bg-primary text-on-primary'
+                      : 'bg-surface text-on-surface-muted border border-outline hover:text-on-surface'
                   }`}
                 >
                   {sec}с
@@ -1297,7 +1366,7 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                     patchSession({ rest_duration_seconds: Math.max(10, Math.min(600, v)) });
                   }
                 }}
-                className="w-16 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white text-center focus:outline-none focus:border-amber-500"
+                className="w-16 px-2 py-1 rounded-lg bg-surface border border-outline text-xs font-mono tabular-nums text-on-surface text-center focus:outline-none focus:border-primary"
               />
             </div>
           )}
@@ -1308,11 +1377,11 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
             value={sd.description || ''}
             onChange={(e) => patchSession({ description: e.target.value })}
             placeholder="Опис або коментар до тренування (необов'язково)..."
-            className="w-full px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-xs text-gray-200 placeholder-gray-600 resize-none focus:outline-none focus:border-fuchsia-500 transition disabled:opacity-60"
+            className="w-full px-3 py-2 rounded-xl bg-surface border border-outline text-xs text-on-surface placeholder:text-on-surface-dim resize-none focus:outline-none focus:border-primary transition disabled:opacity-60"
           />
 
           {(sd.source_workout_day_ref || sd.source_workout_day_id) && (
-            <div className="px-2.5 py-1.5 rounded-xl bg-indigo-950/30 border border-indigo-700/30 text-[11px] text-indigo-200">
+            <div className="px-2.5 py-1.5 rounded-xl bg-surface-elevated border border-outline text-[11px] text-on-surface-muted">
               На основі: {sd.source_workout_day_ref ? `чернетка дня (${sd.source_workout_day_ref})` : `шаблон #${sd.source_workout_day_id}`}
             </div>
           )}
@@ -1391,9 +1460,10 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
           <button
             type="button"
             onClick={() => setExSelectorTarget({ kind: 'sess' })}
-            className="w-full py-3 rounded-2xl border border-dashed border-slate-700 bg-slate-900/60 hover:bg-slate-900 text-sm font-semibold text-gray-300 hover:text-white transition"
+            className="w-full py-3 rounded-2xl border border-dashed border-outline-strong bg-surface-card/60 hover:border-primary/50 text-sm font-semibold text-on-surface-muted hover:text-on-surface transition inline-flex items-center justify-center gap-1.5"
           >
-            + Додати вправу
+            <Plus className="h-4 w-4" strokeWidth={1.75} />
+            <span>Додати вправу</span>
           </button>
         )}
       </div>
@@ -1408,17 +1478,28 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
         zIndex={zIndex}
         titleNode={
           <div className="flex items-center gap-2">
-            <span className="text-sm font-bold text-white truncate">✨ ШІ-середовище</span>
+            <Sparkles className="h-4 w-4 text-on-surface flex-shrink-0" strokeWidth={1.75} />
+            <span className="text-sm font-semibold text-on-surface truncate">ШІ-середовище</span>
           </div>
         }
         headerCenter={
           <button
             type="button"
             onClick={() => onModelChange(model === 'gemini-3.5-flash-lite' ? 'gemini-helium' : 'gemini-3.5-flash-lite')}
-            className="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-[11px] font-bold text-violet-200 hover:border-violet-500 transition"
+            className="px-2.5 py-1 rounded-full bg-surface-elevated border border-outline-strong text-[11px] font-semibold text-on-surface hover:border-primary/50 transition inline-flex items-center gap-1"
             title="Перемкнути модель ШІ"
           >
-            {MODEL_LABELS[model]}
+            {model === 'gemini-3.5-flash-lite' ? (
+              <>
+                <Zap className="h-3 w-3" strokeWidth={1.75} />
+                <span>Flash-Lite</span>
+              </>
+            ) : (
+              <>
+                <Cpu className="h-3 w-3" strokeWidth={1.75} />
+                <span>Helium</span>
+              </>
+            )}
           </button>
         }
         footer={
@@ -1429,32 +1510,44 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                 value={followUpText}
                 onChange={(e) => setFollowUpText(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                     e.preventDefault();
                     handleFollowUpSend();
                   }
                 }}
                 disabled={isSendingFollowUp || isTranscribing}
                 placeholder="Уточнити чернетки або поставити питання..."
-                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-gray-500 resize-none focus:outline-none focus:border-violet-500 max-h-24"
+                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-surface-elevated border border-outline text-xs text-on-surface placeholder:text-on-surface-dim resize-none scrollbar-none focus:outline-none focus:border-primary max-h-24"
               />
               <button
                 type="button"
                 onClick={handleToggleMic}
                 disabled={isSendingFollowUp || isTranscribing}
-                className={`w-9 h-9 rounded-xl flex items-center justify-center text-base flex-shrink-0 transition ${
-                  isRecording ? 'bg-red-600 text-white animate-pulse' : 'bg-slate-800 border border-slate-700 text-gray-200'
+                aria-label={isRecording ? 'Зупинити запис' : 'Записати голос'}
+                className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 transition ${
+                  isRecording
+                    ? 'bg-danger/15 border border-danger/50 text-danger animate-pulse'
+                    : 'bg-surface-elevated border border-outline text-on-surface-muted hover:text-on-surface'
                 }`}
               >
-                {isRecording ? '⏹' : '🎙'}
+                {isRecording ? (
+                  <Square className="h-3.5 w-3.5 fill-current" strokeWidth={1.75} />
+                ) : (
+                  <Mic className="h-4 w-4" strokeWidth={1.75} />
+                )}
               </button>
               <button
                 type="button"
                 onClick={handleFollowUpSend}
                 disabled={!followUpText.trim() || isSendingFollowUp || isRecording || isTranscribing}
-                className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 disabled:opacity-40 text-white flex items-center justify-center text-sm font-bold flex-shrink-0"
+                aria-label="Відправити"
+                className="w-9 h-9 rounded-xl bg-primary text-on-primary active:opacity-85 disabled:opacity-40 flex items-center justify-center flex-shrink-0 transition"
               >
-                {isSendingFollowUp ? '…' : '➤'}
+                {isSendingFollowUp ? (
+                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                ) : (
+                  <Send className="h-4 w-4" strokeWidth={1.75} />
+                )}
               </button>
             </div>
           </div>
@@ -1462,23 +1555,27 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
       >
         <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3 pb-6">
           {toastMsg && (
-            <div className="px-3 py-2 rounded-xl bg-emerald-950/60 border border-emerald-700/50 text-xs font-semibold text-emerald-200">
-              {toastMsg}
+            <div className="px-3 py-2 rounded-xl bg-success/10 border border-success/35 text-xs font-semibold text-success flex items-center gap-2">
+              <Check className="h-3.5 w-3.5 flex-shrink-0" strokeWidth={2} />
+              <span>{toastMsg}</span>
             </div>
           )}
           {errorMsg && (
-            <div className="px-3 py-2 rounded-xl bg-red-950/60 border border-red-800/60 text-xs text-red-200">
+            <div className="px-3 py-2 rounded-xl bg-danger/10 border border-danger/35 text-xs text-danger">
               {errorMsg}
             </div>
           )}
 
           {/* Відповідь ШІ */}
-          <div className="p-3 rounded-2xl bg-violet-950/30 border border-violet-700/40 space-y-1.5">
-            <div className="flex items-center justify-between text-[10px] text-violet-300/80 font-semibold uppercase tracking-wider">
-              <span>✨ Відповідь</span>
-              <span>{modelUsed}</span>
+          <div className="p-3 rounded-2xl bg-surface-card border border-outline space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] text-on-surface-subtle font-medium">
+              <span className="inline-flex items-center gap-1">
+                <Sparkles className="h-3 w-3" strokeWidth={1.75} />
+                <span>Відповідь</span>
+              </span>
+              <span className="font-mono">{modelUsed}</span>
             </div>
-            <p className="text-xs text-violet-100 leading-relaxed whitespace-pre-wrap">{answerText}</p>
+            <p className="text-xs text-on-surface leading-relaxed whitespace-pre-wrap">{answerText}</p>
           </div>
 
           {/* Стрічка вкладок чернеток + «Зберегти все» */}
@@ -1486,7 +1583,6 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
             <>
               <div className="flex gap-1.5 overflow-x-auto pb-1">
                 {items.map((it, idx) => {
-                  const meta = KIND_META[it.kind];
                   const saved = isItemSaved(it);
                   const active = activeItem?.temp_id === it.temp_id;
                   return (
@@ -1494,15 +1590,22 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                       key={it.temp_id}
                       type="button"
                       onClick={() => setActiveTempId(it.temp_id)}
-                      className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap border flex items-center gap-1.5 transition ${
+                      className={`px-3 py-2 rounded-xl text-xs whitespace-nowrap border flex items-center gap-1.5 transition ${
                         active
-                          ? 'bg-slate-800 border-violet-500 text-white'
-                          : 'bg-slate-900 border-slate-800 text-gray-400 hover:text-white'
+                          ? 'bg-primary border-primary text-on-primary font-semibold'
+                          : 'bg-surface-card border-outline text-on-surface-muted hover:text-on-surface font-medium'
                       }`}
                     >
-                      <span>{saved ? '✓' : meta.icon}</span>
+                      {saved ? (
+                        <Check
+                          className={`h-3.5 w-3.5 flex-shrink-0 ${active ? 'text-on-primary' : 'text-success'}`}
+                          strokeWidth={2}
+                        />
+                      ) : (
+                        renderKindIcon(it.kind, 'h-3.5 w-3.5 flex-shrink-0')
+                      )}
                       <span>
-                        {idx + 1}. {it.title}
+                        <span className="font-mono tabular-nums">{idx + 1}.</span> {it.title}
                       </span>
                     </button>
                   );
@@ -1514,9 +1617,21 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                   type="button"
                   onClick={handleSaveAll}
                   disabled={savingAll || !!savingTempId}
-                  className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 text-xs font-bold text-white shadow transition"
+                  className="w-full py-2.5 rounded-2xl bg-primary text-on-primary active:opacity-85 disabled:opacity-50 text-xs font-semibold transition inline-flex items-center justify-center gap-1.5"
                 >
-                  {savingAll ? '⏳ Зберігаю ланцюжок...' : `✓ Зберегти все (${unsavedItems.length})`}
+                  {savingAll ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
+                      <span>Зберігаю ланцюжок...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check className="h-3.5 w-3.5" strokeWidth={2} />
+                      <span>
+                        Зберегти все (<span className="font-mono tabular-nums">{unsavedItems.length}</span>)
+                      </span>
+                    </>
+                  )}
                 </button>
               )}
 
@@ -1524,8 +1639,24 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
               {activeItem && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${KIND_META[activeItem.kind].color}`}>
-                      {isItemSaved(activeItem) ? '✓ Збережено' : KIND_META[activeItem.kind].badge}
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border inline-flex items-center gap-1.5 ${
+                        isItemSaved(activeItem)
+                          ? 'bg-success/10 border-success/35 text-success'
+                          : KIND_META[activeItem.kind].color
+                      }`}
+                    >
+                      {isItemSaved(activeItem) ? (
+                        <>
+                          <Check className="h-3 w-3" strokeWidth={2} />
+                          <span>Збережено</span>
+                        </>
+                      ) : (
+                        <>
+                          {renderKindIcon(activeItem.kind, 'h-3 w-3')}
+                          <span>{KIND_META[activeItem.kind].badge}</span>
+                        </>
+                      )}
                     </span>
                     <div className="flex items-center gap-1.5">
                       {!isItemSaved(activeItem) && (
@@ -1534,9 +1665,16 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                             type="button"
                             onClick={() => handleSaveOne(activeItem)}
                             disabled={!!savingTempId || savingAll}
-                            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-bold text-white transition"
+                            className="px-3 py-1.5 rounded-xl bg-primary text-on-primary active:opacity-85 disabled:opacity-50 text-xs font-semibold transition inline-flex items-center gap-1.5"
                           >
-                            {savingTempId === activeItem.temp_id ? '⏳...' : '✓ Зберегти'}
+                            {savingTempId === activeItem.temp_id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
+                            ) : (
+                              <>
+                                <Check className="h-3.5 w-3.5" strokeWidth={2} />
+                                <span>Зберегти</span>
+                              </>
+                            )}
                           </button>
                           <button
                             type="button"
@@ -1546,10 +1684,11 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                               setActiveTempId(next[0]?.temp_id ?? null);
                             }}
                             disabled={!!savingTempId || savingAll}
-                            className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-red-900/40 text-gray-400 hover:text-red-300 text-xs transition"
+                            className="w-8 h-8 rounded-xl bg-surface-elevated border border-outline hover:border-danger/40 hover:text-danger text-on-surface-muted flex items-center justify-center transition disabled:opacity-50"
                             title="Прибрати чернетку"
+                            aria-label="Прибрати чернетку"
                           >
-                            ✕
+                            <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                           </button>
                         </>
                       )}
@@ -1662,12 +1801,13 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
           onClick={() => setConfirmClose(false)}
         >
           <div
-            className="bg-slate-900 border border-slate-700 rounded-3xl p-6 w-full max-w-sm shadow-2xl"
+            className="bg-surface-card border border-outline-strong rounded-3xl p-6 w-full max-w-sm shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <p className="text-center text-white font-bold text-base mb-1">Закрити ШІ-середовище?</p>
-            <p className="text-center text-gray-400 text-xs mb-5">
-              Лишилось незбережених чернеток: {unsavedItems.length}.
+            <p className="text-center text-on-surface font-semibold text-base mb-1">Закрити ШІ-середовище?</p>
+            <p className="text-center text-on-surface-muted text-xs mb-5">
+              Лишилось незбережених чернеток:{' '}
+              <span className="font-mono tabular-nums text-on-surface">{unsavedItems.length}</span>.
             </p>
             <div className="flex flex-col gap-2">
               <button
@@ -1676,14 +1816,14 @@ export const AiWorkspaceModal: React.FC<AiWorkspaceModalProps> = ({
                   setConfirmClose(false);
                   onClose();
                 }}
-                className="w-full py-3 rounded-2xl text-sm font-bold bg-red-600 hover:bg-red-500 text-white transition"
+                className="w-full py-3 rounded-2xl text-sm font-semibold bg-danger/15 border border-danger/45 text-danger hover:bg-danger/25 transition"
               >
                 Так, закрити
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmClose(false)}
-                className="w-full py-2.5 rounded-2xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 text-gray-300 border border-slate-700 transition"
+                className="w-full py-2.5 rounded-2xl text-sm font-semibold bg-surface-elevated border border-outline-strong text-on-surface transition"
               >
                 Повернутись
               </button>

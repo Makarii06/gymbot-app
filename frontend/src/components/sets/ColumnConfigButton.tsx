@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Check, SlidersHorizontal } from 'lucide-react';
 import { haptic } from '../../hooks/useTelegram';
 import { countActiveColumns, SetColumns } from '../../utils/format';
 
@@ -13,31 +14,26 @@ const COLUMN_ITEMS: Array<{
   key: keyof SetColumns;
   label: string;
   hint: string;
-  accent: string;
 }> = [
   {
     key: 'reps',
     label: 'Повтори',
     hint: 'кількість або діапазон 8-12',
-    accent: 'text-blue-400',
   },
   {
     key: 'weight',
     label: 'Вага (кг)',
     hint: 'навантаження в кілограмах',
-    accent: 'text-emerald-400',
   },
   {
     key: 'duration',
     label: 'Час (сек)',
     hint: 'тривалість у секундах',
-    accent: 'text-cyan-400',
   },
   {
     key: 'rpe',
     label: 'RPE',
     hint: 'важкість за шкалою 1–10',
-    accent: 'text-violet-400',
   },
 ];
 
@@ -87,22 +83,11 @@ export const ColumnConfigButton: React.FC<ColumnConfigButtonProps> = ({
         aria-label="Налаштувати колонки"
         className={`w-7 h-7 flex-shrink-0 rounded-lg border flex items-center justify-center transition ${
           hasExtra
-            ? 'bg-violet-500/15 text-violet-300 border-violet-500/35 hover:bg-violet-500/25'
-            : 'bg-slate-800 text-gray-400 border-slate-700 hover:text-gray-200 hover:border-slate-600'
+            ? 'bg-surface-elevated border-primary/45 text-primary'
+            : 'bg-surface-elevated border-outline text-on-surface-muted hover:text-primary hover:border-outline-strong'
         } ${disabled ? 'opacity-40 cursor-default' : 'cursor-pointer'}`}
       >
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 16 16"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          aria-hidden="true"
-        >
-          <rect x="2" y="2.5" width="3" height="11" rx="0.8" stroke="currentColor" strokeWidth="1.4" />
-          <rect x="6.5" y="2.5" width="3" height="11" rx="0.8" stroke="currentColor" strokeWidth="1.4" />
-          <rect x="11" y="2.5" width="3" height="11" rx="0.8" stroke="currentColor" strokeWidth="1.4" />
-        </svg>
+        <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.75} />
       </button>
 
       {menuPos &&
@@ -115,11 +100,11 @@ export const ColumnConfigButton: React.FC<ColumnConfigButtonProps> = ({
             }}
           >
             <div
-              className="fixed w-60 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-1.5 space-y-1 text-white"
+              className="fixed w-60 bg-surface-elevated border border-outline-strong rounded-xl shadow-2xl p-1.5 space-y-1 text-on-surface"
               style={{ top: menuPos.top, left: menuPos.left, animation: 'fadeInScale 0.14s ease-out' }}
               onClick={(e) => e.stopPropagation()}
             >
-              <p className="px-2.5 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+              <p className="px-2.5 pt-1 pb-0.5 text-[11px] font-medium text-on-surface-subtle">
                 Колонки підходів
               </p>
               {COLUMN_ITEMS.map((item) => {
@@ -131,24 +116,24 @@ export const ColumnConfigButton: React.FC<ColumnConfigButtonProps> = ({
                     type="button"
                     disabled={isLastActive}
                     onClick={() => handleToggle(item.key)}
-                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition ${
-                      isOn ? 'bg-slate-800/90 text-white' : 'hover:bg-slate-800/60 text-gray-400'
+                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition ${
+                      isOn ? 'bg-surface-card text-on-surface' : 'hover:bg-surface-card/70 text-on-surface-muted'
                     } ${isLastActive ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
                   >
                     <span
-                      className={`w-5 h-5 rounded-md border flex items-center justify-center text-xs font-bold flex-shrink-0 transition ${
+                      className={`w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 transition ${
                         isOn
-                          ? 'bg-blue-600/25 border-blue-500/50 text-blue-300'
-                          : 'bg-slate-900 border-slate-700 text-transparent'
+                          ? 'bg-primary border-primary text-on-primary'
+                          : 'bg-surface border-outline text-transparent'
                       }`}
                     >
-                      ✓
+                      <Check className="h-3 w-3" strokeWidth={2.5} />
                     </span>
                     <div className="flex-1 min-w-0">
-                      <p className={`text-xs font-semibold leading-tight ${isOn ? item.accent : 'text-gray-300'}`}>
+                      <p className={`text-xs font-semibold leading-tight ${isOn ? 'text-on-surface' : 'text-on-surface-muted'}`}>
                         {item.label}
                       </p>
-                      <p className="text-[10px] text-gray-500 leading-tight mt-0.5">{item.hint}</p>
+                      <p className="text-[10px] text-on-surface-subtle leading-tight mt-0.5">{item.hint}</p>
                     </div>
                   </button>
                 );

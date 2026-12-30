@@ -1,5 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  AlertTriangle,
+  Camera,
+  Check,
+  Clock,
+  Film,
+  Loader2,
+  Plus,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { api } from '../../api';
 import type {
   AiExerciseDraft,
@@ -49,36 +61,49 @@ const SaveConfirmDialog: React.FC<SaveConfirmDialogProps> = ({
   zIndex = 400,
 }) => (
   <div
-    className="fixed inset-0 bg-black/80 flex items-center justify-center backdrop-blur-sm px-6 pointer-events-auto"
+    className="fixed inset-0 bg-black/80 flex items-center justify-center backdrop-blur-[2px] px-6 pointer-events-auto"
     style={{ zIndex }}
     data-modal-layer=""
     data-modal-z={zIndex}
     onClick={onCancel}
   >
     <div
-      className="bg-slate-900 border border-slate-700 rounded-3xl p-6 w-full max-w-sm shadow-2xl"
+      className="bg-surface-card border border-outline rounded-2xl p-6 w-full max-w-sm shadow-2xl"
       style={{ animation: 'fadeInScale 0.18s ease-out' }}
       onClick={(e) => e.stopPropagation()}
     >
-      <p className="text-center text-white font-bold text-base mb-1">Зберегти зміни?</p>
-      <p className="text-center text-gray-500 text-xs mb-5">Незбережені зміни будуть втрачені</p>
+      <p className="text-center text-on-surface font-semibold text-base mb-1">Зберегти зміни?</p>
+      <p className="text-center text-on-surface-subtle text-xs mb-5">Незбережені зміни будуть втрачені</p>
       <div className="flex flex-col gap-2">
         <button
+          type="button"
           onClick={onSave}
           disabled={isSaving}
-          className="w-full py-3 rounded-2xl font-bold text-sm bg-blue-600 hover:bg-blue-500 disabled:opacity-50 transition"
+          className="w-full py-3 rounded-xl font-semibold text-sm bg-primary text-on-primary hover:opacity-90 disabled:opacity-50 transition inline-flex items-center justify-center gap-1.5"
         >
-          {isSaving ? '⏳ Збереження...' : '✓ Так, зберегти'}
+          {isSaving ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+              <span>Збереження...</span>
+            </>
+          ) : (
+            <>
+              <Check className="h-4 w-4" strokeWidth={2.25} />
+              <span>Так, зберегти</span>
+            </>
+          )}
         </button>
         <button
+          type="button"
           onClick={onDiscard}
-          className="w-full py-3 rounded-2xl font-bold text-sm bg-slate-800 hover:bg-slate-700 text-gray-300 border border-slate-700 transition"
+          className="w-full py-3 rounded-xl font-medium text-sm bg-surface-elevated hover:border-outline-strong text-on-surface border border-outline transition"
         >
           Ні, скасувати зміни
         </button>
         <button
+          type="button"
           onClick={onCancel}
-          className="w-full py-2 text-xs text-gray-600 hover:text-gray-400 transition"
+          className="w-full py-2 text-xs text-on-surface-subtle hover:text-on-surface transition"
         >
           Повернутись до редагування
         </button>
@@ -520,7 +545,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
     );
   };
 
-  const title = isEdit ? '✏️ Редагування вправи' : '✨ Нова вправа';
+  const title = isEdit ? 'Редагування вправи' : 'Нова вправа';
 
   return (
     <>
@@ -534,28 +559,35 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
         zIndex={zIndex}
         footer={
           <button
+            type="button"
             onClick={handleSubmit}
             disabled={!name.trim() || isLoading}
-            className="w-full py-3.5 rounded-2xl font-bold text-sm bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 disabled:text-gray-500 transition"
+            className="w-full py-3.5 rounded-xl font-semibold text-sm bg-primary hover:opacity-90 text-on-primary disabled:bg-surface-elevated disabled:text-on-surface-dim transition inline-flex items-center justify-center gap-1.5"
           >
-            {isLoading
-              ? '⏳ Збереження...'
-              : isEdit
-              ? '✓ Зберегти зміни'
-              : '✓ Зберегти вправу'}
+            {isLoading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                <span>Збереження...</span>
+              </>
+            ) : (
+              <>
+                <Check className="h-4 w-4" strokeWidth={2.25} />
+                <span>{isEdit ? 'Зберегти зміни' : 'Зберегти вправу'}</span>
+              </>
+            )}
           </button>
         }
       >
         {/* Вкладки */}
-        <div className="px-4 pt-3 pb-2 bg-slate-950 sticky top-0 z-10 border-b border-slate-800/70">
-          <div className="flex bg-slate-900 border border-slate-800 p-1 rounded-2xl gap-1">
+        <div className="px-4 pt-3 pb-2 bg-surface-card/95 backdrop-blur-md sticky top-0 z-10 border-b border-outline">
+          <div className="flex bg-surface border border-outline p-1 rounded-xl gap-1">
             <button
               type="button"
               onClick={() => setActiveTab('basic')}
-              className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+              className={`flex-1 py-2 rounded-lg text-label-sm transition ${
                 activeTab === 'basic'
-                  ? 'bg-slate-800 text-white'
-                  : 'text-gray-500 hover:text-white'
+                  ? 'bg-primary text-on-primary font-semibold'
+                  : 'text-on-surface-subtle hover:text-on-surface'
               }`}
             >
               Основне
@@ -563,15 +595,21 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('muscles')}
-              className={`flex-1 py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+              className={`flex-1 py-2 rounded-lg text-label-sm transition flex items-center justify-center gap-1.5 ${
                 activeTab === 'muscles'
-                  ? 'bg-slate-800 text-white'
-                  : 'text-gray-500 hover:text-white'
+                  ? 'bg-primary text-on-primary font-semibold'
+                  : 'text-on-surface-subtle hover:text-on-surface'
               }`}
             >
-              <span>М'язи</span>
+              <span>М&apos;язи</span>
               {muscles.length > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-teal-500/20 text-teal-300">
+                <span
+                  className={`px-1.5 py-0.5 rounded-full font-mono text-[10px] font-semibold tabular-nums ${
+                    activeTab === 'muscles'
+                      ? 'bg-on-primary/15 text-on-primary'
+                      : 'bg-surface-elevated border border-outline-strong text-on-surface'
+                  }`}
+                >
                   {muscles.length}
                 </span>
               )}
@@ -583,31 +621,31 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
           <div className="p-4 space-y-4 pb-8">
             {/* Назва */}
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1.5 uppercase tracking-wider">
-                Назва вправи <span className="text-red-400">*</span>
+              <label className="block text-xs font-medium text-on-surface-muted mb-1.5">
+                Назва вправи <span className="text-danger">*</span>
               </label>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="напр: Жим гантелей на похилій"
-                className="w-full px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white text-sm placeholder-gray-500 focus:outline-none focus:border-blue-500 transition"
+                className="w-full px-3.5 py-3 bg-surface border border-outline rounded-xl text-on-surface text-sm placeholder:text-on-surface-dim focus:outline-none focus:border-primary transition"
               />
             </div>
 
             {/* Тип обліку (reps / duration) */}
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1.5 uppercase tracking-wider">
+              <label className="block text-xs font-medium text-on-surface-muted mb-1.5">
                 Тип обліку
               </label>
-              <div className="flex bg-slate-900 border border-slate-800 p-1 rounded-2xl gap-1">
+              <div className="flex bg-surface border border-outline p-1 rounded-xl gap-1">
                 <button
                   type="button"
                   onClick={() => setTrackingType('reps')}
-                  className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+                  className={`flex-1 py-2 rounded-lg text-label-sm transition ${
                     trackingType === 'reps'
-                      ? 'bg-teal-600 text-white'
-                      : 'text-gray-400 hover:text-white'
+                      ? 'bg-primary text-on-primary font-semibold'
+                      : 'text-on-surface-subtle hover:text-on-surface'
                   }`}
                 >
                   Повтори
@@ -615,20 +653,21 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setTrackingType('duration')}
-                  className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+                  className={`flex-1 py-2 rounded-lg text-label-sm transition inline-flex items-center justify-center gap-1.5 ${
                     trackingType === 'duration'
-                      ? 'bg-teal-600 text-white'
-                      : 'text-gray-400 hover:text-white'
+                      ? 'bg-primary text-on-primary font-semibold'
+                      : 'text-on-surface-subtle hover:text-on-surface'
                   }`}
                 >
-                  ⏱ На час
+                  <Clock className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>На час</span>
                 </button>
               </div>
             </div>
 
             {/* Короткий опис */}
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1.5 uppercase tracking-wider">
+              <label className="block text-xs font-medium text-on-surface-muted mb-1.5">
                 Опис
               </label>
               <textarea
@@ -636,13 +675,13 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Короткий опис вправи..."
                 rows={2}
-                className="w-full px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white text-sm placeholder-gray-500 focus:outline-none focus:border-blue-500 transition resize-none"
+                className="w-full px-3.5 py-3 bg-surface border border-outline rounded-xl text-on-surface text-sm placeholder:text-on-surface-dim focus:outline-none focus:border-primary transition resize-none"
               />
             </div>
 
             {/* Деталі / техніка */}
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1.5 uppercase tracking-wider">
+              <label className="block text-xs font-medium text-on-surface-muted mb-1.5">
                 Деталі
               </label>
               <textarea
@@ -650,42 +689,46 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
                 onChange={(e) => setDetails(e.target.value)}
                 placeholder="Детальна техніка виконання, типові помилки, дихання..."
                 rows={3}
-                className="w-full px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white text-sm placeholder-gray-500 focus:outline-none focus:border-blue-500 transition resize-none"
+                className="w-full px-3.5 py-3 bg-surface border border-outline rounded-xl text-on-surface text-sm placeholder:text-on-surface-dim focus:outline-none focus:border-primary transition resize-none"
               />
             </div>
 
             {/* Теги */}
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1.5 uppercase tracking-wider">
+              <label className="block text-xs font-medium text-on-surface-muted mb-1.5">
                 Теги
               </label>
               <div className="flex flex-wrap gap-2 min-h-[36px] items-center">
                 {tags.map((tag) => (
                   <span
                     key={tag.id}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-500/20 text-blue-400 text-xs rounded-full border border-blue-500/30"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-surface-elevated text-on-surface text-xs rounded-full border border-outline-strong"
                   >
                     {tag.name}
                     <button
+                      type="button"
                       onClick={() => setTags((prev) => prev.filter((t) => t.id !== tag.id))}
-                      className="text-blue-400/70 hover:text-red-400 transition ml-0.5 leading-none"
+                      className="text-on-surface-muted hover:text-danger transition ml-0.5 leading-none"
+                      aria-label={`Видалити тег ${tag.name}`}
                     >
-                      ×
+                      <X className="h-3 w-3" strokeWidth={2} />
                     </button>
                   </span>
                 ))}
                 <button
+                  type="button"
                   onClick={() => setIsTagPickerOpen(true)}
-                  className="inline-flex items-center justify-center w-7 h-7 rounded-full border-2 border-dashed border-slate-700 text-gray-500 hover:border-blue-500 hover:text-blue-400 transition text-lg leading-none"
+                  className="inline-flex items-center justify-center w-7 h-7 rounded-full border border-dashed border-outline-strong text-on-surface-muted hover:border-primary hover:text-primary transition"
+                  aria-label="Додати тег"
                 >
-                  +
+                  <Plus className="h-3.5 w-3.5" strokeWidth={2} />
                 </button>
               </div>
             </div>
 
             {/* Медіа */}
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-2 uppercase tracking-wider">
+              <label className="block text-xs font-medium text-on-surface-muted mb-2">
                 Фото / Відео
               </label>
               <div className="flex gap-2 overflow-x-auto pb-1" data-vaul-no-drag>
@@ -694,7 +737,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
                   return (
                     <div
                       key={m.id}
-                      className="relative flex-shrink-0 w-24 h-24 rounded-2xl overflow-hidden"
+                      className="relative flex-shrink-0 w-24 h-24 rounded-xl overflow-hidden border border-outline"
                     >
                       {m.media_type === 'image' ? (
                         <img
@@ -705,23 +748,27 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
                         />
                       ) : (
                         <div
-                          className="w-full h-full bg-slate-800 flex flex-col items-center justify-center text-2xl cursor-pointer"
+                          className="w-full h-full bg-surface-elevated flex flex-col items-center justify-center gap-1 cursor-pointer"
                           onClick={() => setLightboxIdx(i)}
                         >
-                          🎥
-                          <span className="text-[9px] text-gray-500 mt-1">Відео</span>
+                          <Film className="h-6 w-6 text-on-surface-muted" strokeWidth={1.5} />
+                          <span className="text-[10px] text-on-surface-subtle">Відео</span>
                         </div>
                       )}
                       <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           handleDeleteMediaClick(m.id);
                         }}
-                        className={`absolute top-1 right-1 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition ${
-                          isConfirm ? 'bg-red-600 text-white scale-110' : 'bg-black/60 text-white'
+                        className={`absolute top-1 right-1 w-6 h-6 rounded-full flex items-center justify-center transition ${
+                          isConfirm
+                            ? 'bg-danger text-on-surface scale-110'
+                            : 'bg-black/65 border border-white/15 text-white'
                         }`}
+                        aria-label="Видалити медіа"
                       >
-                        ✕
+                        <X className="h-3.5 w-3.5" strokeWidth={2} />
                       </button>
                     </div>
                   );
@@ -730,36 +777,39 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
                 {pendingMedia.map((pm) => (
                   <div
                     key={pm.id}
-                    className="relative flex-shrink-0 w-24 h-24 rounded-2xl overflow-hidden border border-blue-500/40"
+                    className="relative flex-shrink-0 w-24 h-24 rounded-xl overflow-hidden border border-outline-strong"
                   >
                     {pm.mediaType === 'image' ? (
                       <img src={pm.previewUrl} alt="" className="w-full h-full object-cover" />
                     ) : (
-                      <div className="w-full h-full bg-slate-800 flex flex-col items-center justify-center text-2xl">
-                        🎥
-                        <span className="text-[9px] text-blue-300 mt-1">Готово</span>
+                      <div className="w-full h-full bg-surface-elevated flex flex-col items-center justify-center gap-1">
+                        <Film className="h-6 w-6 text-on-surface-muted" strokeWidth={1.5} />
+                        <span className="text-[10px] text-on-surface-muted">Готово</span>
                       </div>
                     )}
                     <button
+                      type="button"
                       onClick={() => handleRemovePendingMedia(pm.id)}
-                      className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 text-white flex items-center justify-center text-xs font-bold"
+                      className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/65 border border-white/15 text-white flex items-center justify-center"
+                      aria-label="Прибрати медіа"
                     >
-                      ✕
+                      <X className="h-3.5 w-3.5" strokeWidth={2} />
                     </button>
                   </div>
                 ))}
 
                 <button
+                  type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploadingMedia}
-                  className="flex-shrink-0 w-24 h-24 rounded-2xl border-2 border-dashed border-slate-700 hover:border-blue-500 flex flex-col items-center justify-center gap-1 text-gray-500 hover:text-blue-400 transition"
+                  className="flex-shrink-0 w-24 h-24 rounded-xl border border-dashed border-outline-strong bg-surface hover:border-primary/50 flex flex-col items-center justify-center gap-1.5 text-on-surface-muted hover:text-primary transition"
                 >
                   {uploadingMedia ? (
-                    <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+                    <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
                   ) : (
                     <>
-                      <span className="text-xl">📷</span>
-                      <span className="text-[10px]">Додати</span>
+                      <Camera className="h-5 w-5" strokeWidth={1.5} />
+                      <span className="text-[10px] font-medium">Додати</span>
                     </>
                   )}
                 </button>
@@ -805,7 +855,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
 
             {/* Особиста нотатка */}
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1.5 uppercase tracking-wider">
+              <label className="block text-xs font-medium text-on-surface-muted mb-1.5">
                 Особиста нотатка
               </label>
               <textarea
@@ -813,28 +863,31 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
                 onChange={(e) => setPersonalNote(e.target.value)}
                 placeholder="Налаштування тренажера, хват, власні підказки..."
                 rows={2}
-                className="w-full px-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-white text-sm placeholder-gray-500 focus:outline-none focus:border-blue-500 transition resize-none"
+                className="w-full px-3.5 py-3 bg-surface border border-outline rounded-xl text-on-surface text-sm placeholder:text-on-surface-dim focus:outline-none focus:border-primary transition resize-none"
               />
             </div>
 
             {/* Системна вправа (тільки для адмінів) */}
             {canMakeSystem && (
-              <label className="flex items-center gap-3 p-3 bg-slate-900 rounded-2xl cursor-pointer border border-slate-800 hover:border-slate-700 transition">
+              <label className="flex items-center gap-3 p-3 bg-surface rounded-xl cursor-pointer border border-outline hover:border-outline-strong transition">
                 <div
                   className={`w-10 h-6 rounded-full transition-colors flex-shrink-0 relative ${
-                    isSystem ? 'bg-amber-500' : 'bg-slate-700'
+                    isSystem ? 'bg-primary' : 'bg-outline-strong'
                   }`}
                   onClick={() => setIsSystem(!isSystem)}
                 >
                   <div
-                    className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-all ${
-                      isSystem ? 'left-[18px]' : 'left-0.5'
+                    className={`absolute top-0.5 w-5 h-5 rounded-full shadow transition-[left,background-color] ${
+                      isSystem ? 'bg-on-primary left-[18px]' : 'bg-on-surface left-0.5'
                     }`}
                   />
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-white">⭐ Системна вправа</p>
-                  <p className="text-xs text-gray-500">
+                  <p className="text-sm font-semibold text-on-surface inline-flex items-center gap-1.5">
+                    <Star className="h-3.5 w-3.5 text-on-surface-muted" strokeWidth={1.5} />
+                    <span>Системна вправа</span>
+                  </p>
+                  <p className="text-xs text-on-surface-subtle">
                     Доступна в базовій бібліотеці всім користувачам
                   </p>
                 </div>
@@ -843,16 +896,25 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
 
             {isEdit && (
               <button
+                type="button"
                 onClick={handleDeleteExercise}
-                className={`w-full py-2.5 rounded-2xl font-bold text-xs transition border ${
+                className={`w-full py-2.5 rounded-xl font-semibold text-xs transition border inline-flex items-center justify-center gap-1.5 ${
                   confirmDeleteEx
-                    ? 'bg-red-600 border-red-500 text-white'
-                    : 'bg-transparent border-slate-800 text-gray-500 hover:border-red-800 hover:text-red-400'
+                    ? 'bg-danger/20 border-danger/55 text-danger'
+                    : 'bg-danger/8 border-danger/30 text-danger hover:bg-danger/15'
                 }`}
               >
-                {confirmDeleteEx
-                  ? '⚠️ Натисніть ще раз для підтвердження'
-                  : '🗑 Видалити вправу'}
+                {confirmDeleteEx ? (
+                  <>
+                    <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    <span>Натисніть ще раз для підтвердження</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    <span>Видалити вправу</span>
+                  </>
+                )}
               </button>
             )}
           </div>
@@ -861,10 +923,10 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
         {activeTab === 'muscles' && (
           <div className="p-4 space-y-4 pb-8">
             {/* Жива мапа тіла */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3">
+            <div className="bg-surface border border-outline rounded-2xl p-3">
               <BodyMapSvg
                 highlights={liveHighlights}
-                accentColor="#14b8a6"
+                accentColor="#FAFAFA"
                 views="both"
                 showLabels
                 className="w-full h-auto max-w-[300px] mx-auto"
@@ -874,14 +936,15 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
             <button
               type="button"
               onClick={() => setIsMusclePickerOpen(true)}
-              className="w-full py-3 rounded-2xl border-2 border-dashed border-slate-700 hover:border-teal-500 text-xs font-bold text-teal-400 transition"
+              className="w-full py-3 rounded-xl border border-dashed border-outline-strong bg-surface hover:border-primary/50 text-xs font-semibold text-on-surface transition inline-flex items-center justify-center gap-1.5"
             >
-              + Додати м'яз
+              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+              <span>Додати м&apos;яз</span>
             </button>
 
             {muscles.length === 0 ? (
-              <p className="text-center text-xs text-gray-500 py-4">
-                Додайте конкретні м'язи (з 31 листка), щоб бачити навантаження у статистиці
+              <p className="text-center text-xs text-on-surface-subtle py-4">
+                Додайте конкретні м&apos;язи (з 31 листка), щоб бачити навантаження у статистиці
               </p>
             ) : (
               <div className="space-y-2.5">
@@ -893,15 +956,15 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
                   return (
                     <div
                       key={m.muscleGroup.id}
-                      className="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2.5"
+                      className="bg-surface border border-outline rounded-2xl p-3 space-y-2.5"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-sm font-bold text-white leading-tight">
+                          <p className="text-sm font-semibold text-on-surface leading-tight">
                             {m.muscleGroup.name}
                           </p>
                           {parentName && (
-                            <p className="text-[10px] text-gray-500 mt-0.5">{parentName}</p>
+                            <p className="text-[11px] text-on-surface-subtle mt-0.5">{parentName}</p>
                           )}
                         </div>
                         <button
@@ -911,28 +974,24 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
                               prev.filter((x) => x.muscleGroup.id !== m.muscleGroup.id)
                             )
                           }
-                          className="w-7 h-7 rounded-full bg-slate-800 hover:bg-red-900/30 text-gray-400 hover:text-red-400 flex items-center justify-center text-xs transition flex-shrink-0"
+                          className="w-7 h-7 rounded-lg border border-outline bg-surface-elevated hover:border-danger/35 text-on-surface-muted hover:text-danger flex items-center justify-center transition flex-shrink-0"
                           aria-label="Прибрати м'яз"
                         >
-                          ×
+                          <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                         </button>
                       </div>
 
                       {/* Вибір ролі */}
-                      <div className="flex bg-slate-950 border border-slate-800 p-0.5 rounded-xl gap-0.5">
+                      <div className="flex bg-surface-card border border-outline p-0.5 rounded-xl gap-0.5">
                         {ROLES.map((r) => (
                           <button
                             key={r}
                             type="button"
                             onClick={() => updateMuscleRole(m.muscleGroup.id, r)}
-                            className={`flex-1 py-1.5 rounded-lg text-[11px] font-semibold transition ${
+                            className={`flex-1 py-1.5 rounded-lg text-[11px] transition ${
                               m.role === r
-                                ? r === 'primary'
-                                  ? 'bg-teal-500/25 text-teal-300'
-                                  : r === 'secondary'
-                                  ? 'bg-teal-500/15 text-teal-200'
-                                  : 'bg-slate-700 text-slate-200'
-                                : 'text-gray-500 hover:text-gray-300'
+                                ? 'bg-primary text-on-primary font-semibold'
+                                : 'text-on-surface-subtle hover:text-on-surface'
                             }`}
                           >
                             {ROLE_LABELS[r]}
@@ -942,7 +1001,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
 
                       {/* Коефіцієнт активації */}
                       <div className="flex items-center gap-3" data-vaul-no-drag>
-                        <span className="text-[10px] text-gray-500 uppercase tracking-wider flex-shrink-0">
+                        <span className="text-[11px] text-on-surface-subtle flex-shrink-0">
                           Вага
                         </span>
                         <input
@@ -954,9 +1013,9 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
                           onChange={(e) =>
                             updateMuscleWeight(m.muscleGroup.id, parseFloat(e.target.value))
                           }
-                          className="flex-1 accent-teal-500 cursor-pointer"
+                          className="flex-1 accent-white cursor-pointer"
                         />
-                        <span className="w-10 text-right font-mono text-xs font-bold text-teal-400 flex-shrink-0">
+                        <span className="w-10 text-right font-mono text-xs font-semibold text-on-surface tabular-nums flex-shrink-0">
                           {formatNum(m.activationWeight.toFixed(2))}
                         </span>
                       </div>

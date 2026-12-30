@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
+import { Cpu, Loader2, Mic, Send, Sparkles, Square, X, Zap } from 'lucide-react';
 import { api } from '../../api';
 import { haptic, useTelegramBackButton } from '../../hooks/useTelegram';
 import type { AiModelName, AiWorkspaceDraftItem } from '../../types';
@@ -274,9 +275,9 @@ export const AiAssistantLauncher: React.FC = () => {
               setIsOverlayOpen(true);
             }}
             aria-label="Відкрити ШІ-помічник"
-            className="pointer-events-auto w-14 h-14 rounded-full bg-gradient-to-br from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 active:scale-95 text-white shadow-lg shadow-violet-900/50 border border-white/15 flex items-center justify-center text-2xl transition"
+            className="pointer-events-auto w-14 h-14 rounded-full bg-primary text-on-primary border border-outline-strong shadow-lg active:scale-95 flex items-center justify-center transition"
           >
-            ✨
+            <Sparkles className="h-6 w-6" strokeWidth={1.75} />
           </button>
         </div>
       )}
@@ -291,87 +292,89 @@ export const AiAssistantLauncher: React.FC = () => {
             onClick={closeOverlay}
           >
             <div
-              className="w-full max-w-md mx-auto px-4 pt-3 transition-all"
+              className="w-full max-w-md mx-auto px-4 pt-3"
               style={{
                 paddingBottom:
                   'calc(1.25rem + var(--kb-inset, 0px) + var(--tg-safe-area-inset-bottom, 0px))',
               }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="bg-slate-900/95 border border-slate-700/80 rounded-3xl p-3.5 shadow-2xl space-y-2.5">
+              <div className="bg-surface-card/95 backdrop-blur-md border border-outline-strong rounded-3xl p-3.5 shadow-2xl space-y-2.5">
                 <div className="flex items-center justify-between gap-2 px-1">
-                  <span className="text-xs font-bold text-violet-300 flex items-center gap-1.5">
-                    <span>✨</span>
+                  <span className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5 text-on-surface" strokeWidth={1.75} />
                     <span>ШІ-помічник</span>
                   </span>
                   <div className="flex items-center gap-1.5">
-                    <div className="flex bg-slate-950 border border-slate-800 rounded-full p-0.5 text-[10px] font-bold">
+                    <div className="flex bg-surface border border-outline rounded-full p-0.5 text-[11px] font-medium">
                       <button
                         type="button"
                         onClick={() => handleModelChange('gemini-3.5-flash-lite')}
-                        className={`px-2 py-0.5 rounded-full transition ${
+                        className={`px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 transition ${
                           selectedModel === 'gemini-3.5-flash-lite'
-                            ? 'bg-violet-600 text-white'
-                            : 'text-gray-400 hover:text-white'
+                            ? 'bg-primary text-on-primary font-semibold'
+                            : 'text-on-surface-muted hover:text-on-surface'
                         }`}
                       >
-                        ⚡ Lite
+                        <Zap className="h-3 w-3" strokeWidth={1.75} />
+                        <span>Lite</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => handleModelChange('gemini-helium')}
-                        className={`px-2 py-0.5 rounded-full transition ${
+                        className={`px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 transition ${
                           selectedModel === 'gemini-helium'
-                            ? 'bg-fuchsia-600 text-white'
-                            : 'text-gray-400 hover:text-white'
+                            ? 'bg-primary text-on-primary font-semibold'
+                            : 'text-on-surface-muted hover:text-on-surface'
                         }`}
                       >
-                        🚀 Helium
+                        <Cpu className="h-3 w-3" strokeWidth={1.75} />
+                        <span>Helium</span>
                       </button>
                     </div>
                     <button
                       type="button"
                       onClick={closeOverlay}
-                      className="w-7 h-7 rounded-full bg-slate-800 text-gray-400 hover:text-white flex items-center justify-center text-xs transition"
+                      className="w-7 h-7 rounded-full bg-surface-elevated border border-outline text-on-surface-muted hover:text-on-surface flex items-center justify-center transition"
                       aria-label="Закрити"
                     >
-                      ✕
+                      <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </button>
                   </div>
                 </div>
 
                 {errorMsg && (
-                  <div className="px-3 py-2 rounded-2xl bg-red-950/60 border border-red-800/60 text-xs text-red-200 leading-relaxed">
+                  <div className="px-3 py-2 rounded-2xl bg-danger/10 border border-danger/35 text-xs text-danger leading-relaxed">
                     {errorMsg}
                   </div>
                 )}
 
                 {!errorMsg && (
-                  <p className="text-[11px] text-gray-400 px-1 leading-snug">
+                  <p className="text-[11px] text-on-surface-subtle px-1 leading-snug">
                     Можна одним запитом створити вправу + програму + запланувати учню, відредагувати шаблон або спитати статистику.
                   </p>
                 )}
 
                 {isRecording && (
-                  <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-red-950/50 border border-red-800/50 text-xs text-red-200">
+                  <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-danger/10 border border-danger/35 text-xs text-danger">
                     <span className="flex items-center gap-2 font-semibold">
-                      <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                      <span className="w-2 h-2 rounded-full bg-danger animate-pulse" />
                       Запис голосу...
                     </span>
-                    <span className="font-mono">{formatTimer(recordSeconds)}</span>
+                    <span className="font-mono tabular-nums">{formatTimer(recordSeconds)}</span>
                   </div>
                 )}
 
                 {isTranscribing && (
-                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs text-gray-200">
-                    <span className="w-3.5 h-3.5 border-2 border-violet-400 border-t-transparent rounded-full animate-spin" />
+                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-elevated border border-outline text-xs text-on-surface-muted">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-on-surface" strokeWidth={1.75} />
                     <span>Розпізнаю голос...</span>
                   </div>
                 )}
 
                 {isSubmitting && (
-                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-violet-950/50 border border-violet-700/50 text-xs text-violet-200">
-                    <span className="w-3.5 h-3.5 border-2 border-violet-400 border-t-transparent rounded-full animate-spin" />
+                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-elevated border border-outline text-xs text-on-surface-muted">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-on-surface" strokeWidth={1.75} />
                     <span>Готую чернетки у ШІ-середовищі...</span>
                   </div>
                 )}
@@ -383,14 +386,14 @@ export const AiAssistantLauncher: React.FC = () => {
                     value={inputText}
                     onChange={(e) => setInputText(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
+                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                         e.preventDefault();
                         handleSubmit();
                       }
                     }}
                     disabled={isSubmitting || isTranscribing}
                     placeholder="Що потрібно створити, змінити або запитати?"
-                    className="flex-1 min-w-0 px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-2xl text-sm text-white placeholder-gray-500 resize-none focus:outline-none focus:border-violet-500 transition max-h-[140px]"
+                    className="flex-1 min-w-0 px-3.5 py-2.5 bg-surface border border-outline rounded-2xl text-sm text-on-surface placeholder:text-on-surface-dim resize-none scrollbar-none focus:outline-none focus:border-primary transition max-h-[140px]"
                   />
 
                   <button
@@ -398,13 +401,17 @@ export const AiAssistantLauncher: React.FC = () => {
                     onClick={handleToggleRecording}
                     disabled={isSubmitting || isTranscribing}
                     aria-label={isRecording ? 'Зупинити запис' : 'Записати голос'}
-                    className={`w-10 h-10 rounded-2xl flex items-center justify-center text-lg flex-shrink-0 transition disabled:opacity-40 ${
+                    className={`w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0 transition disabled:opacity-40 ${
                       isRecording
-                        ? 'bg-red-600 hover:bg-red-500 text-white animate-pulse'
-                        : 'bg-slate-800 hover:bg-slate-700 border border-slate-700 text-gray-200'
+                        ? 'bg-danger/15 border border-danger/50 text-danger animate-pulse'
+                        : 'bg-surface-elevated border border-outline text-on-surface-muted hover:text-on-surface'
                     }`}
                   >
-                    {isRecording ? '⏹' : '🎙'}
+                    {isRecording ? (
+                      <Square className="h-4 w-4 fill-current" strokeWidth={1.75} />
+                    ) : (
+                      <Mic className="h-4 w-4" strokeWidth={1.75} />
+                    )}
                   </button>
 
                   <button
@@ -412,9 +419,9 @@ export const AiAssistantLauncher: React.FC = () => {
                     onClick={handleSubmit}
                     disabled={!inputText.trim() || isSubmitting || isRecording || isTranscribing}
                     aria-label="Відправити"
-                    className="w-10 h-10 rounded-2xl bg-gradient-to-br from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 disabled:bg-slate-800 disabled:from-slate-800 disabled:to-slate-800 disabled:text-gray-500 text-white flex items-center justify-center text-base font-bold flex-shrink-0 transition"
+                    className="w-10 h-10 rounded-2xl bg-primary text-on-primary active:opacity-85 disabled:bg-surface-elevated disabled:text-on-surface-dim disabled:border disabled:border-outline flex items-center justify-center flex-shrink-0 transition"
                   >
-                    ➤
+                    <Send className="h-4 w-4" strokeWidth={1.75} />
                   </button>
                 </div>
               </div>

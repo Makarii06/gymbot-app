@@ -1,4 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeftRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Dumbbell,
+  Info,
+  MessageSquare,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Timer,
+  X,
+} from 'lucide-react';
 import { api } from '../../api';
 import { haptic, useTelegramBackButton } from '../../hooks/useTelegram';
 import { Exercise, LastSetInfo, SessionExercise, SessionExerciseSet, TrainingSession } from '../../types';
@@ -433,47 +448,46 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
     ? formatNum(lastSetRef.reps)
     : 'повт';
   const repsPlaceholderClass = hasRangeTarget
-    ? 'placeholder-blue-300/60'
-    : lastSetRef?.reps != null
-    ? 'placeholder-gray-400/65'
-    : 'placeholder-gray-600';
+    ? 'placeholder:text-on-surface-subtle'
+    : 'placeholder:text-on-surface-dim';
 
   const weightPlaceholder = lastSetRef?.weight != null ? formatNum(lastSetRef.weight) : 'кг';
-  const weightPlaceholderClass = lastSetRef?.weight != null ? 'placeholder-gray-400/65' : 'placeholder-gray-600';
+  const weightPlaceholderClass = 'placeholder:text-on-surface-dim';
 
   const durPlaceholder = lastSetRef?.duration_sec != null ? formatNum(lastSetRef.duration_sec) : 'с';
-  const durPlaceholderClass = lastSetRef?.duration_sec != null ? 'placeholder-gray-400/65' : 'placeholder-gray-600';
+  const durPlaceholderClass = 'placeholder:text-on-surface-dim';
 
   const rpePlaceholder = !isPlanned && set.planned_rpe != null ? formatNum(set.planned_rpe) : 'RPE';
-  const rpePlaceholderClass = !isPlanned && set.planned_rpe != null ? 'placeholder-violet-300/60' : 'placeholder-gray-600';
+  const rpePlaceholderClass =
+    !isPlanned && set.planned_rpe != null
+      ? 'placeholder:text-on-surface-subtle'
+      : 'placeholder:text-on-surface-dim';
 
   return (
     <div
-      className={`flex items-center gap-2 px-3 py-2.5 rounded-2xl border transition-all ${
+      className={`flex items-center gap-2 px-3 py-2.5 rounded-2xl border transition-colors ${
         isCurrent && !isCompleted
-          ? 'border-blue-500/80 bg-blue-950/35 shadow-lg shadow-blue-950/40'
+          ? 'border-primary/70 bg-surface-elevated'
           : isCompleted
-          ? 'border-emerald-700/40 bg-emerald-950/25'
+          ? 'border-success/30 bg-surface-elevated/50'
           : set.is_extra
-          ? 'border-cyan-700/40 bg-cyan-950/25'
-          : isWarmup
-          ? 'border-amber-800/30 bg-amber-950/15'
-          : 'border-slate-800 bg-slate-900/75'
+          ? 'border-outline-strong bg-surface-card'
+          : 'border-outline bg-surface-card'
       }`}
     >
       <div className="w-6 flex items-center justify-center flex-shrink-0">
         {isWarmup ? (
-          <span className="w-6 h-6 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 flex items-center justify-center text-xs font-bold">
+          <span className="w-6 h-6 rounded-lg bg-surface-elevated text-on-surface-muted border border-outline-strong flex items-center justify-center font-mono text-xs font-semibold">
             Р
           </span>
         ) : (
           <span
-            className={`text-sm font-bold font-mono ${
+            className={`text-sm font-semibold font-mono tabular-nums ${
               isCurrent && !isCompleted
-                ? 'text-blue-400'
+                ? 'text-primary'
                 : isCompleted
-                ? 'text-emerald-400'
-                : 'text-gray-500'
+                ? 'text-success'
+                : 'text-on-surface-subtle'
             }`}
           >
             {workIndex}
@@ -491,12 +505,12 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
           onChange={(e) => updateReps(e.target.value)}
           onBlur={handleRepsBlur}
           disabled={inputDisabled}
-          className={`flex-1 min-w-0 text-center text-base font-semibold py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-white ${repsPlaceholderClass} focus:outline-none focus:border-blue-500 disabled:opacity-40`}
+          className={`flex-1 min-w-0 text-center font-mono text-base font-semibold tabular-nums py-2 rounded-xl bg-surface border border-outline text-on-surface ${repsPlaceholderClass} focus:outline-none focus:border-primary disabled:opacity-45 transition`}
         />
       )}
 
       {cols.reps && cols.weight && (
-        <span className="text-gray-600 text-xs flex-shrink-0 font-bold select-none">×</span>
+        <span className="text-on-surface-dim text-xs flex-shrink-0 font-semibold select-none">×</span>
       )}
 
       {cols.weight && (
@@ -510,7 +524,7 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
           onChange={(e) => updateWeight(e.target.value)}
           onBlur={() => handleBlurSave()}
           disabled={inputDisabled}
-          className={`flex-1 min-w-0 text-center text-base font-semibold py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-white ${weightPlaceholderClass} focus:outline-none focus:border-blue-500 disabled:opacity-40`}
+          className={`flex-1 min-w-0 text-center font-mono text-base font-semibold tabular-nums py-2 rounded-xl bg-surface border border-outline text-on-surface ${weightPlaceholderClass} focus:outline-none focus:border-primary disabled:opacity-45 transition`}
         />
       )}
 
@@ -525,8 +539,8 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
             onChange={(e) => updateDur(e.target.value)}
             onBlur={() => handleBlurSave()}
             disabled={inputDisabled}
-            className={`w-full min-w-0 text-center text-base font-semibold py-2 rounded-xl bg-slate-800/90 border text-cyan-300 ${durPlaceholderClass} focus:outline-none focus:border-cyan-500 disabled:opacity-40 ${
-              swRunning ? 'border-cyan-400 bg-cyan-950/60' : 'border-slate-700'
+            className={`w-full min-w-0 text-center font-mono text-base font-semibold tabular-nums py-2 rounded-xl bg-surface border text-on-surface ${durPlaceholderClass} focus:outline-none focus:border-primary disabled:opacity-45 transition ${
+              swRunning ? 'border-warning/60' : 'border-outline'
             }`}
           />
           {!isCompleted && !isPlanned && (
@@ -534,13 +548,18 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
               type="button"
               onClick={toggleStopwatch}
               title={swRunning ? 'Зупинити секундомір' : 'Запустити секундомір'}
-              className={`w-9 h-10 flex-shrink-0 rounded-xl flex items-center justify-center text-xs font-bold border transition ${
+              aria-label={swRunning ? 'Зупинити секундомір' : 'Запустити секундомір'}
+              className={`w-9 h-10 flex-shrink-0 rounded-xl flex items-center justify-center border transition ${
                 swRunning
-                  ? 'bg-cyan-600 border-cyan-400 text-white animate-pulse'
-                  : 'bg-slate-800 border-slate-700 text-cyan-300 hover:bg-cyan-900/40'
+                  ? 'bg-warning/15 border-warning/50 text-warning animate-pulse'
+                  : 'bg-surface-elevated border-outline text-on-surface-muted hover:text-primary hover:border-outline-strong'
               }`}
             >
-              {swRunning ? '⏸' : '▶'}
+              {swRunning ? (
+                <Pause className="h-3.5 w-3.5 fill-current" strokeWidth={1.75} />
+              ) : (
+                <Play className="h-3.5 w-3.5 fill-current" strokeWidth={1.75} />
+              )}
             </button>
           )}
         </div>
@@ -558,25 +577,27 @@ const StepSetRow: React.FC<StepSetRowProps> = ({
           onChange={(e) => updateRpe(e.target.value)}
           onBlur={handleRpeBlur}
           disabled={inputDisabled}
-          className={`${compactExtraClass} text-center text-base font-semibold py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-violet-300 ${rpePlaceholderClass} focus:outline-none focus:border-violet-500 disabled:opacity-40`}
+          className={`${compactExtraClass} text-center font-mono text-base font-semibold tabular-nums py-2 rounded-xl bg-surface border border-outline text-on-surface ${rpePlaceholderClass} focus:outline-none focus:border-primary disabled:opacity-45 transition`}
         />
       )}
 
       <button
+        type="button"
         onClick={handleComplete}
         disabled={saving || isPlanned}
-        className={`w-10 h-10 flex-shrink-0 rounded-xl flex items-center justify-center text-base font-bold transition ${
+        aria-label={isCompleted ? 'Зняти відмітку виконання' : 'Позначити підхід виконаним'}
+        className={`w-10 h-10 flex-shrink-0 rounded-xl flex items-center justify-center transition ${
           isCompleted
-            ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950/60'
+            ? 'bg-primary text-on-primary'
             : isCurrent
-            ? 'bg-blue-600/25 text-blue-300 hover:bg-emerald-700/60 border border-blue-500/50'
-            : 'bg-slate-800 text-gray-400 hover:bg-emerald-700/60 border border-slate-700'
+            ? 'border border-primary/50 bg-surface-elevated text-primary hover:bg-primary hover:text-on-primary'
+            : 'border border-outline bg-surface-elevated text-on-surface-muted hover:text-primary hover:border-outline-strong'
         }`}
       >
         {saving ? (
           <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
         ) : (
-          '✓'
+          <Check className="h-4 w-4" strokeWidth={2.25} />
         )}
       </button>
     </div>
@@ -655,7 +676,7 @@ const RestTimer: React.FC<RestTimerProps> = ({ running, seconds, onAdd, onToggle
           haptic.selection();
         }}
         disabled={seconds <= 0}
-        className="h-10 px-3 text-xs font-bold text-gray-300 hover:text-amber-300 bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-xl transition disabled:opacity-35"
+        className="h-10 px-3 font-mono text-xs font-semibold tabular-nums text-on-surface-muted hover:text-primary bg-surface-elevated border border-outline hover:border-outline-strong rounded-xl transition disabled:opacity-35"
       >
         −0:30
       </button>
@@ -667,22 +688,25 @@ const RestTimer: React.FC<RestTimerProps> = ({ running, seconds, onAdd, onToggle
         onPointerUp={(e) => finishPointer(e, true)}
         onPointerCancel={(e) => finishPointer(e, false)}
         title="Натисніть для старту/паузи або потягніть ліворуч/праворуч (±10с)"
-        className={`h-10 min-w-[128px] px-4 rounded-xl font-mono font-bold text-sm transition touch-none select-none flex items-center justify-center gap-2 border cursor-ew-resize ${
+        className={`h-10 min-w-[136px] px-3.5 rounded-xl font-mono font-semibold text-sm tabular-nums transition touch-none select-none flex items-center justify-center gap-1.5 border cursor-ew-resize ${
           dragging
-            ? 'bg-blue-950/60 text-blue-200 border-blue-400 scale-105'
+            ? 'bg-surface-elevated text-primary border-primary scale-105'
             : running
             ? urgent
-              ? 'bg-red-950/50 text-red-300 border-red-600'
-              : 'bg-amber-950/40 text-amber-300 border-amber-600/60'
+              ? 'bg-danger/12 text-danger border-danger/50'
+              : 'bg-warning/12 text-warning border-warning/45'
             : expired
-            ? 'bg-slate-900 text-gray-500 border-slate-800'
-            : 'bg-slate-900 text-gray-200 border-slate-700 hover:border-slate-600'
+            ? 'bg-surface-card text-on-surface-dim border-outline'
+            : 'bg-surface-card text-on-surface border-outline-strong hover:border-primary/50'
         }`}
       >
-        <span className="text-xs opacity-45">‹</span>
-        <span className={`text-sm ${running && !dragging ? 'animate-pulse' : ''}`}>⏱</span>
+        <ChevronLeft className="h-3.5 w-3.5 opacity-45 flex-shrink-0" strokeWidth={1.75} />
+        <Timer
+          className={`h-3.5 w-3.5 flex-shrink-0 ${running && !dragging ? 'animate-pulse' : ''}`}
+          strokeWidth={1.75}
+        />
         <span className={urgent && !dragging ? 'animate-pulse' : ''}>{fmtTimer(seconds)}</span>
-        <span className="text-xs opacity-45">›</span>
+        <ChevronRight className="h-3.5 w-3.5 opacity-45 flex-shrink-0" strokeWidth={1.75} />
       </button>
 
       <button
@@ -691,7 +715,7 @@ const RestTimer: React.FC<RestTimerProps> = ({ running, seconds, onAdd, onToggle
           onAdd(30);
           haptic.selection();
         }}
-        className="h-10 px-3 text-xs font-bold text-gray-300 hover:text-amber-300 bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-xl transition"
+        className="h-10 px-3 font-mono text-xs font-semibold tabular-nums text-on-surface-muted hover:text-primary bg-surface-elevated border border-outline hover:border-outline-strong rounded-xl transition"
       >
         +0:30
       </button>
@@ -726,38 +750,44 @@ const ExerciseInfoSection: React.FC<ExerciseInfoSectionProps> = ({
     <div className="px-4 pt-3 space-y-2">
       <div
         onClick={onOpenInfo}
-        className="rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 hover:border-slate-700 transition cursor-pointer"
+        className="rounded-2xl overflow-hidden bg-surface-card border border-outline hover:border-outline-strong transition cursor-pointer"
       >
         {firstImg ? (
           <div className="relative">
             <img src={firstImg.url} alt={exercise?.name} className="w-full h-36 object-cover" />
-            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-transparent" />
-            <div className="absolute top-2 right-2 bg-slate-900/75 backdrop-blur-sm px-2 py-0.5 rounded-lg border border-slate-700/50">
-              <span className="text-[10px] text-gray-200 font-semibold">ℹ Техніка</span>
+            <div className="absolute inset-0 bg-gradient-to-t from-surface/95 via-surface/30 to-transparent" />
+            <div className="absolute top-2 right-2 bg-surface-card/85 backdrop-blur-sm px-2 py-0.5 rounded-lg border border-outline-strong inline-flex items-center gap-1">
+              <Info className="h-3 w-3 text-on-surface-muted" strokeWidth={1.75} />
+              <span className="text-[10px] text-on-surface font-medium">Техніка</span>
             </div>
             <div className="absolute bottom-0 left-0 right-0 px-3.5 py-2.5">
-              <h2 className="text-base font-extrabold text-white leading-snug">{exercise?.name}</h2>
+              <h2 className="text-base font-semibold text-on-surface leading-snug">{exercise?.name}</h2>
             </div>
           </div>
         ) : (
           <div className="flex items-center gap-3 px-3.5 py-3">
-            <div className="w-12 h-12 rounded-xl bg-slate-800 flex items-center justify-center text-2xl flex-shrink-0">
-              💪
+            <div className="w-11 h-11 rounded-lg border border-outline bg-surface-elevated flex items-center justify-center flex-shrink-0">
+              <Dumbbell className="h-5 w-5 text-on-surface-muted" strokeWidth={1.5} />
             </div>
             <div className="flex-1 min-w-0">
-              <h2 className="text-base font-extrabold text-white truncate">{exercise?.name}</h2>
+              <h2 className="text-base font-semibold text-on-surface truncate">{exercise?.name}</h2>
               {exercise?.description && (
-                <p className="text-[11px] text-gray-400 truncate mt-0.5">{exercise.description}</p>
+                <p className="text-[11px] text-on-surface-muted truncate mt-0.5">{exercise.description}</p>
               )}
             </div>
-            <span className="text-gray-500 text-sm flex-shrink-0">›</span>
+            <ChevronRight className="h-4 w-4 text-on-surface-dim flex-shrink-0" strokeWidth={1.5} />
           </div>
         )}
       </div>
 
       {lastSummary && (
-        <div className="px-3 py-2 bg-cyan-950/35 border border-cyan-800/30 rounded-xl flex items-center justify-between gap-2">
-          <p className="text-xs text-cyan-300 truncate">↺ Минулого разу: {lastSummary}</p>
+        <div className="px-3 py-2 bg-surface-elevated border border-outline rounded-xl flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <RotateCcw className="h-3.5 w-3.5 text-on-surface-subtle flex-shrink-0" strokeWidth={1.75} />
+            <p className="font-mono text-xs text-on-surface-muted tabular-nums truncate">
+              Минулого разу: {lastSummary}
+            </p>
+          </div>
           {onApplyLastSets && (
             <button
               type="button"
@@ -766,27 +796,31 @@ const ExerciseInfoSection: React.FC<ExerciseInfoSectionProps> = ({
                 e.stopPropagation();
                 onApplyLastSets();
               }}
-              className="flex-shrink-0 px-2.5 py-1 rounded-lg bg-cyan-700/30 hover:bg-cyan-700/50 border border-cyan-600/40 text-[11px] font-semibold text-cyan-200 transition disabled:opacity-50"
+              className="flex-shrink-0 px-2.5 py-1 rounded-lg bg-surface-card hover:border-primary/50 border border-outline-strong text-[11px] font-medium text-on-surface transition disabled:opacity-50 inline-flex items-center gap-1"
             >
-              {applyingLastSets
-                ? '...'
-                : missingCount > 0
-                ? `↺ Підставити (+${missingCount})`
-                : '↺ Підставити'}
+              {applyingLastSets ? (
+                <span>...</span>
+              ) : (
+                <>
+                  <RotateCcw className="h-3 w-3" strokeWidth={1.75} />
+                  <span>{missingCount > 0 ? `Підставити (+${missingCount})` : 'Підставити'}</span>
+                </>
+              )}
             </button>
           )}
         </div>
       )}
 
       {exercise?.personal_note && (
-        <div className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl">
-          <p className="text-xs text-gray-300 leading-relaxed">{exercise.personal_note}</p>
+        <div className="px-3 py-2 bg-surface-card border border-outline rounded-xl">
+          <p className="text-xs text-on-surface-muted leading-relaxed">{exercise.personal_note}</p>
         </div>
       )}
 
       {note && (
-        <div className="px-3 py-2 bg-blue-950/30 border border-blue-800/30 rounded-xl">
-          <p className="text-xs text-blue-200 leading-relaxed">💬 {note}</p>
+        <div className="px-3 py-2 bg-surface-elevated/70 border border-outline rounded-xl flex items-start gap-2">
+          <MessageSquare className="h-3.5 w-3.5 text-on-surface-subtle flex-shrink-0 mt-0.5" strokeWidth={1.5} />
+          <p className="text-xs text-on-surface leading-relaxed">{note}</p>
         </div>
       )}
     </div>
@@ -1290,41 +1324,42 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
   return (
     <>
       <div
-        className="fixed inset-0 flex flex-col bg-slate-950 text-white max-w-md mx-auto tg-safe-top"
+        className="fixed inset-0 flex flex-col bg-surface text-on-surface max-w-md mx-auto tg-safe-top"
         style={{ zIndex }}
       >
         {/* Шапка */}
-        <div className="flex-shrink-0 px-4 pt-3 pb-2 flex items-center gap-2.5">
+        <div className="flex-shrink-0 px-4 pt-3 pb-2.5 flex items-center gap-2">
           <div className="flex-1 min-w-0">
-            <p className="text-[10px] text-gray-500 uppercase tracking-widest">
+            <p className="font-mono text-[11px] text-on-surface-subtle tabular-nums">
               Вправа {Math.min(currentExIdx + 1, Math.max(1, exercises.length))}/{exercises.length} · {completedAllSets}/{totalAllSets} підх.
             </p>
-            <p className="text-sm font-bold text-white truncate">{session?.title}</p>
+            <p className="text-sm font-semibold text-on-surface truncate">{session?.title}</p>
           </div>
           {canEditPlan && onSwapExercise && currentEx && (
             <button
               type="button"
               onClick={() => onSwapExercise(currentEx)}
-              className="w-9 h-9 flex items-center justify-center rounded-full bg-slate-800 border border-slate-700 text-cyan-300 hover:bg-slate-700 transition flex-shrink-0 text-sm"
+              className="h-9 w-9 flex items-center justify-center rounded-lg bg-surface-elevated border border-outline text-on-surface-muted hover:text-primary hover:border-outline-strong transition flex-shrink-0"
               title="Замінити поточну вправу"
               aria-label="Замінити вправу"
             >
-              ⇄
+              <ArrowLeftRight className="h-4 w-4" strokeWidth={1.75} />
             </button>
           )}
           <button
+            type="button"
             onClick={onClose}
-            className="w-9 h-9 flex items-center justify-center rounded-full bg-slate-800 text-gray-400 hover:text-white transition flex-shrink-0"
+            className="h-9 w-9 flex items-center justify-center rounded-lg bg-surface-elevated border border-outline text-on-surface-muted hover:text-primary hover:border-outline-strong transition flex-shrink-0"
             aria-label="Закрити"
           >
-            ✕
+            <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
 
         {/* Тонка смуга загального прогресу */}
-        <div className="flex-shrink-0 h-1 bg-slate-900 w-full">
+        <div className="flex-shrink-0 h-1 bg-ring-track w-full">
           <div
-            className="h-full bg-emerald-500 transition-all duration-500"
+            className="h-full bg-primary transition-[width] duration-300"
             style={{ width: `${totalProgressPct}%` }}
           />
         </div>
@@ -1332,7 +1367,7 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
         {/* Пілюлі вправ */}
         <div
           ref={topBarRef}
-          className="flex-shrink-0 flex items-center gap-2 px-4 py-2.5 overflow-x-auto border-b border-slate-800/80 scrollbar-none"
+          className="flex-shrink-0 flex items-center gap-2 px-4 py-2.5 overflow-x-auto border-b border-outline scrollbar-none"
         >
           {exercises.map((ex, i) => {
             const status = getExStatus(ex);
@@ -1340,18 +1375,23 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
             return (
               <button
                 key={ex.id}
+                type="button"
                 onClick={() => goToExercise(i)}
-                className={`flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold transition-all border-2 ${
+                className={`flex-shrink-0 w-9 h-9 rounded-full flex items-center justify-center font-mono text-xs font-semibold tabular-nums transition-colors border ${
                   isCurrent
-                    ? 'border-amber-400 bg-amber-500/20 text-amber-200 scale-110'
+                    ? 'border-primary bg-primary text-on-primary scale-105'
                     : status === 'done'
-                    ? 'border-emerald-600/80 bg-emerald-950/50 text-emerald-400'
+                    ? 'border-success/50 bg-success/12 text-success'
                     : status === 'partial'
-                    ? 'border-blue-600/80 bg-blue-950/40 text-blue-300'
-                    : 'border-slate-800 bg-slate-900 text-gray-500'
+                    ? 'border-outline-strong bg-surface-elevated text-on-surface'
+                    : 'border-outline bg-surface-card text-on-surface-subtle'
                 }`}
               >
-                {status === 'done' && !isCurrent ? '✓' : i + 1}
+                {status === 'done' && !isCurrent ? (
+                  <Check className="h-4 w-4" strokeWidth={2.25} />
+                ) : (
+                  i + 1
+                )}
               </button>
             );
           })}
@@ -1379,27 +1419,27 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
 
               <div className="px-4 pt-3 pb-2">
                 <div className="flex items-center justify-between mb-1.5">
-                  <p className="text-[10px] text-gray-500 uppercase tracking-widest font-semibold">
+                  <p className="text-label-sm font-medium text-on-surface-subtle">
                     Підходи
                   </p>
-                  <p className="text-xs text-gray-500">
-                    <span className="text-emerald-400 font-bold">{completedSetsInCurrent}</span>/
+                  <p className="font-mono text-xs text-on-surface-subtle tabular-nums">
+                    <span className="text-success font-semibold">{completedSetsInCurrent}</span>/
                     {totalSetsInCurrent}
                   </p>
                 </div>
 
                 {/* Заголовки колонок */}
                 {currentEx.sets.length > 0 && (
-                  <div className="flex items-center gap-2 px-3 pb-1 text-[10px] text-gray-500 uppercase tracking-wider font-semibold">
-                    <div className="w-6 text-center flex-shrink-0">#</div>
+                  <div className="flex items-center gap-2 px-3 pb-1 text-[10px] text-on-surface-subtle font-medium">
+                    <div className="w-6 text-center flex-shrink-0 font-mono">#</div>
                     {cols.reps && <div className="flex-1 min-w-0 text-center">Повт</div>}
                     {cols.reps && cols.weight && <div className="w-2.5 flex-shrink-0" />}
                     {cols.weight && <div className="flex-1 min-w-0 text-center">Вага</div>}
                     {cols.duration && (
-                      <div className={`${compactExtraClass} text-center text-cyan-400/80`}>Сек</div>
+                      <div className={`${compactExtraClass} text-center`}>Сек</div>
                     )}
                     {cols.rpe && (
-                      <div className={`${compactExtraClass} text-center text-violet-400/80`}>RPE</div>
+                      <div className={`${compactExtraClass} text-center`}>RPE</div>
                     )}
                     <div className="w-10 flex-shrink-0" />
                   </div>
@@ -1434,7 +1474,7 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
                     });
                   })()}
                   {currentEx.sets.length === 0 && (
-                    <p className="text-center text-gray-600 py-8 text-sm">
+                    <p className="text-center text-on-surface-subtle py-8 text-sm">
                       Підходів для цієї вправи немає
                     </p>
                   )}
@@ -1444,57 +1484,63 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
                       type="button"
                       disabled={addingSet}
                       onClick={handleQuickAddSet}
-                      className={`w-full py-2.5 rounded-2xl border border-dashed text-xs font-bold transition disabled:opacity-50 ${
-                        canEditPlan
-                          ? 'border-slate-700 text-gray-400 hover:text-white hover:border-slate-600'
-                          : 'border-cyan-800/60 bg-cyan-950/20 text-cyan-300 hover:bg-cyan-950/35'
-                      }`}
+                      className="w-full py-2.5 rounded-xl border border-dashed border-outline-strong bg-surface-card text-on-surface-muted hover:text-primary hover:border-primary/50 text-xs font-semibold transition disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
                     >
-                      {addingSet
-                        ? 'Додавання...'
-                        : canEditPlan
-                        ? '+ Підхід'
-                        : '+ Додатковий підхід'}
+                      <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                      <span>
+                        {addingSet
+                          ? 'Додавання...'
+                          : canEditPlan
+                          ? 'Підхід'
+                          : 'Додатковий підхід'}
+                      </span>
                     </button>
                   )}
                 </div>
               </div>
 
-              <p className="text-center text-[10px] text-gray-700 pb-6 pt-2">
-                ← свайп між вправами →
+              <p className="flex items-center justify-center gap-1 text-[10px] text-on-surface-dim pb-6 pt-2">
+                <ChevronLeft className="h-3 w-3" strokeWidth={1.5} />
+                <span>свайп між вправами</span>
+                <ChevronRight className="h-3 w-3" strokeWidth={1.5} />
               </p>
             </>
           ) : (
-            <div className="flex flex-col items-center justify-center h-full gap-3 text-gray-600">
-              <span className="text-4xl">🏋️</span>
-              <p>Вправ немає</p>
+            <div className="flex flex-col items-center justify-center h-full gap-3 text-on-surface-subtle">
+              <div className="h-14 w-14 rounded-full border border-outline bg-surface-elevated flex items-center justify-center">
+                <Dumbbell className="h-6 w-6 text-on-surface-muted" strokeWidth={1.5} />
+              </div>
+              <p className="text-sm">Вправ немає</p>
             </div>
           )}
         </div>
 
         {/* Дворядна нижня панель */}
-        <div className="flex-shrink-0 border-t border-slate-800 bg-slate-950/95 backdrop-blur-sm px-4 pb-4 pt-3 tg-safe-bottom">
+        <div className="flex-shrink-0 border-t border-outline bg-surface/95 backdrop-blur-md px-4 pb-4 pt-3 tg-safe-bottom">
           {allDone ? (
             <div className="space-y-2.5">
-              <div className="grid grid-cols-3 gap-2 text-center bg-slate-900 border border-slate-800 rounded-2xl p-2.5">
+              <div className="grid grid-cols-3 gap-2 text-center bg-surface-card border border-outline rounded-2xl p-2.5">
                 <div>
-                  <p className="text-sm font-bold text-emerald-400">{summaryWorkSets.length}</p>
-                  <p className="text-[10px] text-gray-500 uppercase">підх.</p>
+                  <p className="font-mono text-sm font-semibold text-success tabular-nums">
+                    {summaryWorkSets.length}
+                  </p>
+                  <p className="text-[10px] text-on-surface-subtle">підх.</p>
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-white">
+                  <p className="font-mono text-sm font-semibold text-on-surface tabular-nums">
                     {summaryVolume > 0 ? `${summaryVolume} кг` : '—'}
                   </p>
-                  <p className="text-[10px] text-gray-500 uppercase">тоннаж</p>
+                  <p className="text-[10px] text-on-surface-subtle">тоннаж</p>
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-amber-400">
+                  <p className="font-mono text-sm font-semibold text-on-surface tabular-nums">
                     {summaryMinutes != null ? `${summaryMinutes} хв` : '—'}
                   </p>
-                  <p className="text-[10px] text-gray-500 uppercase">час</p>
+                  <p className="text-[10px] text-on-surface-subtle">час</p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => {
                   if (onRequestFinish) {
                     onRequestFinish();
@@ -1502,9 +1548,10 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
                     onClose();
                   }
                 }}
-                className="w-full py-3.5 rounded-2xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 text-white transition"
+                className="w-full py-3.5 rounded-xl font-semibold text-sm bg-primary hover:opacity-90 text-on-primary transition inline-flex items-center justify-center gap-2"
               >
-                ✓ Завершити тренування
+                <Check className="h-4 w-4" strokeWidth={2.25} />
+                <span>Завершити тренування</span>
               </button>
             </div>
           ) : (
@@ -1518,17 +1565,19 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
 
               <div className="flex items-center gap-2">
                 <button
+                  type="button"
                   onClick={handleBottomSkip}
-                  className="px-4 h-12 flex-shrink-0 rounded-2xl bg-slate-900 border border-slate-800 text-xs font-bold text-gray-300 hover:text-white transition"
+                  className="px-4 h-12 flex-shrink-0 rounded-xl bg-surface-elevated border border-outline hover:border-outline-strong text-xs font-semibold text-on-surface transition"
                 >
                   Пропустити
                 </button>
 
                 <button
+                  type="button"
                   onClick={handleBottomComplete}
-                  className="flex-1 h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-500 flex items-center justify-center gap-2 text-sm font-bold text-white transition shadow-lg shadow-emerald-950/50"
+                  className="flex-1 h-12 rounded-xl bg-primary hover:opacity-90 flex items-center justify-center gap-2 text-sm font-semibold text-on-primary transition"
                 >
-                  <span>✓</span>
+                  <Check className="h-4 w-4" strokeWidth={2.25} />
                   <span>Виконати підхід</span>
                 </button>
               </div>
@@ -1541,9 +1590,9 @@ export const StepByStepModal: React.FC<StepByStepModalProps> = ({
             className="absolute bottom-32 left-0 right-0 flex justify-center pointer-events-none"
             style={{ zIndex: 10 }}
           >
-            <div className="flex items-center gap-2.5 px-5 py-3 bg-emerald-950/95 border border-emerald-700 rounded-2xl backdrop-blur-sm shadow-xl">
-              <div className="w-4 h-4 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin flex-shrink-0" />
-              <span className="text-sm font-semibold text-emerald-300">Наступна вправа…</span>
+            <div className="flex items-center gap-2.5 px-5 py-3 bg-surface-elevated/95 border border-outline-strong rounded-xl backdrop-blur-md shadow-2xl">
+              <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin flex-shrink-0" />
+              <span className="text-sm font-medium text-on-surface">Наступна вправа…</span>
             </div>
           </div>
         )}
